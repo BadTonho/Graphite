@@ -21,3 +21,5 @@
 - Com a paleta de comandos ou um seletor de símbolos aberto, as setas movem a seleção da lista em vez de mover o cursor do editor atrás dela.
 - No modo IA com o chrome nativo, os menus e diálogos antigos da barra de título não são mais desenhados uma segunda vez sob os nativos.
 - Os botões do banner de Confiança do Workspace voltaram a funcionar com o chrome nativo.
+- Com o chrome nativo, o ponteiro vira uma seta de redimensionar sobre as bordas das barras laterais, do painel e do Grafo do Controle de Código-Fonte, e continua assim enquanto arrasta.
+- Com o chrome nativo, arrastar a borda do painel ou do Grafo do Controle de Código-Fonte volta a redimensioná-los, e o terminal acompanha o tamanho do painel.

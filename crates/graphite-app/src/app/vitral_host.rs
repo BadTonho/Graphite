@@ -17,10 +17,12 @@ use vitral::core::Bitmap;
 use vitral::layout::Length;
 use vitral::platform::{ExtensionCx, PlatformExtension, WindowAccess};
 use vitral::prelude::{
-    gpu_surface, provide_look, system_look, use_theme_choice, use_window, FocusHandle,
+    gpu_surface, provide_look, signal, system_look, use_theme_choice, use_window, FocusHandle,
     GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice, View,
 };
-use vitral::view::{Code, Key, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation};
+use vitral::view::{
+    Code, CursorIcon, Key, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation,
+};
 use vitral::WindowOptions;
 
 /// Messages delivered from background threads into [`VitralHostExtension::message`].
@@ -393,6 +395,26 @@ impl PlatformExtension for VitralHostExtension {
 }
 
 /// Where the element that received `event` starts in the window, in logical pixels.
+/// Shows `shape`, Graphite's pointer shape, over the viewport.
+fn update_cursor(cursor: Signal<CursorIcon>, shape: winit::window::CursorIcon) {
+    let next = vitral_cursor(shape);
+    if cursor.get_untracked() != next {
+        cursor.set(next);
+    }
+}
+
+/// The Vitral pointer shape for Graphite's `shape`.
+pub(crate) fn vitral_cursor(shape: winit::window::CursorIcon) -> CursorIcon {
+    use winit::window::CursorIcon as Winit;
+    match shape {
+        Winit::ColResize | Winit::EwResize => CursorIcon::ResizeHorizontal,
+        Winit::RowResize | Winit::NsResize => CursorIcon::ResizeVertical,
+        Winit::Pointer => CursorIcon::Pointer,
+        Winit::Text => CursorIcon::Text,
+        _ => CursorIcon::Default,
+    }
+}
+
 fn surface_origin(event: &PointerEvent) -> (f32, f32) {
     (
         event.position.x - event.local.x,
@@ -474,12 +496,16 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
             let text_app = Rc::clone(&view_app);
             let drop_app = Rc::clone(&view_app);
             let blur_app = Rc::clone(&view_app);
+            // The pointer shape Graphite asks for where the pointer is, such as a resize arrow
+            // on the border of a side bar.
+            let cursor = signal(CursorIcon::Default);
 
             let surface_el = gpu_surface(painter)
                 .surface_handle(view_surface)
                 .focus(focus_handle)
                 .width(Length::Percent(1.0))
                 .height(Length::Percent(1.0))
+                .cursor(move || cursor.get())
                 .on_pointer_move(move |event| {
                     if let Ok(mut app) = move_app.try_borrow_mut() {
                         app.vitral_surface_origin = surface_origin(event);
@@ -490,6 +516,7 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                         );
                         app.mouse = pos;
                         let (px, py) = (pos.x as f32, pos.y as f32);
+                        update_cursor(cursor, app.workbench_cursor(px, py));
                         if let Some((window_width, window_height)) = app.viewport_size() {
                             app.workbench_menu_pointer_moved(px, py);
                             app.activity_bar_menu_pointer_moved(px, py, window_width);
@@ -556,6 +583,10 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                             app.handle_mouse_left_released();
                             view_surface.request_redraw();
                         }
+                        update_cursor(
+                            cursor,
+                            app.workbench_cursor(app.mouse.x as f32, app.mouse.y as f32),
+                        );
                     }
                 })
                 .on_wheel(move |event| {

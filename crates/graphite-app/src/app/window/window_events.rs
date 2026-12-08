@@ -55,6 +55,42 @@ impl App {
             .or(self.viewport_metrics)
     }
 
+    /// Whether `(x, y)` is on a border that resizes a side bar from left to right.
+    fn is_over_column_resize_handle(&self, x: f32, y: f32) -> bool {
+        if self.zen_mode {
+            return false;
+        }
+        let above_status_bar = self
+            .viewport_geometry()
+            .map_or(true, |(_, height, line_height, _)| y < height - line_height);
+        self.is_over_secondary_resize_handle(x, y)
+            || ((x - self.sidebar_width_px()).abs() <= 4.0 && above_status_bar)
+    }
+
+    /// Whether `(x, y)` is on a border that resizes the panel or the Graph from top to bottom.
+    fn is_over_row_resize_handle(&self, x: f32, y: f32) -> bool {
+        self.is_over_terminal_resize_handle(x, y) || self.is_over_scm_graph_resize_handle(x, y)
+    }
+
+    /// The pointer shape over the point `(x, y)` of the workbench: a resize arrow on the borders
+    /// that can be dragged, and while one is dragged; a hand on the links of a hover card.
+    pub(crate) fn workbench_cursor(&self, x: f32, y: f32) -> winit::window::CursorIcon {
+        use winit::window::CursorIcon;
+        if self.panel_resize_dragging || self.scm.graph_resize_dragging {
+            CursorIcon::RowResize
+        } else if self.sidebar_resize_dragging || self.secondary_resize_dragging {
+            CursorIcon::ColResize
+        } else if self.is_over_row_resize_handle(x, y) {
+            CursorIcon::RowResize
+        } else if self.is_over_column_resize_handle(x, y) {
+            CursorIcon::ColResize
+        } else if self.commit_hover_link_at(x, y) {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Default
+        }
+    }
+
     pub(crate) fn window_minimize(&self) {
         if let Some(gpu) = &self.gpu {
             gpu.window.set_minimized(true);
@@ -653,20 +689,10 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                 } else {
                     let separator_x = self.sidebar_width_px();
-                    let over_secondary_separator = !self.zen_mode
-                        && self.is_over_secondary_resize_handle(pointer_x, pointer_y);
                     let was_over_secondary_separator = !self.zen_mode
                         && self.is_over_secondary_resize_handle(previous_x, previous_y);
-                    let over_separator = over_secondary_separator
-                        || !self.zen_mode
-                            && (pointer_x - separator_x).abs() <= 4.0
-                            && pointer_y
-                                < self.gpu.as_ref().map_or(f32::MAX, |gpu| {
-                                    gpu.renderer.size().1 - gpu.renderer.line_height()
-                                });
-                    let over_panel_separator = self
-                        .is_over_terminal_resize_handle(pointer_x, pointer_y)
-                        || self.is_over_scm_graph_resize_handle(pointer_x, pointer_y);
+                    let over_separator = self.is_over_column_resize_handle(pointer_x, pointer_y);
+                    let over_panel_separator = self.is_over_row_resize_handle(pointer_x, pointer_y);
                     let was_over_panel_separator = self
                         .is_over_terminal_resize_handle(previous_x, previous_y)
                         || self.is_over_scm_graph_resize_handle(previous_x, previous_y);
@@ -683,15 +709,8 @@ impl ApplicationHandler<UserEvent> for App {
                         )
                     });
                     if let Some(gpu) = &self.gpu {
-                        gpu.window.set_cursor(if over_panel_separator {
-                            winit::window::CursorIcon::RowResize
-                        } else if over_separator {
-                            winit::window::CursorIcon::ColResize
-                        } else if self.commit_hover_link_at(pointer_x, pointer_y) {
-                            winit::window::CursorIcon::Pointer
-                        } else {
-                            winit::window::CursorIcon::Default
-                        });
+                        gpu.window
+                            .set_cursor(self.workbench_cursor(pointer_x, pointer_y));
                         if over_separator
                             || was_over_secondary_separator
                             || (previous_x - separator_x).abs() <= 4.0
@@ -1245,5 +1264,77 @@ mod wait_tests {
         // Nothing open and nothing running: wait for input.
         assert_eq!(background_check_interval(false, false, false), None);
         assert_eq!(background_check_interval(true, false, false), None);
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+    use winit::window::CursorIcon;
+
+    /// An app laid out like the native chrome lays it out: no legacy window, only the size of
+    /// the viewport.
+    fn app_without_legacy_window() -> (App, crate::test_support::TempDir) {
+        let temp = crate::test_support::TempDir::new();
+        let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
+        app.vitral_chrome_active = true;
+        app.viewport_metrics = Some((1400.0, 800.0, 20.0, 9.0));
+        app.sidebar_window_width_px = 1400.0;
+        app.view_preferences.primary_sidebar_visible = true;
+        app.view_preferences.secondary_sidebar_visible = true;
+        app.terminal_visible = true;
+        app.view_preferences.panel_visible = true;
+        (app, temp)
+    }
+
+    #[test]
+    fn side_bar_borders_show_a_resize_arrow_without_the_legacy_window() {
+        let (app, _dir) = app_without_legacy_window();
+        assert!(app.gpu.is_none());
+        let primary = app.sidebar_width_px();
+        assert_eq!(app.workbench_cursor(primary, 200.0), CursorIcon::ColResize);
+        let secondary = app.secondary_separator_x(1400.0);
+        assert_eq!(
+            app.workbench_cursor(secondary + 2.0, 200.0),
+            CursorIcon::ColResize
+        );
+        assert_eq!(app.workbench_cursor(700.0, 200.0), CursorIcon::Default);
+    }
+
+    #[test]
+    fn the_panel_border_shows_a_resize_arrow_and_drags_without_the_legacy_window() {
+        let (mut app, _dir) = app_without_legacy_window();
+        let (x, y, width) = app
+            .terminal_resize_handle_bounds()
+            .expect("the panel's border");
+        let middle = x + width / 2.0;
+        assert_eq!(app.workbench_cursor(middle, y), CursorIcon::RowResize);
+
+        let before = app.view_preferences.panel_height_delta;
+        app.resize_terminal_panel_from_pointer(y - 100.0);
+        assert!(
+            app.view_preferences.panel_height_delta > before,
+            "the panel grew"
+        );
+
+        app.panel_resize_dragging = true;
+        assert_eq!(
+            app.workbench_cursor(700.0, 100.0),
+            CursorIcon::RowResize,
+            "the arrow stays while dragging"
+        );
+    }
+
+    #[test]
+    fn graphite_cursors_map_to_vitral_ones() {
+        use crate::app::vitral_host::vitral_cursor;
+        use vitral::view::CursorIcon as Vitral;
+        assert_eq!(
+            vitral_cursor(CursorIcon::ColResize),
+            Vitral::ResizeHorizontal
+        );
+        assert_eq!(vitral_cursor(CursorIcon::RowResize), Vitral::ResizeVertical);
+        assert_eq!(vitral_cursor(CursorIcon::Pointer), Vitral::Pointer);
+        assert_eq!(vitral_cursor(CursorIcon::Default), Vitral::Default);
     }
 }

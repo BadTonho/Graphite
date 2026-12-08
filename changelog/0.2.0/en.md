@@ -21,3 +21,5 @@
 - With the command palette or a symbol picker open, the arrow keys move the list selection instead of moving the editor cursor behind it.
 - In AI mode with the native chrome, the old title bar menus and dialogs are no longer drawn a second time under the native ones.
 - The Workspace Trust banner buttons work again with the native chrome.
+- With the native chrome, the pointer turns into a resize arrow over the borders of the side bars, the panel and the Source Control Graph, and keeps it while dragging.
+- With the native chrome, dragging the border of the panel or of the Source Control Graph resizes them again, and the terminal follows the size of its panel.

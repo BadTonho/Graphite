@@ -195,23 +195,17 @@ impl App {
         if self.zen_mode || !self.scm.visible {
             return None;
         }
-        let gpu = self.gpu.as_ref()?;
-        let (_, height) = gpu.renderer.size();
-        Some(self.scm_sidebar_layout_for(
-            height,
-            gpu.renderer.line_height(),
-            gpu.renderer.char_width(),
-        ))
+        let (_, height, line_height, char_width) = self.viewport_geometry()?;
+        Some(self.scm_sidebar_layout_for(height, line_height, char_width))
     }
 
     pub(crate) fn is_over_scm_graph_resize_handle(&self, mx: f32, my: f32) -> bool {
         if self.scm.graph_collapsed {
             return false;
         }
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, ..)) = self.viewport_geometry() else {
             return false;
         };
-        let window_width = gpu.renderer.size().0;
         let local_x = self.sidebar_local_x(mx, window_width);
         let local_y = self.sidebar_local_y(my);
         self.scm_graph_layout()
@@ -220,11 +214,9 @@ impl App {
     }
 
     pub(crate) fn resize_scm_graph_from_pointer(&mut self, pointer_y: f32) {
-        let Some(gpu) = &self.gpu else {
+        let Some((_, height, lh, _)) = self.viewport_geometry() else {
             return;
         };
-        let (_, height) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
         let row_h = lh.max(18.0);
         let visible_height = (height - self.activity_bar_vertical_offset() - lh).max(0.0);
         let list_end_y = visible_height - row_h * 0.25;
@@ -423,9 +415,11 @@ impl App {
         );
 
         let [fetch, pull, push, refresh] = graph_header_buttons(row.action, cell_width);
-        let mx = self.gpu.as_ref().map_or(self.mouse.x as f32, |gpu| {
-            self.sidebar_local_x(self.mouse.x as f32, gpu.renderer.size().0)
-        });
+        let mx = self
+            .viewport_geometry()
+            .map_or(self.mouse.x as f32, |(width, ..)| {
+                self.sidebar_local_x(self.mouse.x as f32, width)
+            });
         let my = self.sidebar_local_y(self.mouse.y as f32);
         let hover_bg = rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d));
         let buttons = [

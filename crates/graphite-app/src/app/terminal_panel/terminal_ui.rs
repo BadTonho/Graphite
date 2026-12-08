@@ -242,10 +242,10 @@ impl App {
         if !self.terminal_visible || self.terminal_problems || self.terminals.is_empty() {
             return;
         }
-        let Some(gpu) = &self.gpu else { return };
-        let lh = gpu.renderer.line_height().max(1.0);
-        let cw = gpu.renderer.char_width().max(1.0);
-        let (w, h) = gpu.renderer.size();
+        let Some((w, h, lh, cw)) = self.viewport_geometry() else {
+            return;
+        };
+        let (lh, cw) = (lh.max(1.0), cw.max(1.0));
         let bounds = self.panel_bounds(w, h, lh);
         let panel_width = bounds.width;
         let panel_h = if self.ai_mode.is_some() {
@@ -294,9 +294,8 @@ impl App {
         {
             return None;
         }
-        let gpu = self.gpu.as_ref()?;
-        let (width, height) = gpu.renderer.size();
-        let bounds = self.panel_bounds(width, height, gpu.renderer.line_height());
+        let (width, height, line_height, _) = self.viewport_geometry()?;
+        let bounds = self.panel_bounds(width, height, line_height);
         Some((bounds.x, bounds.y, bounds.width))
     }
 
@@ -308,11 +307,9 @@ impl App {
     }
 
     pub(crate) fn resize_terminal_panel_from_pointer(&mut self, pointer_y: f32) {
-        let Some(gpu) = &self.gpu else {
+        let Some((_, height, line_height, _)) = self.viewport_geometry() else {
             return;
         };
-        let (_, height) = gpu.renderer.size();
-        let line_height = gpu.renderer.line_height();
         self.resize_terminal_panel_for_window(pointer_y, height, line_height);
     }
 
