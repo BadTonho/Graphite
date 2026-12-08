@@ -65,7 +65,61 @@ fn banner_layout(window_width: f32, top_offset: f32, lh: f32) -> TrustBannerLayo
     }
 }
 
+/// The Workspace Trust banner, as the native chrome shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TrustBannerView {
+    pub title: String,
+    pub subtitle: String,
+    pub trust_label: String,
+    pub restrict_label: String,
+    /// Left edge of the banner in the workbench area, in logical pixels.
+    pub x: f32,
+    /// Top edge of the banner in the workbench area, in logical pixels.
+    pub y: f32,
+    /// Width of the banner, in logical pixels.
+    pub width: f32,
+}
+
+/// A button of the Workspace Trust banner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrustBannerAction {
+    Trust,
+    Restrict,
+}
+
 impl App {
+    /// The Workspace Trust banner while it is shown, for the native chrome.
+    pub(crate) fn trust_banner_view(&self) -> Option<TrustBannerView> {
+        if !self.should_show_workspace_trust_banner() {
+            return None;
+        }
+        let (window_width, _, lh, _) = self.viewport_geometry()?;
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let layout = banner_layout(window_width, self.top_menu_height(), lh);
+        Some(TrustBannerView {
+            title: self.t("workspace_trust.banner.title").to_owned(),
+            subtitle: self.t("workspace_trust.banner.subtitle").to_owned(),
+            trust_label: self.t("workspace_trust.banner.trust").to_owned(),
+            restrict_label: self.t("workspace_trust.banner.restrict").to_owned(),
+            x: layout.panel.x / scale,
+            y: layout.panel.y / scale,
+            width: layout.panel.w / scale,
+        })
+    }
+
+    /// Answers the Workspace Trust banner.
+    pub(crate) fn trust_banner_activate(&mut self, action: TrustBannerAction) {
+        match action {
+            TrustBannerAction::Trust => {
+                self.run_ui_command("graphite.security.trustWorkspace");
+                self.activate_secondary_plugin();
+            }
+            TrustBannerAction::Restrict => {
+                self.workspace_trust_dismissed_root = Some(self.tree.root().to_path_buf());
+            }
+        }
+    }
+
     pub(crate) fn should_show_workspace_trust_banner(&self) -> bool {
         !self.zen_mode
             && self.workspace_trust.is_some()
@@ -140,23 +194,21 @@ impl App {
     }
 
     pub(crate) fn click_workspace_trust_banner(&mut self, mx: f32, my: f32) -> bool {
-        if !self.should_show_workspace_trust_banner() {
+        // The native chrome shows the banner, and its buttons, itself.
+        if self.vitral_chrome_active || !self.should_show_workspace_trust_banner() {
             return false;
         }
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, _, lh, _)) = self.viewport_geometry() else {
             return false;
         };
-        let (window_width, _) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
         let layout = banner_layout(window_width, self.top_menu_height(), lh);
         if !layout.panel.contains(mx, my) {
             return false;
         }
         if layout.trust_btn.contains(mx, my) {
-            self.run_ui_command("graphite.security.trustWorkspace");
-            self.activate_secondary_plugin();
+            self.trust_banner_activate(TrustBannerAction::Trust);
         } else if layout.restrict_btn.contains(mx, my) {
-            self.workspace_trust_dismissed_root = Some(self.tree.root().to_path_buf());
+            self.trust_banner_activate(TrustBannerAction::Restrict);
         }
         true
     }

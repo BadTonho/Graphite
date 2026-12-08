@@ -54,6 +54,9 @@ pub(crate) struct ActivityBarView {
     pub(crate) items: Vec<ActivityItemView>,
     pub(crate) gear: ChromeRect,
     pub(crate) profile: ChromeRect,
+    /// What assistive technologies call the settings gear and the profile button.
+    pub(crate) gear_label: String,
+    pub(crate) profile_label: String,
     /// The line showing where a dragged item will be dropped.
     pub(crate) drop_indicator: Option<ChromeRect>,
     /// Physical pixels per logical pixel, to turn pointer positions back into the viewport's.
@@ -229,6 +232,8 @@ impl App {
                 origin,
                 scale,
             ),
+            gear_label: self.t("settings_menu.gear_label").to_owned(),
+            profile_label: self.profile_button_accessible_label(),
             scale,
         })
     }

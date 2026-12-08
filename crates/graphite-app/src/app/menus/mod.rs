@@ -17,3 +17,4 @@ pub(crate) mod settings_editor;
 pub(crate) mod settings_menu;
 pub(crate) mod terminal_menu;
 pub(crate) mod view_menu;
+pub(crate) mod workbench_dialog_view;

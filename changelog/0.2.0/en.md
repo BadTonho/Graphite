@@ -4,13 +4,20 @@
 - Install visual themes from outside Graphite as JSON files in the profile's `visual-themes` folder. They cannot replace a built-in theme, and invalid files are reported in the error log.
 - The command palette, Quick Open and the other pickers (Go to Line, Go to Symbol, input prompts) now use a native input box: select text with the mouse or keyboard, copy, paste, undo and type with an input method editor, then pick a result with the arrows, the mouse wheel, Enter or a click.
 - The menus of the Explorer, the Extensions view, Source Control (commit graph, changed files, commit button and **…** menu) and the terminal toolbar are now native menus: they open with the keyboard on the first row, move with the arrows or by typing, open submenus with the right arrow or the pointer, and close with Escape or a click outside.
+- Dialogs and prompts are now native: confirmations (delete, discard, publish, unsaved changes), name prompts (new file, rename, branch, breakpoint condition), the GitHub sign-in code and every Help page. Prompts are real text fields with selection, clipboard, undo and input method support, buttons take keyboard focus, and Escape and Enter keep working as before.
+- The error notification and the Workspace Trust banner are now native, with buttons that work from the keyboard and are announced by screen readers.
+- Hover boxes are now native: the language server and debugger hover under the cursor, the labels of the Source Control buttons and the commit card of the Graph, whose **[copy]** and GitHub links are real buttons. Boxes that only show information let clicks through to the editor below.
+- Visual themes can make menus, dialogs and other layers fade and slide in with the new `motion` setting. Graphite Simple keeps them instant, and layers always appear at once when the system asks for less motion.
 
 ## Improvements
 
 - Graphite Simple is no longer a separate color theme: the name now selects the built-in visual theme, and the old color theme file is removed from the profile. With the dark palette and no theme selected, Graphite Simple is active and `workbench.colorCustomizations` no longer changes its colors.
+- The Activity Bar items can be reached with Tab and opened with Enter or Space, Shift+F10 opens the bar's menu from the keyboard, and screen readers announce the bar as a tab list, the active view as selected and the settings and profile buttons by name.
 
 ## Fixes
 
 - Menus drawn with the light palette now use light colors instead of dark ones.
 - Dark color themes that set the editor text color, such as **Graphite Classic Dark**, no longer turn the editor background light. Theme colors now replace each role only in the palette they belong to.
 - With the command palette or a symbol picker open, the arrow keys move the list selection instead of moving the editor cursor behind it.
+- In AI mode with the native chrome, the old title bar menus and dialogs are no longer drawn a second time under the native ones.
+- The Workspace Trust banner buttons work again with the native chrome.

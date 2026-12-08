@@ -96,6 +96,20 @@ pub(crate) enum NameTarget {
     CloneUrl,
 }
 
+impl NameTarget {
+    /// The locale key of the prompt asking for this name.
+    pub(crate) fn prompt_title_key(&self) -> &'static str {
+        match self {
+            Self::TagAt(_) | Self::TagHead => "scm.prompt.new_tag",
+            Self::RenameBranch => "scm.prompt.rename_branch",
+            Self::RemoteUrl => "scm.prompt.remote_url",
+            Self::CloneUrl => "scm.prompt.clone_url",
+            Self::RemoteName(_) => "scm.prompt.remote_name",
+            _ => "scm.prompt.new_branch",
+        }
+    }
+}
+
 /// The branch or tag name being typed.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BranchNamePrompt {
@@ -428,15 +442,12 @@ impl App {
             panel_height - 2.0,
             bg,
         );
-        let title = match prompt.target {
-            NameTarget::TagAt(_) | NameTarget::TagHead => "scm.prompt.new_tag",
-            NameTarget::RenameBranch => "scm.prompt.rename_branch",
-            NameTarget::RemoteUrl => "scm.prompt.remote_url",
-            NameTarget::CloneUrl => "scm.prompt.clone_url",
-            NameTarget::RemoteName(_) => "scm.prompt.remote_name",
-            _ => "scm.prompt.new_branch",
-        };
-        renderer.draw_text(self.t(title), x + 16.0, y + 18.0, text);
+        renderer.draw_text(
+            self.t(prompt.target.prompt_title_key()),
+            x + 16.0,
+            y + 18.0,
+            text,
+        );
         let max_chars = ((panel_width - 32.0) / cw.max(1.0)).floor() as usize;
         let input = Self::help_menu_visible_label(
             &format!("{}▏", prompt.value),

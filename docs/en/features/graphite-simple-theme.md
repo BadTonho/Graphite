@@ -4,7 +4,7 @@
 
 There are two kinds of theme:
 
-- **Visual themes** set the whole look of the workbench: colors, the interface font, corners, shadows and menu sizes. Their colors and brightness are fixed, so `workbench.colorCustomizations` does not change them.
+- **Visual themes** set the whole look of the workbench: colors, the interface font, corners, shadows, menu sizes and how menus and dialogs appear. Their colors and brightness are fixed, so `workbench.colorCustomizations` does not change them.
 - **Color themes** set colors only. They come from imported settings, enabled extensions that contribute themes, native plugins and the themes bundled with Graphite. They are drawn with Graphite Simple's font, corners and menus, and `workbench.colorCustomizations` applies over them.
 
 High contrast (**Toggle high contrast**) is an accessibility setting and applies over any theme.
@@ -26,6 +26,7 @@ Graphite Simple is Graphite's default visual theme: a neutral dark look with mon
 | Interface text | Monospace, line height 1.4, weight 400 |
 | Corners / shadows | 0 px / none |
 | Menu rows | 26 px high, 220 px minimum width |
+| Menus, dialogs and hover boxes | Appear and leave at once, with no animation |
 
 To select it without the menu, set `"workbench.colorTheme": "Graphite Simple"`, or leave the setting out with the dark palette.
 
@@ -46,7 +47,8 @@ A visual theme can also be a JSON file in the profile's `visual-themes` folder (
   },
   "typography": { "family": "sans-serif", "lineHeight": 1.3, "weight": 400 },
   "shape": { "cornerRadius": 4, "shadows": true },
-  "menus": { "rowHeight": 28, "minWidth": 240 }
+  "menus": { "rowHeight": 28, "minWidth": 240 },
+  "motion": { "overlayDurationMs": 120, "overlaySlide": 4 }
 }
 ```
 
@@ -54,8 +56,9 @@ A visual theme can also be a JSON file in the profile's `visual-themes` folder (
 - `colors`: the keys color themes use: `editor.background`, `editor.foreground`, `editorLineNumber.foreground`, `editorCursor.foreground`, `editor.lineHighlightBackground`, `sideBar.background`, `activityBar.background`, `statusBar.background`, and `syntax.keyword`, `syntax.function`, `syntax.type`, `syntax.string`, `syntax.number`, `syntax.comment`, `syntax.variable`.
 - `typography.family`: `monospace`, `sans-serif`, `serif`, or `{ "named": "Family Name" }` for an installed font.
 - `menus`: `rowHeight`, `verticalPadding`, `rowInset`, `markColumn`, `trailingPadding`, `shortcutGap`, `separatorHeight`, `separatorInset`, `minWidth`, in logical pixels.
+- `motion`: `overlayDurationMs`, how long menus, dialogs and other layers take to appear and leave (0 to 1000; 0 shows them at once), and `overlaySlide`, how far they slide in while appearing (0 to 64 logical pixels; 0 only fades). When the system asks for less motion, layers always show and hide at once.
 
-A file is refused, and the reason recorded in the `medium` error log once, when it is not valid JSON, has an unknown field, has no name, uses the name of a built-in theme or of an earlier file, or has a size out of range.
+A file is refused, and the reason recorded in the `medium` error log once, when it is not valid JSON, has an unknown field, has no name, uses the name of a built-in theme or of an earlier file, or has a size or motion out of range.
 
 ## Adding a built-in visual theme
 

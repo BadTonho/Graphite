@@ -4,7 +4,7 @@
 
 Existem dois tipos de tema:
 
-- **Temas visuais** definem todo o visual da área de trabalho: cores, fonte da interface, cantos, sombras e tamanhos dos menus. As cores e o brilho deles são fixos, então `workbench.colorCustomizations` não os altera.
+- **Temas visuais** definem todo o visual da área de trabalho: cores, fonte da interface, cantos, sombras, tamanhos dos menus e o jeito como menus e diálogos aparecem. As cores e o brilho deles são fixos, então `workbench.colorCustomizations` não os altera.
 - **Temas de cores** definem só cores. Eles vêm de configurações importadas, de extensões ativas que contribuem temas, de plugins nativos e dos temas que acompanham o Graphite. São desenhados com a fonte, os cantos e os menus do Graphite Simple, e `workbench.colorCustomizations` se aplica sobre eles.
 
 O alto contraste (**Alternar alto contraste**) é uma configuração de acessibilidade e se aplica sobre qualquer tema.
@@ -26,6 +26,7 @@ O Graphite Simple é o tema visual padrão do Graphite: um visual escuro e neutr
 | Texto da interface | Monoespaçado, altura de linha 1,4, peso 400 |
 | Cantos / sombras | 0 px / nenhuma |
 | Linhas de menu | 26 px de altura, largura mínima de 220 px |
+| Menus, diálogos e caixas de hover | Aparecem e somem na hora, sem animação |
 
 Para selecioná-lo sem o menu, defina `"workbench.colorTheme": "Graphite Simple"`, ou deixe a configuração de fora com a paleta escura.
 
@@ -46,7 +47,8 @@ Um tema visual também pode ser um arquivo JSON na pasta `visual-themes` do perf
   },
   "typography": { "family": "sans-serif", "lineHeight": 1.3, "weight": 400 },
   "shape": { "cornerRadius": 4, "shadows": true },
-  "menus": { "rowHeight": 28, "minWidth": 240 }
+  "menus": { "rowHeight": 28, "minWidth": 240 },
+  "motion": { "overlayDurationMs": 120, "overlaySlide": 4 }
 }
 ```
 
@@ -54,8 +56,9 @@ Um tema visual também pode ser um arquivo JSON na pasta `visual-themes` do perf
 - `colors`: as chaves que os temas de cores usam: `editor.background`, `editor.foreground`, `editorLineNumber.foreground`, `editorCursor.foreground`, `editor.lineHighlightBackground`, `sideBar.background`, `activityBar.background`, `statusBar.background` e `syntax.keyword`, `syntax.function`, `syntax.type`, `syntax.string`, `syntax.number`, `syntax.comment`, `syntax.variable`.
 - `typography.family`: `monospace`, `sans-serif`, `serif` ou `{ "named": "Nome da Fonte" }` para uma fonte instalada.
 - `menus`: `rowHeight`, `verticalPadding`, `rowInset`, `markColumn`, `trailingPadding`, `shortcutGap`, `separatorHeight`, `separatorInset`, `minWidth`, em pixels lógicos.
+- `motion`: `overlayDurationMs`, quanto tempo menus, diálogos e outras camadas levam para aparecer e sumir (0 a 1000; 0 mostra na hora), e `overlaySlide`, quanto elas deslizam ao aparecer (0 a 64 pixels lógicos; 0 só esmaece). Quando o sistema pede menos movimento, as camadas sempre aparecem e somem na hora.
 
-Um arquivo é recusado, e o motivo registrado uma vez no log de erros `medium`, quando não é JSON válido, tem um campo desconhecido, não tem nome, usa o nome de um tema embutido ou de um arquivo anterior, ou tem um tamanho fora do intervalo.
+Um arquivo é recusado, e o motivo registrado uma vez no log de erros `medium`, quando não é JSON válido, tem um campo desconhecido, não tem nome, usa o nome de um tema embutido ou de um arquivo anterior, ou tem um tamanho ou movimento fora do intervalo.
 
 ## Adicionar um tema visual embutido
 

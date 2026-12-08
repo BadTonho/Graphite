@@ -509,33 +509,9 @@ impl App {
                 );
             }
         }
-        let hover_with_decorations = self
-            .hover_text
-            .as_deref()
-            .filter(|text| !text.is_empty())
-            .map(|hover| match self.decoration_hover_at_cursor() {
-                Some(extra) if !hover.contains(&extra) => format!("{hover}\n{extra}"),
-                _ => hover.to_owned(),
-            });
-        if let Some(hover) = hover_with_decorations.as_deref() {
-            let lines = hover.lines().take(6).collect::<Vec<_>>();
-            let box_h = lh * lines.len() as f32 + PAD;
-            let y = (focused_rect.y + lh * 1.6).min(focused_rect.y + focused_rect.height - box_h);
-            r.draw_rect(
-                text_x,
-                y,
-                (focused_rect.x + focused_rect.width - text_x - PAD).max(0.0),
-                box_h,
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            for (i, line) in lines.iter().enumerate() {
-                r.draw_text(
-                    line,
-                    text_x + PAD,
-                    y + i as f32 * lh + PAD * 0.5,
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
+        // The native chrome shows the hover itself.
+        if !self.vitral_chrome_active {
+            self.draw_hover_box(r, w, h, lh, cw);
         }
         if self.quick_fix_visible {
             let items = self
@@ -644,13 +620,9 @@ impl App {
         }
 
         if !self.zen_mode {
-            if self.vitral_chrome_active {
-                // The native chrome draws the bar itself; menus opened from the keyboard
-                // still draw here.
-                self.draw_activity_bar_menu(r, h);
-                self.draw_settings_menu(r, w, h);
-                self.draw_profile_menu(r, w, h);
-            } else {
+            // The native chrome draws the bar and opens its menus, from the pointer and from
+            // the keyboard, itself.
+            if !self.vitral_chrome_active {
                 self.draw_activity_bar(r, h);
             }
         }
@@ -674,29 +646,28 @@ impl App {
             }
         }
 
-        // The native chrome shows these menus itself.
+        // The native chrome shows the menus, hover cards, title bar prompts and dialogs itself.
         if !self.vitral_chrome_active {
             self.draw_terminal_toolbar_menu(r);
             self.draw_explorer_context_menu(r);
             self.draw_plugin_context_menu(r);
             self.draw_bar_drag_preview(r);
-        }
-        self.draw_scm_tooltip(r);
-        if !self.vitral_chrome_active {
+            self.draw_scm_tooltip(r);
             self.draw_scm_graph_menu(r);
             self.draw_scm_more_menu(r);
-        }
-        if self.vitral_chrome_active {
-            self.draw_workbench_prompts(r);
-        } else {
             self.draw_workbench_menu(r);
+            self.draw_help_modal(r);
         }
-        self.draw_help_modal(r);
         self.draw_settings_editor(r);
-        self.draw_unsaved_modal(r);
+        if !self.vitral_chrome_active {
+            self.draw_unsaved_modal(r);
+        }
         self.draw_sash_highlight(r, w, h, lh);
-        self.draw_error_notification(r);
-        self.draw_workspace_trust_banner(r);
+        // The native chrome shows the notices itself.
+        if !self.vitral_chrome_active {
+            self.draw_error_notification(r);
+            self.draw_workspace_trust_banner(r);
+        }
     }
 
     fn draw_ai_workbench(&mut self, r: &mut Renderer, w: f32, h: f32, lh: f32, cw: f32) {
@@ -730,12 +701,14 @@ impl App {
         if !self.vitral_chrome_active {
             self.draw_quick_input(r, w, lh, cw);
             self.draw_terminal_toolbar_menu(r);
+            self.draw_workbench_menu(r);
+            self.draw_help_modal(r);
+            self.draw_unsaved_modal(r);
         }
-        self.draw_workbench_menu(r);
-        self.draw_help_modal(r);
-        self.draw_unsaved_modal(r);
-        self.draw_error_notification(r);
-        self.draw_workspace_trust_banner(r);
+        if !self.vitral_chrome_active {
+            self.draw_error_notification(r);
+            self.draw_workspace_trust_banner(r);
+        }
     }
 
     fn present_workbench_frame(gpu: &mut crate::Gpu) {

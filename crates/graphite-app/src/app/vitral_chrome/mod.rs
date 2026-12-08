@@ -4,20 +4,28 @@
 
 pub(crate) mod activity_bar;
 pub(crate) mod context_menu;
+pub(crate) mod dialog;
 pub(crate) mod dock_shell;
+pub(crate) mod hovers;
 pub(crate) mod icons;
 pub(crate) mod look;
 pub(crate) mod menus;
+pub(crate) mod notices;
 pub(crate) mod quick_input;
 pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
 use crate::app::command_system::quick_input_view::QuickInputView;
+use crate::app::editing::hover_popup::HoverPopupView;
+use crate::app::error_notification::ErrorNoticeView;
 use crate::app::menus::context_menu_view::ContextMenuView;
 use crate::app::menus::menu_bar::TitlebarGeometry;
+use crate::app::menus::workbench_dialog_view::DialogView;
 use crate::app::phase4_tools::StatusSegment;
+use crate::app::source_control::scm_tooltips::ScmTipView;
 use crate::app::vitral_bridge::VitralBridge;
 use crate::app::window::activity_bar_view::{ActivityBarView, BarDragGhostView};
+use crate::app::window::workspace_trust_banner::TrustBannerView;
 use std::cell::RefCell;
 use std::rc::Rc;
 use vitral::dock::DockLayout;
@@ -82,6 +90,12 @@ pub(crate) struct ChromeState {
     /// The command palette, file picker or symbol picker, while one is open.
     pub quick_input: Signal<Option<QuickInputView>>,
     pub context_menu: Signal<Option<ContextMenuView>>,
+    pub dialog: Signal<Option<DialogView>>,
+    pub error_notice: Signal<Option<ErrorNoticeView>>,
+    pub trust_banner: Signal<Option<TrustBannerView>>,
+    /// The hover of the language server or the debugger under the editor's cursor.
+    pub hover_popup: Signal<Option<HoverPopupView>>,
+    pub scm_tip: Signal<Option<ScmTipView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -111,6 +125,11 @@ impl ChromeState {
             drag_ghost: signal(None),
             quick_input: signal(None),
             context_menu: signal(None),
+            dialog: signal(None),
+            error_notice: signal(None),
+            trust_banner: signal(None),
+            hover_popup: signal(None),
+            scm_tip: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -186,6 +205,11 @@ impl ChromeState {
             set_if_changed(self.drag_ghost, app.bar_drag_ghost_view());
             set_if_changed(self.quick_input, app.quick_input_view());
             set_if_changed(self.context_menu, app.context_menu_view());
+            set_if_changed(self.dialog, app.workbench_dialog_view());
+            set_if_changed(self.error_notice, app.error_notice_view());
+            set_if_changed(self.trust_banner, app.trust_banner_view());
+            set_if_changed(self.hover_popup, app.hover_popup_view());
+            set_if_changed(self.scm_tip, app.scm_tip_view());
             set_if_changed(self.scale, scale);
         });
     }
@@ -235,7 +259,13 @@ pub(crate) fn build_workbench_shell(
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface),
             activity_bar::build_drag_ghost(chrome.clone()),
             quick_input::build_quick_input(Rc::clone(&app), chrome.clone(), surface, surface_focus),
+            hovers::build_hover_popup(chrome.clone()),
+            hovers::build_scm_button_tip(chrome.clone()),
+            hovers::build_scm_commit_card(Rc::clone(&app), chrome.clone(), surface),
+            notices::build_trust_banner(Rc::clone(&app), chrome.clone(), surface),
+            notices::build_error_notification(Rc::clone(&app), chrome.clone(), surface),
             context_menu::build_context_menu(Rc::clone(&app), chrome.clone(), surface),
+            dialog::build_dialog(Rc::clone(&app), chrome.clone(), surface),
         ))
         .grow(1.0)
         .width(Length::Percent(1.0))

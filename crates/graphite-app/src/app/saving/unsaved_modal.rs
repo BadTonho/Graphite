@@ -107,7 +107,7 @@ impl App {
             .collect()
     }
 
-    fn unsaved_modal_title_key(&self) -> &'static str {
+    pub(crate) fn unsaved_modal_title_key(&self) -> &'static str {
         if self.pending_commit_save.is_some() {
             "unsaved_modal.title_commit"
         } else if self.pending_revert_confirmation.is_some() {

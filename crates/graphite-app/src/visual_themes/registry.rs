@@ -95,6 +95,7 @@ impl Registry {
             });
         }
         if !theme.menus.is_valid()
+            || !theme.motion.is_valid()
             || !theme.typography.line_height.is_finite()
             || !(0.5..=4.0).contains(&theme.typography.line_height)
             || !theme.shape.corner_radius.is_finite()
@@ -156,11 +157,21 @@ mod tests {
             r#"{"name":"Huge","menus":{"rowHeight":5000}}"#,
         );
         write(temp.path(), "g-unknown.json", r#"{"name":"X","oops":1}"#);
+        write(
+            temp.path(),
+            "h-slow.json",
+            r#"{"name":"Slow","motion":{"overlayDurationMs":5000}}"#,
+        );
+        write(
+            temp.path(),
+            "i-gentle.json",
+            r#"{"name":"Gentle","motion":{"overlayDurationMs":150,"overlaySlide":4}}"#,
+        );
         write(temp.path(), "notes.txt", "not a theme");
 
         let registry = Registry::load(temp.path());
         let names: Vec<_> = registry.themes.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["Graphite Simple", "Ocean"]);
+        assert_eq!(names, ["Graphite Simple", "Ocean", "Gentle"]);
 
         let ocean = registry.find("ocean").unwrap();
         assert!(!ocean.is_built_in());
@@ -169,6 +180,14 @@ mod tests {
         assert!(!ocean.shape.shadows);
         assert_eq!(ocean.menus, graphite_simple::MENUS);
         assert_eq!(ocean.typography, graphite_simple::TYPOGRAPHY);
+        assert_eq!(
+            ocean.motion,
+            graphite_simple::MOTION,
+            "no motion unless asked for"
+        );
+        let gentle = registry.find("gentle").unwrap();
+        assert_eq!(gentle.motion.overlay_duration_ms, 150);
+        assert_eq!(gentle.motion.overlay_slide, 4.0);
 
         // The built-in theme is untouched by the file that tried to take its name.
         assert_eq!(
@@ -197,6 +216,7 @@ mod tests {
                 expect("e-blank.json", RejectReason::NoName),
                 expect("f-huge.json", RejectReason::BadMetrics),
                 expect("g-unknown.json", RejectReason::Invalid(String::new())),
+                expect("h-slow.json", RejectReason::BadMetrics),
             ]
         );
     }

@@ -856,7 +856,7 @@ impl App {
         entries.dedup();
         entries
     }
-    fn developer_diagnostics(&self, width: u32, height: u32) -> Vec<String> {
+    pub(crate) fn developer_diagnostics(&self, width: u32, height: u32) -> Vec<String> {
         vec![
             format!("Graphite {}", env!("CARGO_PKG_VERSION")),
             format!(

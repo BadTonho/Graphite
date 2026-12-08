@@ -37,5 +37,9 @@
     "separatorHeight": 9.0,
     "separatorInset": 7.0,
     "minWidth": 220.0
+  },
+  "motion": {
+    "overlayDurationMs": 0,
+    "overlaySlide": 0.0
   }
 }

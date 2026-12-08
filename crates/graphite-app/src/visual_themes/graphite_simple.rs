@@ -5,7 +5,7 @@
 //! theme, never an edit to this one.
 
 use super::model::{
-    Appearance, FontChoice, MenuMetrics, Shape, ThemeOrigin, Typography, VisualTheme,
+    Appearance, FontChoice, MenuMetrics, Motion, Shape, ThemeOrigin, Typography, VisualTheme,
 };
 
 pub(crate) const NAME: &str = "Graphite Simple";
@@ -31,6 +31,12 @@ pub(crate) const MENUS: MenuMetrics = MenuMetrics {
     separator_height: 9.0,
     separator_inset: 7.0,
     min_width: 220.0,
+};
+
+/// Layers show and hide at once, as Graphite's own menus always have.
+pub(crate) const MOTION: Motion = Motion {
+    overlay_duration_ms: 0,
+    overlay_slide: 0.0,
 };
 
 /// Every color Graphite lets a theme set, with Graphite Simple's value.
@@ -64,6 +70,7 @@ pub(crate) fn theme() -> VisualTheme {
         typography: TYPOGRAPHY,
         shape: SHAPE,
         menus: MENUS,
+        motion: MOTION,
         origin: ThemeOrigin::BuiltIn,
     }
 }

@@ -601,11 +601,9 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                 })
                 .on_blur(move || {
                     if let Ok(mut app) = blur_app.try_borrow_mut() {
-                        // The native quick-input field or context menu taking the focus is
+                        // The native chrome's pickers, menus and dialogs taking the focus is
                         // not the window losing it.
-                        if app.vitral_chrome_active
-                            && (app.quick_input_open() || app.context_menu_snapshot().is_some())
-                        {
+                        if app.vitral_chrome_active && app.native_overlay_open() {
                             return;
                         }
                         app.autosave_window_lost_focus();

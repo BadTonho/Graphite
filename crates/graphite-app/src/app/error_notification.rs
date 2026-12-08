@@ -169,21 +169,90 @@ pub(crate) fn clip_overlay_above(bounds: [f64; 4], card: ToastRect) -> [f64; 4] 
     [x, y, w, (card_y - 4.0 - y).max(1.0)]
 }
 
+/// The visible error notification, as the native chrome shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ErrorNoticeView {
+    /// Severity and source, such as `HIGH · lsp`.
+    pub badge: String,
+    pub accent: u32,
+    /// The start of the message, wrapped to the card.
+    pub lines: Vec<String>,
+    pub close_label: String,
+    pub view_full_label: String,
+    pub report_label: String,
+    /// Logical pixels between the card and the right edge of the workbench area.
+    pub right: f32,
+    /// Logical pixels between the card and the bottom edge of the workbench area.
+    pub bottom: f32,
+    /// Width of the card, in logical pixels.
+    pub width: f32,
+}
+
+/// A button of the error notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ErrorNoticeAction {
+    Close,
+    ViewFull,
+    Report,
+}
+
 impl App {
-    /// `bounds` made to leave room for the visible error notification, if any.
-    pub(crate) fn clip_overlay_for_notification(&self, bounds: [f64; 4]) -> [f64; 4] {
-        let (Some(gpu), Some(_)) = (&self.gpu, &self.error_notifications.active) else {
-            return bounds;
-        };
-        let (width, height) = gpu.renderer.size();
-        let layout = error_notification_layout(
+    /// The card of the visible error notification, in the surface's physical pixels. With the
+    /// native chrome the status bar sits outside the surface, so the card does not leave room
+    /// for it.
+    fn error_notification_card(&self) -> Option<ErrorNotificationLayout> {
+        self.error_notifications.active.as_ref()?;
+        let (width, height, lh, cw) = self.viewport_geometry()?;
+        Some(error_notification_layout(
             width,
             height,
-            self.view_preferences.status_bar_visible && !self.zen_mode,
-            gpu.renderer.line_height(),
-            gpu.renderer.char_width(),
-        );
-        clip_overlay_above(bounds, layout.card_rect)
+            self.view_preferences.status_bar_visible
+                && !self.zen_mode
+                && !self.vitral_chrome_active,
+            lh,
+            cw,
+        ))
+    }
+
+    /// `bounds` made to leave room for the visible error notification, if any.
+    pub(crate) fn clip_overlay_for_notification(&self, bounds: [f64; 4]) -> [f64; 4] {
+        match self.error_notification_card() {
+            Some(layout) => clip_overlay_above(bounds, layout.card_rect),
+            None => bounds,
+        }
+    }
+
+    /// The visible error notification, for the native chrome.
+    pub(crate) fn error_notice_view(&self) -> Option<ErrorNoticeView> {
+        let item = self.error_notifications.active.as_ref()?;
+        let layout = self.error_notification_card()?;
+        let (width, height, _, _) = self.viewport_geometry()?;
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let card = layout.card_rect;
+        Some(ErrorNoticeView {
+            badge: format!("{} · {}", severity_label(self, item.severity), item.source),
+            accent: severity_accent(item.severity),
+            lines: wrap_preview_lines(&item.message, layout.max_chars_per_line, 2),
+            close_label: self.t("error_notification.close").to_owned(),
+            view_full_label: self.t("error_notification.view_full").to_owned(),
+            report_label: self.t("error_notification.report_issue").to_owned(),
+            right: (width - card.x - card.w).max(0.0) / scale,
+            bottom: (height - card.y - card.h).max(0.0) / scale,
+            width: card.w / scale,
+        })
+    }
+
+    /// Runs a button of the visible error notification, which then gives way to the next one.
+    pub(crate) fn error_notice_activate(&mut self, action: ErrorNoticeAction) {
+        let Some(active) = self.error_notifications.active.clone() else {
+            return;
+        };
+        match action {
+            ErrorNoticeAction::Close => {}
+            ErrorNoticeAction::ViewFull => self.view_full_error_notification(&active),
+            ErrorNoticeAction::Report => self.report_error_to_github_issues(&active),
+        }
+        self.dismiss_error_notification();
     }
 
     pub(crate) fn push_error_notification(&mut self, item: ErrorNotificationItem) {
@@ -225,9 +294,10 @@ impl App {
     }
 
     pub(crate) fn error_notification_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(active) = self.error_notifications.active.clone() else {
+        // The native chrome shows the notification, and its buttons, itself.
+        if self.vitral_chrome_active || self.error_notifications.active.is_none() {
             return false;
-        };
+        }
         let Some((w, h, lh, cw)) = self.viewport_geometry() else {
             return false;
         };
@@ -242,13 +312,11 @@ impl App {
             return false;
         }
         if layout.close_rect.contains(x, y) {
-            self.dismiss_error_notification();
+            self.error_notice_activate(ErrorNoticeAction::Close);
         } else if layout.view_full_rect.contains(x, y) {
-            self.view_full_error_notification(&active);
-            self.dismiss_error_notification();
+            self.error_notice_activate(ErrorNoticeAction::ViewFull);
         } else if layout.report_issue_rect.contains(x, y) {
-            self.report_error_to_github_issues(&active);
-            self.dismiss_error_notification();
+            self.error_notice_activate(ErrorNoticeAction::Report);
         }
         true
     }

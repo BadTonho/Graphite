@@ -15,11 +15,16 @@ use std::rc::Rc;
 use vitral::core::{Bitmap, Border, Color, Edges};
 use vitral::layout::{Align, Inset, Justify, Length};
 use vitral::prelude::{
-    bitmap, container, context_menu, dynamic, menu_button, row, signal, text, Element,
+    bitmap, container, context_menu, dynamic, menu_button, row, signal, text, Element, FocusHandle,
     GpuSurfaceHandle, Menu, MenuItem, MouseButton, PointerEvent, Signal, View,
 };
-use vitral::view::{OverlayAlign, Placement, Side};
+use vitral::view::{
+    Interaction, Key, NamedKey, OverlayAlign, Placement, Propagation, Role, Semantics, Side,
+};
 use vitral::widgets::ButtonParts;
+
+/// The key of the bar item to give the focus back to when the bar is built again.
+type Refocus = Rc<RefCell<Option<String>>>;
 
 /// Places `element` at `rect`, relative to its parent.
 fn at(rect: ChromeRect, element: Element) -> Element {
@@ -84,6 +89,8 @@ fn item_element(
     item: &ActivityItemView,
     icon_size: f32,
     hovered: Signal<Option<String>>,
+    refocus: &Refocus,
+    activate: impl Fn() + 'static,
 ) -> Element {
     let key = item.key.clone();
     let leave_key = item.key.clone();
@@ -134,8 +141,36 @@ fn item_element(
                 .background(palette::accent),
         ));
     }
+    let interaction = Interaction::new();
+    let focus = FocusHandle::new();
+    // The bar is built again when an item opens its view; the item opened from the keyboard
+    // keeps the focus.
+    if refocus.borrow().as_deref() == Some(item.key.as_str()) {
+        refocus.borrow_mut().take();
+        focus.focus();
+    }
+    let (refocus, focused_key) = (Rc::clone(refocus), item.key.clone());
     at(item.rect, container(layers))
         .accessible_label(item.label.clone())
+        // A tab of the bar: Tab reaches it, and Enter or Space opens its view as a click does.
+        .focus(focus)
+        .interaction(interaction)
+        .semantics(Semantics::new(Role::Tab).selected(active))
+        .border(move || {
+            if interaction.is_focus_visible() {
+                Border::new(1.0, palette::accent())
+            } else {
+                Border::new(1.0, Color::TRANSPARENT)
+            }
+        })
+        .on_key_down(move |event| match &event.key {
+            Key::Named(NamedKey::Enter | NamedKey::Space) => {
+                *refocus.borrow_mut() = Some(focused_key.clone());
+                activate();
+                Propagation::Stop
+            }
+            _ => Propagation::Continue,
+        })
         .on_pointer_enter(move |_| hovered.set(Some(key.clone())))
         .on_pointer_leave(move |_| {
             if hovered.with(|current| current.as_deref() == Some(leave_key.as_str())) {
@@ -188,11 +223,24 @@ fn bar_contents(
     chrome: &ChromeState,
     surface: GpuSurfaceHandle,
     hovered: Signal<Option<String>>,
+    refocus: &Refocus,
 ) -> Element {
     let mut layers: Vec<Element> = view
         .items
         .iter()
-        .map(|item| item_element(item, view.icon_size, hovered))
+        .map(|item| {
+            // A click in the middle of the item, in the viewport's pixels.
+            let point = (
+                (view.bar.x + item.rect.x + item.rect.width / 2.0) * view.scale,
+                (view.bar.y + item.rect.y + item.rect.height / 2.0) * view.scale,
+            );
+            let (app, chrome) = (Rc::clone(app), chrome.clone());
+            item_element(item, view.icon_size, hovered, refocus, move || {
+                run_app_action(&app, &chrome, surface, |app| {
+                    app.activity_bar_click_at(point.0, point.1);
+                });
+            })
+        })
         .collect();
     if let Some(indicator) = view.drop_indicator {
         layers.push(at(
@@ -212,6 +260,7 @@ fn bar_contents(
             menus::build_profile_menu(Rc::clone(&app), chrome.clone(), surface)
         })
         .placement(Placement::new(side, OverlayAlign::End).offset(0.0))
+        .accessible_label(view.profile_label.clone())
         .skin(bottom_button_skin(
             |foreground, _, scale| icons::profile(foreground, scale),
             scale,
@@ -225,6 +274,7 @@ fn bar_contents(
             menus::build_settings_menu(Rc::clone(&app), chrome.clone(), surface)
         })
         .placement(Placement::new(side, OverlayAlign::End).offset(0.0))
+        .accessible_label(view.gear_label.clone())
         .skin(bottom_button_skin(icons::settings_gear, scale))
         .into_element()
     };
@@ -384,17 +434,23 @@ pub(crate) fn build_activity_bar(
 
     let contents = {
         let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        let refocus = Refocus::default();
         dynamic(move || match view.get() {
-            Some(view) => bar_contents(&view, &app, &chrome, surface, hovered),
+            Some(view) => bar_contents(&view, &app, &chrome, surface, hovered, &refocus),
             None => vitral::view::empty(),
         })
         .width(Length::Percent(1.0))
         .height(Length::Percent(1.0))
     };
+    let bar_label = app
+        .try_borrow()
+        .map(|app| app.t("activity.bar").to_owned())
+        .unwrap_or_default();
     let bar = container(contents)
         .width(Length::Percent(1.0))
         .height(Length::Percent(1.0))
-        .background(palette::activity_bar);
+        .background(palette::activity_bar)
+        .semantics(Semantics::new(Role::TabList).label(bar_label));
 
     let menu_app = Rc::clone(&app);
     let menu_chrome = chrome.clone();
@@ -482,6 +538,104 @@ pub(crate) fn build_drag_ghost(chrome: ChromeState) -> Element {
 #[cfg(test)]
 mod tests {
     use super::bitmap_pixels;
+    use super::*;
+    use vitral::prelude::FocusHandle;
+    use vitral::view::Role;
+    use vitral_testing::TestHarness;
+
+    /// An app showing the native activity bar in a harness, with a focusable area standing in
+    /// for the editor surface.
+    fn harness() -> (
+        crate::test_support::TempDir,
+        Rc<RefCell<crate::App>>,
+        TestHarness,
+    ) {
+        let dir = crate::test_support::TempDir::new();
+        let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
+        app.vitral_chrome_active = true;
+        app.sidebar_scale_factor = 1.0;
+        app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
+        let app = Rc::new(RefCell::new(app));
+        let chrome = ChromeState::new();
+        chrome.sync_from_app(&app.borrow());
+        let view_app = Rc::clone(&app);
+        let ui = TestHarness::new(1000.0, 700.0, move || {
+            vitral::prelude::provide_look(super::super::look::graphite_look());
+            container((
+                container(vitral::view::empty())
+                    .focus(FocusHandle::new())
+                    .width(Length::Percent(1.0))
+                    .height(Length::Percent(1.0)),
+                build_activity_bar(view_app, chrome, GpuSurfaceHandle::new()),
+            ))
+            .width(Length::Percent(1.0))
+            .height(Length::Percent(1.0))
+        });
+        (dir, app, ui)
+    }
+
+    #[test]
+    fn the_items_are_tabs_the_keyboard_opens_and_shift_f10_opens_the_bar_menu() {
+        use crate::app::activity_bar::Activity;
+        let (_dir, app, mut ui) = harness();
+        let items = app.borrow().activity_bar_view().expect("the bar").items;
+        let tabs = ui.all_by_role(Role::Tab);
+        assert_eq!(tabs.len(), items.len());
+        assert!(!ui.all_by_role(Role::TabList).is_empty());
+        let scm = items
+            .iter()
+            .find(|item| item.key.contains("scm") || item.key.contains("source"))
+            .expect("a Source Control item");
+        assert_ne!(app.borrow().active_activity(), Activity::SourceControl);
+
+        ui.focus_role(Role::Tab, &scm.label);
+        ui.press("Enter");
+        assert_eq!(app.borrow().active_activity(), Activity::SourceControl);
+
+        ui.press("Shift+F10");
+        assert!(
+            !ui.all_by_role(Role::Menu).is_empty(),
+            "the bar's menu opened"
+        );
+    }
+
+    #[test]
+    fn the_gear_and_profile_buttons_are_named_and_open_their_menus_from_the_keyboard() {
+        let (_dir, app, mut ui) = harness();
+        let gear = app.borrow().t("settings_menu.gear_label").to_owned();
+        let profile = app.borrow().profile_button_accessible_label();
+        assert!(ui
+            .all_by_role(Role::Button)
+            .iter()
+            .any(|node| node.name == gear));
+        assert!(ui
+            .all_by_role(Role::Button)
+            .iter()
+            .any(|node| node.name == profile));
+
+        ui.focus_role(Role::Button, &gear);
+        ui.press("Enter");
+        let palette = app.borrow().t("settings_menu.command_palette").to_owned();
+        assert!(
+            !ui.all_by_role(Role::Menu).is_empty(),
+            "the settings menu opened"
+        );
+        assert!(ui.has_text(&palette));
+        assert!(
+            app.borrow().settings_menu.is_none(),
+            "Graphite's own menu stays closed"
+        );
+        ui.press("Escape");
+        assert!(ui.all_by_role(Role::Menu).is_empty());
+
+        ui.focus_role(Role::Button, &profile);
+        ui.press("Enter");
+        assert!(
+            !ui.all_by_role(Role::Menu).is_empty(),
+            "the profile menu opened"
+        );
+        assert!(app.borrow().profile_menu.is_none());
+    }
 
     #[test]
     fn tinted_icons_become_white_alpha_masks() {

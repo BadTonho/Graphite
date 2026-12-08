@@ -1,4 +1,4 @@
-//! What a visual theme is made of: colors, typography, shape and menu metrics.
+//! What a visual theme is made of: colors, typography, shape, menu metrics and motion.
 //!
 //! The same structure describes the themes built into Graphite and the themes loaded from
 //! JSON files, so a theme written in code and one downloaded from elsewhere work the same way.
@@ -26,6 +26,8 @@ pub(crate) struct VisualTheme {
     pub shape: Shape,
     #[serde(default)]
     pub menus: MenuMetrics,
+    #[serde(default)]
+    pub motion: Motion,
     /// Where the theme comes from. Not part of a theme file.
     #[serde(skip)]
     pub origin: ThemeOrigin,
@@ -97,6 +99,34 @@ pub(crate) struct Shape {
 impl Default for Shape {
     fn default() -> Self {
         super::graphite_simple::SHAPE
+    }
+}
+
+/// How menus, dialogs and the other layers over the workbench appear and leave. Layers
+/// always show and hide at once when the system asks for less motion.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub(crate) struct Motion {
+    /// How long a layer takes to appear or leave, in milliseconds. Zero shows and hides it at
+    /// once.
+    pub overlay_duration_ms: u32,
+    /// How far a layer slides from the side it opens on while it appears, in logical pixels.
+    /// Zero only fades.
+    pub overlay_slide: f32,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        super::graphite_simple::MOTION
+    }
+}
+
+impl Motion {
+    /// Whether the motion is short enough to keep the interface responsive and can be drawn.
+    pub(crate) fn is_valid(&self) -> bool {
+        self.overlay_duration_ms <= 1000
+            && self.overlay_slide.is_finite()
+            && (0.0..=64.0).contains(&self.overlay_slide)
     }
 }
 

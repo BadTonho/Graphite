@@ -1,13 +1,15 @@
 //! Graphite's look for Vitral components: the same flat chrome that Graphite's own renderer
 //! draws, so native menus and buttons match the editor around them. Sizes and corners come from
-//! the active visual theme; colors from the active palette.
+//! the active visual theme; colors from the active palette. Layers move as the active visual
+//! theme says: Graphite Simple shows and hides them at once.
 
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
-use crate::visual_themes::model::MenuMetrics;
+use crate::visual_themes::model::{MenuMetrics, Motion};
 use vitral::core::{Border, Color, Corners, Edges};
 use vitral::layout::{Align, Justify, Length};
 use vitral::prelude::{column, container, row, text, use_theme, CursorIcon, Element};
+use vitral::theme::Theme as VitralTheme;
 use vitral::view::{OverlayMotion, ScrollAxes, Transition};
 use vitral::widgets::{
     ButtonParts, Emphasis, Look, MenuItemMark, MenuItemParts, MenuParts, MenuSeparatorParts,
@@ -62,19 +64,33 @@ pub(crate) mod palette {
     }
 }
 
+/// How a layer moves under the visual theme's `motion` and the Vitral `theme`, whose motion
+/// is zero when the system asks for less of it.
+pub(crate) fn layer_motion(motion: Motion, theme: &VitralTheme) -> OverlayMotion {
+    if motion.overlay_duration_ms == 0 || theme.motion.normal.is_zero() {
+        return OverlayMotion {
+            enter: Transition::instant(),
+            exit: Transition::instant(),
+            slide: 0.0,
+        };
+    }
+    let duration = std::time::Duration::from_millis(u64::from(motion.overlay_duration_ms));
+    OverlayMotion {
+        enter: Transition::eased(duration, theme.motion.enter),
+        exit: Transition::eased(duration, theme.motion.exit),
+        slide: motion.overlay_slide,
+    }
+}
+
 /// Graphite's look: Vitral's components drawn flat and square in Graphite's colors and
-/// monospaced text, appearing and leaving at once as Graphite's own menus do.
+/// monospaced text, with layers moving as the active visual theme says.
 pub(crate) fn graphite_look() -> Look {
     Look::vitral()
         .with_menu(menu_panel)
         .with_menu_item(menu_item)
         .with_menu_separator(menu_separator)
         .with_button(flat_button)
-        .with_layer_motion(|_| OverlayMotion {
-            enter: Transition::instant(),
-            exit: Transition::instant(),
-            slide: 0.0,
-        })
+        .with_layer_motion(|theme| layer_motion(crate::visual_themes::active().motion, theme))
 }
 
 fn menu_panel(parts: MenuParts) -> Element {
@@ -245,4 +261,39 @@ fn flat_button(parts: ButtonParts) -> Element {
         })
         .corner_radius(Corners::all(radius))
         .cursor(CursorIcon::Default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vitral::theme::{SystemPreferences, Variant};
+
+    fn theme(reduce_motion: bool) -> VitralTheme {
+        VitralTheme::from_preferences(
+            Variant::Neutral,
+            &SystemPreferences {
+                reduce_motion,
+                ..SystemPreferences::default()
+            },
+        )
+    }
+
+    #[test]
+    fn layers_move_only_when_the_visual_theme_asks_and_the_system_allows() {
+        let simple = layer_motion(crate::visual_themes::graphite_simple::MOTION, &theme(false));
+        assert!(simple.enter.duration().is_zero() && simple.exit.duration().is_zero());
+
+        let gentle = Motion {
+            overlay_duration_ms: 150,
+            overlay_slide: 4.0,
+        };
+        let moving = layer_motion(gentle, &theme(false));
+        assert_eq!(moving.enter.duration().as_millis(), 150);
+        assert_eq!(moving.exit.duration().as_millis(), 150);
+        assert_eq!(moving.slide, 4.0);
+
+        let reduced = layer_motion(gentle, &theme(true));
+        assert!(reduced.enter.duration().is_zero());
+        assert_eq!(reduced.slide, 0.0);
+    }
 }
