@@ -163,7 +163,7 @@ impl App {
             extension_prompt: None,
         });
     }
-    pub(crate) fn handle_command_palette(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_command_palette(&mut self, event: &AppKeyEvent) {
         let Some(palette) = &mut self.command_palette else {
             return;
         };

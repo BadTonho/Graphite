@@ -151,7 +151,7 @@ impl App {
     }
 
     /// Keys of the multi-file diff.
-    pub(crate) fn handle_multi_diff_key(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_multi_diff_key(&mut self, event: &AppKeyEvent) {
         use winit::keyboard::{Key, NamedKey};
         let list = self.multi_diff.as_ref().is_some_and(|diff| diff.list_focus);
         let window = self.multi_diff_rows_in_window() as isize;

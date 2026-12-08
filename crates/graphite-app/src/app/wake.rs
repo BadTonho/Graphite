@@ -6,10 +6,12 @@
 //! coalesced: while one wake-up is on its way, further requests send nothing.
 
 use crate::app::accessibility::UserEvent;
+use crate::app::vitral_host::VitralHostMessage;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 static PROXY: OnceLock<winit::event_loop::EventLoopProxy<UserEvent>> = OnceLock::new();
+static VITRAL_PROXY: OnceLock<vitral::platform::ExtensionProxy> = OnceLock::new();
 static PENDING: AtomicBool = AtomicBool::new(false);
 
 /// Lets [`request`] reach the event loop. Called once, when the loop starts.
@@ -17,15 +19,25 @@ pub(crate) fn install(proxy: winit::event_loop::EventLoopProxy<UserEvent>) {
     let _ = PROXY.set(proxy);
 }
 
+/// Lets [`request`] reach the Vitral event loop via [`vitral::platform::ExtensionProxy`].
+pub(crate) fn install_vitral(proxy: vitral::platform::ExtensionProxy) {
+    let _ = VITRAL_PROXY.set(proxy);
+}
+
 /// Asks the event loop to run soon. Does nothing before [`install`] (in tests, for example) or
 /// while an earlier request has not been handled yet.
 pub(crate) fn request() {
-    let Some(proxy) = PROXY.get() else {
+    if let Some(proxy) = PROXY.get() {
+        if should_send(&PENDING) {
+            // The loop is gone only while the app exits; nothing is left to wake then.
+            let _ = proxy.send_event(UserEvent::Wake);
+        }
         return;
-    };
-    if should_send(&PENDING) {
-        // The loop is gone only while the app exits; nothing is left to wake then.
-        let _ = proxy.send_event(UserEvent::Wake);
+    }
+    if let Some(proxy) = VITRAL_PROXY.get() {
+        if should_send(&PENDING) {
+            let _ = proxy.send(VitralHostMessage::Wake);
+        }
     }
 }
 

@@ -123,7 +123,7 @@ impl App {
     }
 
     /// Keys of a notebook: cell commands in command mode, text editing in edit mode.
-    pub(crate) fn handle_notebook_key(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_notebook_key(&mut self, event: &AppKeyEvent) {
         use winit::keyboard::{Key, NamedKey};
         if self.interactive_context().1 {
             self.handle_interactive_key(event);
@@ -213,7 +213,7 @@ impl App {
 
     fn handle_notebook_edit_key(
         &mut self,
-        event: &winit::event::KeyEvent,
+        event: &AppKeyEvent,
         ctrl: bool,
         shift: bool,
         alt: bool,

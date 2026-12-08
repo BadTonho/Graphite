@@ -13,6 +13,7 @@ pub(crate) mod context_keys;
 pub(crate) mod focus_regions;
 pub(crate) mod ime;
 pub(crate) mod input;
+pub(crate) use input::AppKeyEvent;
 pub(crate) mod layout;
 pub(crate) mod mouse;
 pub(crate) mod sashes;

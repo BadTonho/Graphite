@@ -86,7 +86,7 @@ impl App {
         true
     }
 
-    pub(crate) fn handle_quick_open(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_quick_open(&mut self, event: &AppKeyEvent) {
         let Some(state) = &mut self.quick_open else {
             return;
         };

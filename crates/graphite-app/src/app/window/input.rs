@@ -1,7 +1,26 @@
 use super::*;
 
+/// Backend-agnostic key press passed to Graphite's keyboard handlers.
+/// Both `winit::event::KeyEvent` and `vitral::view::KeyEvent` convert into this type.
+#[derive(Clone, Debug)]
+pub(crate) struct AppKeyEvent {
+    pub(crate) logical_key: winit::keyboard::Key,
+    pub(crate) physical_key: winit::keyboard::PhysicalKey,
+    pub(crate) text: Option<String>,
+}
+
+impl From<&winit::event::KeyEvent> for AppKeyEvent {
+    fn from(event: &winit::event::KeyEvent) -> Self {
+        Self {
+            logical_key: event.logical_key.clone(),
+            physical_key: event.physical_key,
+            text: event.text.as_deref().map(str::to_owned),
+        }
+    }
+}
+
 impl App {
-    fn handle_ai_focus_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    fn handle_ai_focus_key(&mut self, event: &AppKeyEvent) -> bool {
         if self.close_window_confirm || self.close_confirm {
             let command = match (&event.logical_key, self.close_window_confirm) {
                 (Key::Character(key), true) if key.eq_ignore_ascii_case("s") => {
@@ -66,7 +85,7 @@ impl App {
         true
     }
 
-    fn handle_open_diff_key(&mut self, event: &winit::event::KeyEvent) {
+    fn handle_open_diff_key(&mut self, event: &AppKeyEvent) {
         if self.chat_review_open() && self.modifiers.control_key() {
             match &event.logical_key {
                 Key::Named(NamedKey::Enter) => self.decide_chat_review(true),
@@ -93,7 +112,7 @@ impl App {
         }
     }
 
-    pub(crate) fn handle_key(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_key(&mut self, event: &AppKeyEvent) {
         if self.help_modal_key(
             &event.logical_key,
             event.text.as_deref(),

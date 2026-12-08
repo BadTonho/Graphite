@@ -7,15 +7,7 @@ use super::*;
 
 impl App {
     pub(crate) fn click(&mut self) {
-        let Some((lh, cw, window_width, window_height)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (
-                gpu.renderer.line_height(),
-                gpu.renderer.char_width(),
-                width,
-                height,
-            )
-        }) else {
+        let Some((window_width, window_height, lh, cw)) = self.viewport_geometry() else {
             return;
         };
         let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
@@ -663,10 +655,9 @@ impl App {
         if !self.selecting {
             return;
         }
-        let Some(gpu) = &self.gpu else { return };
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width();
-        let (width, height) = gpu.renderer.size();
+        let Some((width, height, lh, cw)) = self.viewport_geometry() else {
+            return;
+        };
         let rect = self.focused_group_rect(width, height, lh);
         let tab_strip = self.editor_tab_strip_height(lh);
         let text_x = self.text_origin_x(rect, cw);

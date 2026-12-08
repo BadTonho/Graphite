@@ -1,8 +1,11 @@
 //! Phase 1 hybrid Vitral host: runs Graphite inside a [`vitral::App`] window while hosting
 //! [`graphite_render::Renderer`] inside a Vitral `gpu_surface` during the incremental migration.
 
+use crate::app::error_log::ErrorNotificationItem;
 use crate::app::vitral_bridge::{configure_app_error_hook, VitralBridge};
+use crate::app::AppKeyEvent;
 use graphite_render::Renderer;
+use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -13,8 +16,14 @@ use vitral::prelude::{
     gpu_surface, use_window, FocusHandle, GpuFrameContext, GpuPainter, GpuSurfaceHandle,
     ScrollDelta,
 };
-use vitral::view::{Key, Modifiers, MouseButton, NamedKey, Propagation};
+use vitral::view::{Code, Key, Modifiers, MouseButton, NamedKey, Propagation};
 use vitral::WindowOptions;
+
+/// Messages delivered from background threads into [`VitralHostExtension::message`].
+pub(crate) enum VitralHostMessage {
+    Wake,
+    ErrorRecorded(ErrorNotificationItem),
+}
 
 const DEFAULT_WIDTH: f32 = 1200.0;
 const DEFAULT_HEIGHT: f32 = 760.0;
@@ -156,6 +165,38 @@ pub(crate) fn vitral_key_to_winit(key: &Key) -> winit::keyboard::Key {
     }
 }
 
+/// Converts a Vitral physical key [`Code`] to `winit::keyboard::PhysicalKey`.
+pub(crate) fn vitral_code_to_winit(code: Code) -> winit::keyboard::PhysicalKey {
+    use winit::keyboard::{KeyCode, NativeKeyCode, PhysicalKey};
+    let mapped = match code {
+        Code::Backquote => Some(KeyCode::Backquote),
+        Code::Backslash => Some(KeyCode::Backslash),
+        Code::BracketLeft => Some(KeyCode::BracketLeft),
+        Code::BracketRight => Some(KeyCode::BracketRight),
+        Code::Comma => Some(KeyCode::Comma),
+        Code::Equal => Some(KeyCode::Equal),
+        Code::Minus => Some(KeyCode::Minus),
+        Code::Period => Some(KeyCode::Period),
+        Code::Quote => Some(KeyCode::Quote),
+        Code::Semicolon => Some(KeyCode::Semicolon),
+        Code::Slash => Some(KeyCode::Slash),
+        _ => None,
+    };
+    mapped.map_or(
+        PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        PhysicalKey::Code,
+    )
+}
+
+/// Converts a Vitral [`vitral::view::KeyEvent`] into Graphite's backend-agnostic [`AppKeyEvent`].
+pub(crate) fn vitral_key_event_to_app(event: &vitral::view::KeyEvent) -> AppKeyEvent {
+    AppKeyEvent {
+        logical_key: vitral_key_to_winit(&event.key),
+        physical_key: vitral_code_to_winit(event.code),
+        text: event.text.clone(),
+    }
+}
+
 struct GraphiteGpuPainter {
     app: Rc<RefCell<crate::App>>,
     renderer: Option<Renderer>,
@@ -214,6 +255,12 @@ impl GpuPainter for GraphiteGpuPainter {
             renderer.set_font_size(font_px);
             self.last_font_px = font_px;
         }
+        app.viewport_metrics = Some((
+            width as f32,
+            height as f32,
+            renderer.line_height(),
+            renderer.char_width(),
+        ));
 
         app.draw_into_renderer(renderer);
         renderer.render_into(cx.encoder, cx.target);
@@ -230,6 +277,30 @@ struct VitralHostExtension {
 }
 
 impl PlatformExtension for VitralHostExtension {
+    fn started(&mut self, cx: &mut ExtensionCx) {
+        let proxy = cx.proxy();
+        crate::app::wake::install_vitral(proxy.clone());
+        crate::app::error_log::set_vitral_proxy(proxy);
+    }
+
+    fn message(&mut self, message: Box<dyn Any + Send>, _cx: &mut ExtensionCx) {
+        let Ok(message) = message.downcast::<VitralHostMessage>() else {
+            return;
+        };
+        match *message {
+            VitralHostMessage::Wake => {
+                crate::app::wake::handled();
+                self.surface_handle.request_redraw();
+            }
+            VitralHostMessage::ErrorRecorded(item) => {
+                if let Ok(mut app) = self.app.try_borrow_mut() {
+                    app.push_error_notification(item);
+                }
+                self.surface_handle.request_redraw();
+            }
+        }
+    }
+
     fn window_opened(&mut self, _window: &WindowAccess, _cx: &mut ExtensionCx) {
         if let Ok(mut app) = self.app.try_borrow_mut() {
             app.start_background_update_poller();
@@ -269,6 +340,9 @@ impl PlatformExtension for VitralHostExtension {
         app.refresh_command_context();
         app.reap_commands();
         app.check_cli_waiters();
+        if app.exit_requested && !app.drafts_busy() {
+            app.window_close();
+        }
 
         if needs_redraw || app.scm_busy_state().is_some() {
             self.surface_handle.request_redraw();
@@ -303,6 +377,9 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
             let focus_handle = FocusHandle::new();
             focus_handle.focus();
             let window = use_window();
+            if let Ok(mut app) = view_app.try_borrow_mut() {
+                app.vitral_window = Some(window.clone());
+            }
             let close_app = Rc::clone(&view_app);
             window.on_close_requested(move || {
                 if let Ok(mut app) = close_app.try_borrow_mut() {
@@ -315,6 +392,7 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
             let painter = GraphiteGpuPainter::new(Rc::clone(&view_app), view_surface);
             let move_app = Rc::clone(&view_app);
             let down_app = Rc::clone(&view_app);
+            let up_app = Rc::clone(&view_app);
             let wheel_app = Rc::clone(&view_app);
             let key_app = Rc::clone(&view_app);
             let text_app = Rc::clone(&view_app);
@@ -324,15 +402,53 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
             gpu_surface(painter)
                 .surface_handle(view_surface)
                 .focus(focus_handle)
-                .width(Length::Percent(100.0))
-                .height(Length::Percent(100.0))
+                .width(Length::Percent(1.0))
+                .height(Length::Percent(1.0))
                 .on_pointer_move(move |event| {
                     if let Ok(mut app) = move_app.try_borrow_mut() {
                         let scale = f64::from(app.sidebar_scale_factor.max(0.5));
-                        app.mouse = winit::dpi::PhysicalPosition::new(
+                        let pos = winit::dpi::PhysicalPosition::new(
                             f64::from(event.position.x) * scale,
                             f64::from(event.position.y) * scale,
                         );
+                        app.mouse = pos;
+                        let (px, py) = (pos.x as f32, pos.y as f32);
+                        if let Some((window_width, window_height)) = app.viewport_size() {
+                            app.workbench_menu_pointer_moved(px, py);
+                            app.activity_bar_menu_pointer_moved(px, py, window_width);
+                            app.settings_menu_pointer_moved(px, py, window_width, window_height);
+                            app.profile_menu_pointer_moved(px, py);
+                            app.terminal_toolbar_menu_pointer_moved(px, py);
+                            app.explorer_context_menu_pointer_moved(px, py);
+                            app.plugin_context_menu_pointer_moved(px, py);
+                            app.scm_graph_menu_pointer_moved(px, py);
+                            app.scm_more_menu_pointer_moved(px, py);
+                            if app.bar_drag_pointer_moved(px, py) {
+                                view_surface.request_redraw();
+                            }
+                        }
+                        if app.titlebar_pointer_moved(px, py) {
+                            view_surface.request_redraw();
+                            return;
+                        }
+                        if app.secondary_resize_dragging {
+                            app.resize_secondary_sidebar_from_pointer(px);
+                            view_surface.request_redraw();
+                        } else if app.sidebar_resize_dragging {
+                            app.resize_sidebar_from_pointer(px);
+                            view_surface.request_redraw();
+                        } else if app.panel_resize_dragging {
+                            app.resize_terminal_panel_from_pointer(py);
+                            view_surface.request_redraw();
+                        } else if app.scm.graph_resize_dragging {
+                            app.resize_scm_graph_from_pointer(py);
+                            view_surface.request_redraw();
+                        } else if app.selecting {
+                            app.drag_select();
+                            view_surface.request_redraw();
+                        } else if app.quick_input_open() || app.workbench_menu.is_some() {
+                            view_surface.request_redraw();
+                        }
                     }
                 })
                 .on_pointer_down(move |event| {
@@ -343,7 +459,25 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                             f64::from(event.position.x) * scale,
                             f64::from(event.position.y) * scale,
                         );
+                        match event.button {
+                            Some(MouseButton::Left) => app.handle_mouse_left_pressed(),
+                            Some(MouseButton::Right) => app.handle_mouse_right_pressed(),
+                            _ => {}
+                        }
                         view_surface.request_redraw();
+                    }
+                })
+                .on_pointer_up(move |event| {
+                    if let Ok(mut app) = up_app.try_borrow_mut() {
+                        let scale = f64::from(app.sidebar_scale_factor.max(0.5));
+                        app.mouse = winit::dpi::PhysicalPosition::new(
+                            f64::from(event.position.x) * scale,
+                            f64::from(event.position.y) * scale,
+                        );
+                        if event.button == Some(MouseButton::Left) {
+                            app.handle_mouse_left_released();
+                            view_surface.request_redraw();
+                        }
                     }
                 })
                 .on_wheel(move |event| {
@@ -364,20 +498,10 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                 .on_key_down(move |event| {
                     if let Ok(mut app) = key_app.try_borrow_mut() {
                         app.modifiers = vitral_modifiers_to_winit(event.modifiers);
-                        let mapped = vitral_key_to_winit(&event.key);
-                        if app.settings_editor_key(&mapped, event.text.as_deref()) {
-                            view_surface.request_redraw();
-                            return Propagation::Stop;
-                        }
-                        if matches!(
-                            mapped,
-                            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape)
-                        ) {
-                            app.run_ui_command("workbench.action.closeQuickOpen");
-                            view_surface.request_redraw();
-                            return Propagation::Stop;
-                        }
+                        let key_event = vitral_key_event_to_app(event);
+                        app.handle_app_key_press(&key_event);
                         view_surface.request_redraw();
+                        return Propagation::Stop;
                     }
                     Propagation::Continue
                 })
@@ -500,6 +624,34 @@ mod tests {
         assert_eq!(
             vitral_key_to_winit(&Key::Named(NamedKey::F(12))),
             winit::keyboard::Key::Named(winit::keyboard::NamedKey::F12)
+        );
+    }
+
+    #[test]
+    fn maps_vitral_key_event_including_physical_codes() {
+        let vitral_event = vitral::view::KeyEvent {
+            key: Key::character("`"),
+            code: Code::Backquote,
+            modifiers: Modifiers {
+                control: true,
+                ..Modifiers::NONE
+            },
+            repeat: false,
+            text: Some("`".into()),
+        };
+        let mapped = vitral_key_event_to_app(&vitral_event);
+        assert_eq!(
+            mapped.logical_key,
+            winit::keyboard::Key::Character("`".into())
+        );
+        assert_eq!(
+            mapped.physical_key,
+            winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Backquote)
+        );
+        assert_eq!(mapped.text.as_deref(), Some("`"));
+        assert_eq!(
+            vitral_code_to_winit(Code::Backslash),
+            winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Backslash)
         );
     }
 }

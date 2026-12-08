@@ -24,6 +24,280 @@ fn background_check_interval(
 }
 
 impl App {
+    pub(crate) fn viewport_size(&self) -> Option<(f32, f32)> {
+        self.gpu
+            .as_ref()
+            .map(|gpu| gpu.renderer.size())
+            .or_else(|| self.viewport_metrics.map(|(w, h, _, _)| (w, h)))
+    }
+
+    pub(crate) fn viewport_line_height(&self) -> Option<f32> {
+        self.gpu
+            .as_ref()
+            .map(|gpu| gpu.renderer.line_height())
+            .or_else(|| self.viewport_metrics.map(|(_, _, lh, _)| lh))
+    }
+
+    pub(crate) fn viewport_char_width(&self) -> Option<f32> {
+        self.gpu
+            .as_ref()
+            .map(|gpu| gpu.renderer.char_width())
+            .or_else(|| self.viewport_metrics.map(|(_, _, _, cw)| cw))
+    }
+
+    pub(crate) fn viewport_geometry(&self) -> Option<(f32, f32, f32, f32)> {
+        self.gpu
+            .as_ref()
+            .map(|gpu| {
+                let (w, h) = gpu.renderer.size();
+                (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
+            })
+            .or(self.viewport_metrics)
+    }
+
+    pub(crate) fn window_minimize(&self) {
+        if let Some(gpu) = &self.gpu {
+            gpu.window.set_minimized(true);
+        } else if let Some(window) = &self.vitral_window {
+            window.minimize();
+        }
+    }
+
+    pub(crate) fn window_toggle_maximized(&self) {
+        if let Some(gpu) = &self.gpu {
+            gpu.window.set_maximized(!gpu.window.is_maximized());
+        } else if let Some(window) = &self.vitral_window {
+            window.toggle_maximized();
+        }
+    }
+
+    pub(crate) fn window_drag(&self) {
+        if let Some(gpu) = &self.gpu {
+            let _ = gpu.window.drag_window();
+        } else if let Some(window) = &self.vitral_window {
+            window.drag_window();
+        }
+    }
+
+    pub(crate) fn window_close(&self) {
+        if let Some(window) = &self.vitral_window {
+            window.close();
+        }
+    }
+
+    pub(crate) fn handle_app_key_press(&mut self, event: &AppKeyEvent) {
+        if self.settings_editor_key(&event.logical_key, event.text.as_deref()) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        self.note_screencast_shortcut(event);
+        let editor_state = self.editor_state();
+        let was_ai_mode = self.ai_mode.is_some();
+
+        self.handle_key(event);
+
+        if editor_state != self.editor_state() {
+            self.reveal_cursor = was_ai_mode == self.ai_mode.is_some();
+            self.invalidate_lsp_requests();
+        }
+        self.sync_lsp_active();
+    }
+
+    pub(crate) fn handle_mouse_left_pressed(&mut self) {
+        // A press that reaches the window was not on a page, so the keyboard belongs to
+        // the window again.
+        self.return_focus_from_webviews();
+        if self.error_notification_click(self.mouse.x as f32, self.mouse.y as f32) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.settings_editor_click(self.mouse.x as f32, self.mouse.y as f32) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.titlebar_handle_press(self.mouse.x as f32, self.mouse.y as f32) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.ai_mode.is_some() {
+            let before = self.editor_state();
+            self.click();
+            if before != self.editor_state() {
+                self.invalidate_lsp_requests();
+            }
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if let Some(sash) = self.sash_at(self.mouse.x as f32, self.mouse.y as f32) {
+            if self.sash_double_click(sash, std::time::Instant::now()) {
+                self.reset_sash(sash);
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+                return;
+            }
+        }
+        if !self.zen_mode
+            && self.is_over_secondary_resize_handle(self.mouse.x as f32, self.mouse.y as f32)
+        {
+            self.secondary_resize_dragging = true;
+            self.selecting = false;
+            return;
+        }
+        let separator_x = self.sidebar_width_px();
+        if !self.zen_mode && (self.mouse.x as f32 - separator_x).abs() <= 4.0 {
+            self.sidebar_resize_dragging = true;
+            self.selecting = false;
+            return;
+        }
+        if self.is_over_terminal_resize_handle(self.mouse.x as f32, self.mouse.y as f32) {
+            self.panel_resize_dragging = true;
+            self.selecting = false;
+            return;
+        }
+        if self.is_over_scm_graph_resize_handle(self.mouse.x as f32, self.mouse.y as f32) {
+            self.scm.graph_resize_dragging = true;
+            self.selecting = false;
+            return;
+        }
+        self.editor_groups
+            .active_view_mut()
+            .smart_selection_history
+            .clear();
+        let editor_state = self.editor_state();
+        let panel_geometry = self
+            .viewport_size()
+            .zip(self.viewport_line_height())
+            .map(|((w, h), lh)| (w, h, lh));
+        let phase6_hit = panel_geometry.is_some_and(|(width, height, line_height)| {
+            self.phase6_panel_click(
+                self.mouse.x as f32,
+                self.mouse.y as f32,
+                width,
+                height,
+                line_height,
+            )
+        });
+        if !phase6_hit {
+            self.click();
+        }
+        if !phase6_hit && self.modifiers.control_key() && !self.modifiers.alt_key() {
+            let in_editor = panel_geometry.is_some_and(|(width, height, lh)| {
+                let rect = self.focused_group_rect(width, height, lh);
+                let (x, y) = (self.mouse.x as f32, self.mouse.y as f32);
+                x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+            });
+            // Ctrl+click follows a link an extension reported under the cursor.
+            if in_editor && !self.open_document_link_at_cursor() {
+                self.run_code_lens_at_line_end();
+            }
+        }
+        if editor_state != self.editor_state() {
+            self.invalidate_lsp_requests();
+        }
+    }
+
+    pub(crate) fn handle_mouse_right_pressed(&mut self) {
+        self.dismiss_workbench_menu();
+        let mx = self.mouse.x as f32;
+        let my = self.mouse.y as f32;
+        self.scm.graph_menu = None;
+        self.scm.more_menu = None;
+        self.plugins.context_menu = None;
+        let opened = self.activity_bar_right_click(mx, my)
+            || self.explorer_right_click(mx, my)
+            || self.plugin_right_click(mx, my)
+            || self.scm_graph_right_click(mx, my)
+            || self.scm_file_right_click(mx, my);
+        if opened
+            || self.activity_bar_menu.is_none()
+            || self.explorer_context_menu.is_none()
+            || self.plugins.context_menu.is_none()
+        {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+        }
+    }
+
+    pub(crate) fn handle_mouse_left_released(&mut self) {
+        if self.bar_drag_mouse_up(self.mouse.x as f32, self.mouse.y as f32) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+        }
+        if self.explorer_drag.is_some() {
+            let row = self.explorer_row_at_mouse();
+            self.finish_explorer_drag(row);
+        }
+        if self.titlebar_pointer_released() {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.set_cursor(winit::window::CursorIcon::Default);
+                gpu.window.request_redraw();
+            }
+        } else if self.panel_resize_dragging {
+            self.panel_resize_dragging = false;
+            self.save_view_preferences_for_command();
+            if let Some(gpu) = &self.gpu {
+                gpu.window.set_cursor(winit::window::CursorIcon::Default);
+                gpu.window.request_redraw();
+            }
+        } else if self.scm.graph_resize_dragging {
+            self.scm.graph_resize_dragging = false;
+            if let Some(gpu) = &self.gpu {
+                gpu.window.set_cursor(winit::window::CursorIcon::Default);
+                gpu.window.request_redraw();
+            }
+        } else if self.secondary_resize_dragging {
+            self.secondary_resize_dragging = false;
+            if self.profiles.is_some() {
+                if let Some(width) = self.secondary_sidebar_user_width {
+                    if let Err(error) =
+                        config::save_secondary_sidebar_width(&self.profile_root, width)
+                    {
+                        self.status =
+                            format!("Secondary side bar width could not be saved: {error}");
+                        error_log::record(
+                            error_log::ErrorSeverity::Low,
+                            "layout.secondary_sidebar",
+                            "Could not save the secondary side bar width.",
+                        );
+                    }
+                }
+            }
+            if let Some(gpu) = &self.gpu {
+                gpu.window.set_cursor(winit::window::CursorIcon::Default);
+                gpu.window.request_redraw();
+            }
+        } else if self.sidebar_resize_dragging {
+            self.sidebar_resize_dragging = false;
+            self.sidebar_width = config::clamp_sidebar_width(self.sidebar_width);
+            if self.profiles.is_some() {
+                if let Err(error) =
+                    config::save_sidebar_width(&self.profile_root, self.sidebar_width)
+                {
+                    self.status = format!("Sidebar width could not be saved: {error}");
+                }
+            }
+            if let Some(gpu) = &self.gpu {
+                gpu.window.set_cursor(winit::window::CursorIcon::Default);
+                gpu.window.request_redraw();
+            }
+        } else {
+            self.selecting = false;
+        }
+    }
+
     fn scroll_ai_panel(&mut self, delta: MouseScrollDelta, lines: f32) {
         let Some((width, height, lh)) = self.gpu.as_ref().map(|gpu| {
             let (width, height) = gpu.renderer.size();
@@ -47,10 +321,7 @@ impl App {
 
     pub(crate) fn scroll_workbench_editor(&mut self, delta: MouseScrollDelta, lines: f32) {
         // A sideways swipe, or the wheel with Shift held, scrolls the text sideways.
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(8.0, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(8.0);
         let mut sideways = match delta {
             MouseScrollDelta::LineDelta(x, _) => -x * 3.0,
             MouseScrollDelta::PixelDelta(p) => -(p.x as f32) / char_width,
@@ -448,211 +719,21 @@ impl ApplicationHandler<UserEvent> for App {
                 button: MouseButton::Left,
                 ..
             } => {
-                // A press that reaches the window was not on a page, so the keyboard belongs to
-                // the window again.
-                self.return_focus_from_webviews();
-                if self.error_notification_click(self.mouse.x as f32, self.mouse.y as f32) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.settings_editor_click(self.mouse.x as f32, self.mouse.y as f32) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.titlebar_handle_press(self.mouse.x as f32, self.mouse.y as f32) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.ai_mode.is_some() {
-                    let before = self.editor_state();
-                    self.click();
-                    if before != self.editor_state() {
-                        self.invalidate_lsp_requests();
-                    }
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if let Some(sash) = self.sash_at(self.mouse.x as f32, self.mouse.y as f32) {
-                    if self.sash_double_click(sash, std::time::Instant::now()) {
-                        self.reset_sash(sash);
-                        if let Some(gpu) = &self.gpu {
-                            gpu.window.request_redraw();
-                        }
-                        return;
-                    }
-                }
-                if !self.zen_mode
-                    && self
-                        .is_over_secondary_resize_handle(self.mouse.x as f32, self.mouse.y as f32)
-                {
-                    self.secondary_resize_dragging = true;
-                    self.selecting = false;
-                    return;
-                }
-                let separator_x = self.sidebar_width_px();
-                if !self.zen_mode && (self.mouse.x as f32 - separator_x).abs() <= 4.0 {
-                    self.sidebar_resize_dragging = true;
-                    self.selecting = false;
-                    return;
-                }
-                if self.is_over_terminal_resize_handle(self.mouse.x as f32, self.mouse.y as f32) {
-                    self.panel_resize_dragging = true;
-                    self.selecting = false;
-                    return;
-                }
-                if self.is_over_scm_graph_resize_handle(self.mouse.x as f32, self.mouse.y as f32) {
-                    self.scm.graph_resize_dragging = true;
-                    self.selecting = false;
-                    return;
-                }
-                self.editor_groups
-                    .active_view_mut()
-                    .smart_selection_history
-                    .clear();
-                let editor_state = self.editor_state();
-                let panel_geometry = self.gpu.as_ref().map(|gpu| {
-                    (
-                        gpu.renderer.size().0,
-                        gpu.renderer.size().1,
-                        gpu.renderer.line_height(),
-                    )
-                });
-                let phase6_hit = panel_geometry.is_some_and(|(width, height, line_height)| {
-                    self.phase6_panel_click(
-                        self.mouse.x as f32,
-                        self.mouse.y as f32,
-                        width,
-                        height,
-                        line_height,
-                    )
-                });
-                if !phase6_hit {
-                    self.click();
-                }
-                if !phase6_hit && self.modifiers.control_key() && !self.modifiers.alt_key() {
-                    let in_editor = self.gpu.as_ref().is_some_and(|gpu| {
-                        let (width, height) = gpu.renderer.size();
-                        let rect =
-                            self.focused_group_rect(width, height, gpu.renderer.line_height());
-                        let (x, y) = (self.mouse.x as f32, self.mouse.y as f32);
-                        x >= rect.x
-                            && x < rect.x + rect.width
-                            && y >= rect.y
-                            && y < rect.y + rect.height
-                    });
-                    // Ctrl+click follows a link an extension reported under the cursor.
-                    if in_editor && !self.open_document_link_at_cursor() {
-                        self.run_code_lens_at_line_end();
-                    }
-                }
-                if editor_state != self.editor_state() {
-                    self.invalidate_lsp_requests();
-                }
+                self.handle_mouse_left_pressed();
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Right,
                 ..
             } => {
-                self.dismiss_workbench_menu();
-                let mx = self.mouse.x as f32;
-                let my = self.mouse.y as f32;
-                self.scm.graph_menu = None;
-                self.scm.more_menu = None;
-                self.plugins.context_menu = None;
-                let opened = self.activity_bar_right_click(mx, my)
-                    || self.explorer_right_click(mx, my)
-                    || self.plugin_right_click(mx, my)
-                    || self.scm_graph_right_click(mx, my)
-                    || self.scm_file_right_click(mx, my);
-                if opened
-                    || self.activity_bar_menu.is_none()
-                    || self.explorer_context_menu.is_none()
-                    || self.plugins.context_menu.is_none()
-                {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                }
+                self.handle_mouse_right_pressed();
             }
             WindowEvent::MouseInput {
                 state: ElementState::Released,
                 button: MouseButton::Left,
                 ..
             } => {
-                if self.bar_drag_mouse_up(self.mouse.x as f32, self.mouse.y as f32) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                }
-                if self.explorer_drag.is_some() {
-                    let row = self.explorer_row_at_mouse();
-                    self.finish_explorer_drag(row);
-                }
-                if self.titlebar_pointer_released() {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.set_cursor(winit::window::CursorIcon::Default);
-                        gpu.window.request_redraw();
-                    }
-                } else if self.panel_resize_dragging {
-                    self.panel_resize_dragging = false;
-                    self.save_view_preferences_for_command();
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.set_cursor(winit::window::CursorIcon::Default);
-                        gpu.window.request_redraw();
-                    }
-                } else if self.scm.graph_resize_dragging {
-                    self.scm.graph_resize_dragging = false;
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.set_cursor(winit::window::CursorIcon::Default);
-                        gpu.window.request_redraw();
-                    }
-                } else if self.secondary_resize_dragging {
-                    self.secondary_resize_dragging = false;
-                    if self.profiles.is_some() {
-                        if let Some(width) = self.secondary_sidebar_user_width {
-                            if let Err(error) =
-                                config::save_secondary_sidebar_width(&self.profile_root, width)
-                            {
-                                self.status =
-                                    format!("Secondary side bar width could not be saved: {error}");
-                                error_log::record(
-                                    error_log::ErrorSeverity::Low,
-                                    "layout.secondary_sidebar",
-                                    "Could not save the secondary side bar width.",
-                                );
-                            }
-                        }
-                    }
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.set_cursor(winit::window::CursorIcon::Default);
-                        gpu.window.request_redraw();
-                    }
-                } else if self.sidebar_resize_dragging {
-                    self.sidebar_resize_dragging = false;
-                    self.sidebar_width = config::clamp_sidebar_width(self.sidebar_width);
-                    if self.profiles.is_some() {
-                        if let Err(error) =
-                            config::save_sidebar_width(&self.profile_root, self.sidebar_width)
-                        {
-                            self.status = format!("Sidebar width could not be saved: {error}");
-                        }
-                    }
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.set_cursor(winit::window::CursorIcon::Default);
-                        gpu.window.request_redraw();
-                    }
-                } else {
-                    self.selecting = false;
-                }
+                self.handle_mouse_left_released();
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
@@ -851,23 +932,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                if self.settings_editor_key(&event.logical_key, event.text.as_deref()) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                self.note_screencast_shortcut(&event);
-                let editor_state = self.editor_state();
-                let was_ai_mode = self.ai_mode.is_some();
-
-                self.handle_key(&event);
-
-                if editor_state != self.editor_state() {
-                    self.reveal_cursor = was_ai_mode == self.ai_mode.is_some();
-                    self.invalidate_lsp_requests();
-                }
-                self.sync_lsp_active();
+                self.handle_app_key_press(&AppKeyEvent::from(&event));
             }
             WindowEvent::Ime(winit::event::Ime::Enabled) => self.ime_preedit(String::new()),
             WindowEvent::Ime(winit::event::Ime::Preedit(text, _)) => self.ime_preedit(text),

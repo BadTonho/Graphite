@@ -291,10 +291,7 @@ impl App {
         mx: f32,
         my: f32,
     ) -> Option<(String, bool, String, Option<char>)> {
-        let gpu = self.gpu.as_ref()?;
-        let (w, _h) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width();
+        let (w, _h, lh, cw) = self.viewport_geometry()?;
         let left = self.secondary_sidebar_x(w);
         let width = self.secondary_sidebar_width();
         let top = self.activity_bar_vertical_offset();
@@ -311,10 +308,7 @@ impl App {
     }
 
     pub(crate) fn secondary_tab_drop_index(&self, mx: f32, my: f32) -> Option<usize> {
-        let gpu = self.gpu.as_ref()?;
-        let (w, _h) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width();
+        let (w, _h, lh, cw) = self.viewport_geometry()?;
         let left = self.secondary_sidebar_x(w);
         let width = self.secondary_sidebar_width();
         let top = self.activity_bar_vertical_offset();

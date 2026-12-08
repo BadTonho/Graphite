@@ -13,7 +13,7 @@ impl App {
         scopes.iter().any(|scope| scope == language)
     }
 
-    pub(crate) fn handle_custom_keybinding(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn handle_custom_keybinding(&mut self, event: &AppKeyEvent) -> bool {
         let key = match &event.logical_key {
             Key::Character(value) if value == " " => "space".to_owned(),
             Key::Character(_)

@@ -1230,11 +1230,11 @@ impl App {
     }
 
     pub(crate) fn activity_bar_contains(&self, x: f32, y: f32) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| {
+        self.viewport_size().is_some_and(|(width, height)| {
             ActivityBarLayout::new(
                 &self.activity_bar_preferences,
-                gpu.renderer.size().0,
-                gpu.renderer.size().1,
+                width,
+                height,
                 self.top_menu_height(),
             )
             .is_some_and(|layout| layout.contains(x, y))
@@ -1242,11 +1242,7 @@ impl App {
     }
 
     pub(crate) fn activity_bar_right_click(&mut self, x: f32, y: f32) -> bool {
-        let (width, height) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))
-            .unwrap_or((1200.0, 760.0));
+        let (width, height) = self.viewport_size().unwrap_or((1200.0, 760.0));
         if !self.zen_mode
             && ActivityBarLayout::new(
                 &self.activity_bar_preferences,

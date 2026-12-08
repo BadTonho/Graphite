@@ -228,10 +228,7 @@ impl App {
         let Some(active) = self.error_notifications.active.clone() else {
             return false;
         };
-        let Some((w, h, lh, cw)) = self.gpu.as_ref().map(|gpu| {
-            let (w, h) = gpu.renderer.size();
-            (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
-        }) else {
+        let Some((w, h, lh, cw)) = self.viewport_geometry() else {
             return false;
         };
         let layout = error_notification_layout(

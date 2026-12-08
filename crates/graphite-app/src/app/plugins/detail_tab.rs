@@ -436,7 +436,7 @@ impl App {
         false
     }
 
-    pub(crate) fn installed_detail_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn installed_detail_key(&mut self, event: &AppKeyEvent) -> bool {
         let Some((group, id)) = self.plugins.active_installed_detail.clone() else {
             return false;
         };

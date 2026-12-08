@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    pub(crate) fn handle_terminal_key(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_terminal_key(&mut self, event: &AppKeyEvent) {
         let mut bytes = Vec::new();
         let ctrl = self.modifiers.control_key();
         match &event.logical_key {

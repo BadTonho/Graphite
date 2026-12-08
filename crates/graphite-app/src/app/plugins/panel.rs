@@ -117,7 +117,7 @@ impl App {
             (self.plugins.scroll as i64 + lines as i64).clamp(0, max as i64) as usize;
     }
 
-    pub(crate) fn plugin_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn plugin_key(&mut self, event: &AppKeyEvent) -> bool {
         if !self.plugin_owns_keyboard() {
             return false;
         }

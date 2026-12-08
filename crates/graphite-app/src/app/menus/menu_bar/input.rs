@@ -153,11 +153,7 @@ impl App {
     }
 
     pub(crate) fn titlebar_control_click(&mut self, x: f32, y: f32) -> bool {
-        let Some((width, char_width)) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.char_width()))
-        else {
+        let Some((width, _, _, char_width)) = self.viewport_geometry() else {
             return false;
         };
         let layout = self.titlebar_layout(width, char_width);
@@ -211,16 +207,8 @@ impl App {
 
     pub(crate) fn titlebar_control_action(&mut self, control: WindowControl) {
         match control {
-            WindowControl::Minimize => {
-                if let Some(gpu) = &self.gpu {
-                    gpu.window.set_minimized(true);
-                }
-            }
-            WindowControl::MaximizeRestore => {
-                if let Some(gpu) = &self.gpu {
-                    gpu.window.set_maximized(!gpu.window.is_maximized());
-                }
-            }
+            WindowControl::Minimize => self.window_minimize(),
+            WindowControl::MaximizeRestore => self.window_toggle_maximized(),
             WindowControl::Close => self.run_ui_command("workbench.action.quit"),
         }
     }
@@ -256,10 +244,7 @@ impl App {
             self.titlebar_pointer_down = None;
             return true;
         }
-        let Some((width, char_width, window)) = self.gpu.as_ref().map(|gpu| {
-            let (width, _) = gpu.renderer.size();
-            (width, gpu.renderer.char_width(), gpu.window.clone())
-        }) else {
+        let Some((width, _, _, char_width)) = self.viewport_geometry() else {
             return false;
         };
         let layout = self.titlebar_layout(width, char_width);
@@ -311,7 +296,7 @@ impl App {
             .last_titlebar_click
             .is_some_and(|last| now.duration_since(last) <= std::time::Duration::from_millis(450));
         if double_click {
-            window.set_maximized(!window.is_maximized());
+            self.window_toggle_maximized();
             self.last_titlebar_click = None;
             self.titlebar_pointer_down = None;
         } else {
@@ -328,9 +313,7 @@ impl App {
         if !self.titlebar_drag_started
             && ((x - start_x).powi(2) + (y - start_y).powi(2)).sqrt() >= 4.0
         {
-            if let Some(gpu) = &self.gpu {
-                let _ = gpu.window.drag_window();
-            }
+            self.window_drag();
             self.titlebar_drag_started = true;
             self.last_titlebar_click = None;
         }
@@ -352,8 +335,8 @@ impl App {
         if let Some(direction) = self.titlebar_resize_direction(x, y) {
             return Some(direction.into());
         }
-        let gpu = self.gpu.as_ref()?;
-        let layout = self.titlebar_layout(gpu.renderer.size().0, gpu.renderer.char_width());
+        let (width, _, _, char_width) = self.viewport_geometry()?;
+        let layout = self.titlebar_layout(width, char_width);
         if layout.command_center.field.contains(x, y) {
             return Some(winit::window::CursorIcon::Text);
         }
@@ -384,10 +367,7 @@ impl App {
     }
 
     pub(crate) fn workbench_menu_click(&mut self, x: f32, y: f32) -> bool {
-        let Some((width, height, char_width)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (width, height, gpu.renderer.char_width())
-        }) else {
+        let Some((width, height, _, char_width)) = self.viewport_geometry() else {
             return false;
         };
         let layout = self.titlebar_layout(width, char_width);
@@ -720,13 +700,7 @@ impl App {
     }
 
     pub(crate) fn workbench_menu_pointer_moved(&mut self, x: f32, y: f32) {
-        let Some((char_width, width, height)) = self.gpu.as_ref().map(|gpu| {
-            (
-                gpu.renderer.char_width(),
-                gpu.renderer.size().0,
-                gpu.renderer.size().1,
-            )
-        }) else {
+        let Some((width, height, _, char_width)) = self.viewport_geometry() else {
             return;
         };
         let layout = self.titlebar_layout(width, char_width);

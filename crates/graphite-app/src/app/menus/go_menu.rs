@@ -792,7 +792,7 @@ impl App {
             .collect()
     }
 
-    pub(crate) fn handle_go_picker(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_go_picker(&mut self, event: &AppKeyEvent) {
         if self.go_picker.is_none() {
             return;
         }

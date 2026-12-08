@@ -150,7 +150,7 @@ impl App {
     }
 
     /// Keys while the input box has the keyboard.
-    pub(crate) fn handle_interactive_key(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_interactive_key(&mut self, event: &AppKeyEvent) {
         use winit::keyboard::{Key, NamedKey};
         let ctrl = self.modifiers.control_key();
         let shift = self.modifiers.shift_key();

@@ -198,7 +198,7 @@ impl App {
         .into();
     }
 
-    pub(crate) fn note_screencast_shortcut(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn note_screencast_shortcut(&mut self, event: &AppKeyEvent) {
         if !self.screencast_mode {
             return;
         }

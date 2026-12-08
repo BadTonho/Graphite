@@ -100,6 +100,10 @@ struct App {
     #[cfg(test)]
     _test_profile: Option<crate::test_support::TempDir>,
     gpu: Option<Gpu>,
+    /// Cached `(width, height, line_height, char_width)` populated by the embedded Vitral host
+    /// when `self.gpu` is `None`.
+    viewport_metrics: Option<(f32, f32, f32, f32)>,
+    vitral_window: Option<vitral::view::WindowHandle>,
     tree: FileTree,
     documents: document_store::DocumentStore,
 
@@ -637,6 +641,8 @@ impl App {
             #[cfg(test)]
             _test_profile: test_profile,
             gpu: None,
+            viewport_metrics: None,
+            vitral_window: None,
             tree: FileTree::new(workspace),
             documents: document_store::DocumentStore::new(
                 initial_document_id,

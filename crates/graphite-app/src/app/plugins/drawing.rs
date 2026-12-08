@@ -726,7 +726,7 @@ impl App {
         false
     }
 
-    pub(crate) fn graphite_detail_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn graphite_detail_key(&mut self, event: &AppKeyEvent) -> bool {
         let Some((group, repository)) = self.plugins.active_graphite_detail.clone() else {
             return false;
         };

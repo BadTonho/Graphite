@@ -119,7 +119,7 @@ impl App {
         }
     }
 
-    pub(crate) fn handle_local_search(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_local_search(&mut self, event: &AppKeyEvent) {
         let Some(mut search) = self.local_search.take() else {
             return;
         };

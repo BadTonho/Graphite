@@ -93,7 +93,7 @@ impl App {
     /// Runs a button's action from the title bar.
     pub(crate) fn run_layout_control(&mut self, control: LayoutControl, anchor_x: f32) {
         if control == LayoutControl::Customize {
-            let Some((width, height)) = self.gpu.as_ref().map(|gpu| gpu.renderer.size()) else {
+            let Some((width, height)) = self.viewport_size() else {
                 return;
             };
             self.open_view_menu(anchor_x, self.top_menu_height(), width, height);

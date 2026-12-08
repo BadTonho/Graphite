@@ -63,6 +63,7 @@ static PANIC_HOOK_INSTALLED: OnceLock<()> = OnceLock::new();
 static EVENT_PROXY: OnceLock<
     winit::event_loop::EventLoopProxy<crate::app::accessibility::UserEvent>,
 > = OnceLock::new();
+static VITRAL_PROXY: OnceLock<vitral::platform::ExtensionProxy> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ErrorNotificationItem {
@@ -181,6 +182,11 @@ pub(crate) fn set_event_proxy(
     let _ = EVENT_PROXY.set(proxy);
 }
 
+/// Registers the Vitral extension proxy so recorded errors surface as UI notifications.
+pub(crate) fn set_vitral_proxy(proxy: vitral::platform::ExtensionProxy) {
+    let _ = VITRAL_PROXY.set(proxy);
+}
+
 fn should_notify_ui(severity: ErrorSeverity, source: &str) -> bool {
     // Page diagnostics go to the log only: the pages are the extension's, not something the
     // user can act on from a pop-up.
@@ -195,6 +201,10 @@ pub(crate) fn record(severity: ErrorSeverity, source: &str, message: impl AsRef<
         if should_notify_ui(severity, source) {
             if let Some(proxy) = EVENT_PROXY.get() {
                 let _ = proxy.send_event(crate::app::accessibility::UserEvent::ErrorRecorded(item));
+            } else if let Some(proxy) = VITRAL_PROXY.get() {
+                let _ = proxy.send(crate::app::vitral_host::VitralHostMessage::ErrorRecorded(
+                    item,
+                ));
             }
         }
     }

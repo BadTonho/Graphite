@@ -162,7 +162,7 @@ impl App {
 
 impl App {
     /// Keys of the merge editor. Every key runs the command that does the same from the palette.
-    pub(crate) fn handle_merge_key(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_merge_key(&mut self, event: &AppKeyEvent) {
         use winit::keyboard::{Key, NamedKey};
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => self.run_ui_command("graphite.merge.close"),
