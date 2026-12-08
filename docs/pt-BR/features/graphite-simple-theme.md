@@ -17,3 +17,23 @@ O Graphite Simple é um tema escuro limpo e neutro que acompanha o aplicativo e 
 | String / número / comentário | `#ce9178` / `#b5cea8` / `#6a9955` |
 
 Para selecioná-lo sem o menu, use `"workbench.colorTheme": "Graphite Simple"`. Veja a [API de extensões](extension-api.md) para saber como os temas contribuídos são aplicados.
+
+## Graphite Classic (Escuro e Claro)
+
+`Graphite Classic Dark` e `Graphite Classic Light` preservam as paletas originais escura e clara do Graphite como temas embutidos e selecionáveis. Ambos são instalados automaticamente no perfil ao iniciar e também ficam disponíveis como pacote independente em [assets/themes/graphite-classic/](../../../assets/themes/graphite-classic/).
+
+| Elemento | Graphite Classic Dark | Graphite Classic Light |
+|---|---|---|
+| Fundo do editor | `#1e1e1e` | `#ffffff` |
+| Texto do editor | `#d4d4d4` | `#1e1e1e` |
+| Números de linha / cursor | `#858585` / `#aeafad` | `#616161` / `#202020` |
+| Linha ativa | `#37373d` | `#d6ebff` |
+| Barra lateral | `#252526` | `#f3f3f3` |
+| Barra de atividades | `#333333` | `#e8e8e8` |
+| Barra de status | `#007acc` | `#005a9e` |
+| Palavra-chave / função / tipo | `#569cd6` / `#dcdcaa` / `#4ec9b0` | `#0000ff` / `#795e26` / `#267f99` |
+| String / número / comentário | `#ce9178` / `#b5cea8` / `#6a9955` | `#a31515` / `#098658` / `#008000` |
+| Variável / propriedade | `#9cdcfe` | `#001080` |
+| Colchetes nível 1 / 2 / 3 | `#ffd700` / `#da70d6` / `#179fff` | `#b8860b` / `#9932cc` / `#1f6fd0` |
+
+Para selecionar qualquer uma das variantes diretamente, defina `"workbench.colorTheme"` como `"Graphite Classic Dark"` ou `"Graphite Classic Light"`.

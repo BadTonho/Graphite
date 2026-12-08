@@ -544,6 +544,81 @@ mod tests {
     }
 
     #[test]
+    fn bundled_graphite_classic_theme_imports_and_resolves_both_variants() {
+        let bundled =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/themes/graphite-classic");
+        let temp = crate::test_support::TempDir::new();
+        let source = temp.path().join("user");
+        let target = temp.path().join("imported");
+        let extensions = temp.path().join("extensions");
+        let package = extensions.join("graphite.graphite-classic");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(package.join("themes")).unwrap();
+        fs::write(
+            source.join("settings.json"),
+            r#"{"workbench.colorTheme":"Graphite Classic Light"}"#,
+        )
+        .unwrap();
+        for file in [
+            "package.json",
+            "themes/graphite-classic-dark-color-theme.json",
+            "themes/graphite-classic-light-color-theme.json",
+        ] {
+            fs::copy(bundled.join(file), package.join(file)).unwrap();
+        }
+        let report = import_from_with(
+            &source,
+            &target,
+            Some(&extensions),
+            |_| {},
+            &Translator::english(),
+        );
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+
+        let light_settings = serde_json::json!({"workbench.colorTheme":"Graphite Classic Light"});
+        let light = themes::resolve_theme_colors(
+            &light_settings,
+            &target.join("themes"),
+            &Translator::english(),
+        )
+        .unwrap();
+        for (key, value) in [
+            ("editor.background", "#ffffff"),
+            ("editor.foreground", "#1e1e1e"),
+            ("sideBar.background", "#f3f3f3"),
+            ("activityBar.background", "#e8e8e8"),
+            ("statusBar.background", "#005a9e"),
+            ("syntax.keyword", "#0000ff"),
+            ("syntax.comment", "#008000"),
+        ] {
+            assert_eq!(
+                light.get(key).map(String::as_str),
+                Some(value),
+                "light {key}"
+            );
+        }
+
+        let dark_settings = serde_json::json!({"workbench.colorTheme":"Graphite Classic Dark"});
+        let dark = themes::resolve_theme_colors(
+            &dark_settings,
+            &target.join("themes"),
+            &Translator::english(),
+        )
+        .unwrap();
+        for (key, value) in [
+            ("editor.background", "#1e1e1e"),
+            ("editor.foreground", "#d4d4d4"),
+            ("sideBar.background", "#252526"),
+            ("activityBar.background", "#333333"),
+            ("statusBar.background", "#007acc"),
+            ("syntax.keyword", "#569cd6"),
+            ("syntax.comment", "#6a9955"),
+        ] {
+            assert_eq!(dark.get(key).map(String::as_str), Some(value), "dark {key}");
+        }
+    }
+
+    #[test]
     fn theme_import_reports_missing_references_and_cycles() {
         let temp = crate::test_support::TempDir::new();
         let source = temp.path().join("user");

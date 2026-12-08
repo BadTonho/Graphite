@@ -6,6 +6,7 @@
 - Switch between Editor and AI mode with one title bar button. AI mode shows Chat, opens editable files alongside the conversation, and provides an integrated terminal on demand.
 - Review file proposals from Chat before writing them to disk. Apply or discard one file at a time or process all proposals together, with conflicts reported per file.
 - Recover interrupted Chat tasks with a per-turn summary of proposed changes and recorded command results. Continue the task in the same conversation.
+- Preserve the built-in Graphite dark and light palettes as bundled, selectable **Graphite Classic Dark** and **Graphite Classic Light** color themes (also published in `assets/themes/graphite-classic/`).
 
 ## Improvements
 

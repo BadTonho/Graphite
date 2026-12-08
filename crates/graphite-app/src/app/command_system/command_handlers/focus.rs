@@ -206,15 +206,14 @@ mod tests {
         assert_eq!(
             crate::config::selected_color_theme(&app.profile_root, dir.path(), &app.translator)
                 .as_deref(),
-            Some("Graphite Simple")
+            Some("Graphite Classic Dark")
         );
 
         app.run_ui_command("workbench.action.previewColorTheme");
-        assert!(crate::config::selected_color_theme(
-            &app.profile_root,
-            dir.path(),
-            &app.translator
-        )
-        .is_some());
+        assert_eq!(
+            crate::config::selected_color_theme(&app.profile_root, dir.path(), &app.translator)
+                .as_deref(),
+            Some("Graphite Classic Light")
+        );
     }
 }

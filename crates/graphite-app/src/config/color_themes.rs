@@ -9,6 +9,22 @@ const GRAPHITE_SIMPLE: &str = include_str!(
     "../../../../assets/themes/graphite-simple/themes/graphite-simple-color-theme.json"
 );
 
+/// Source of the bundled Graphite Classic Dark theme (preserves the classic dark palette).
+const GRAPHITE_CLASSIC_DARK: &str = include_str!(
+    "../../../../assets/themes/graphite-classic/themes/graphite-classic-dark-color-theme.json"
+);
+
+/// Source of the bundled Graphite Classic Light theme (preserves the classic light palette).
+const GRAPHITE_CLASSIC_LIGHT: &str = include_str!(
+    "../../../../assets/themes/graphite-classic/themes/graphite-classic-light-color-theme.json"
+);
+
+const BUNDLED_THEMES: &[(&str, &str)] = &[
+    ("graphite-simple.json", GRAPHITE_SIMPLE),
+    ("graphite-classic-dark.json", GRAPHITE_CLASSIC_DARK),
+    ("graphite-classic-light.json", GRAPHITE_CLASSIC_LIGHT),
+];
+
 /// Folder inside `imported/themes` that holds the themes bundled with the application.
 const BUNDLED_DIR: &str = "imported/themes/bundled";
 
@@ -23,11 +39,13 @@ pub(crate) struct ColorTheme {
 /// Files are rewritten only when their content differs.
 pub(crate) fn install_bundled_themes(config_root: &Path) {
     let dir = config_root.join(BUNDLED_DIR);
-    let file = dir.join("graphite-simple.json");
-    if fs::read_to_string(&file).is_ok_and(|current| current == GRAPHITE_SIMPLE) {
-        return;
+    for (filename, content) in BUNDLED_THEMES {
+        let file = dir.join(filename);
+        if fs::read_to_string(&file).is_ok_and(|current| current == *content) {
+            continue;
+        }
+        let _ = fs::create_dir_all(&dir).and_then(|_| fs::write(file, content));
     }
-    let _ = fs::create_dir_all(&dir).and_then(|_| fs::write(file, GRAPHITE_SIMPLE));
 }
 
 fn is_dark(theme: &Value) -> bool {
@@ -143,10 +161,20 @@ mod tests {
         install_bundled_themes(temp.path());
         assert_eq!(
             list_color_themes(temp.path()),
-            [ColorTheme {
-                name: "Graphite Simple".into(),
-                dark: true
-            }]
+            [
+                ColorTheme {
+                    name: "Graphite Classic Dark".into(),
+                    dark: true
+                },
+                ColorTheme {
+                    name: "Graphite Classic Light".into(),
+                    dark: false
+                },
+                ColorTheme {
+                    name: "Graphite Simple".into(),
+                    dark: true
+                },
+            ]
         );
         set_color_theme(temp.path(), Some("Graphite Simple")).unwrap();
         let translator = Translator::english();
@@ -158,6 +186,27 @@ mod tests {
         assert_eq!(
             colors.get("editor.background").map(String::as_str),
             Some("#1e1e1e")
+        );
+        set_color_theme(temp.path(), Some("Graphite Classic Light")).unwrap();
+        let light = imported_theme_colors_in(temp.path(), temp.path(), &translator).unwrap();
+        assert_eq!(
+            light.get("editor.background").map(String::as_str),
+            Some("#ffffff")
+        );
+        assert_eq!(
+            light.get("statusBar.background").map(String::as_str),
+            Some("#005a9e")
+        );
+        set_color_theme(temp.path(), Some("Graphite Classic Dark")).unwrap();
+        let dark = imported_theme_colors_in(temp.path(), temp.path(), &translator).unwrap();
+        assert_eq!(
+            dark.get("editor.background").map(String::as_str),
+            Some("#1e1e1e")
+        );
+        assert_eq!(
+            dark.get("editor.lineHighlightBackground")
+                .map(String::as_str),
+            Some("#37373d")
         );
         set_color_theme(temp.path(), None).unwrap();
         assert_eq!(

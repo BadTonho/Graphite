@@ -1,0 +1,26 @@
+{
+  "name": "graphite-classic",
+  "displayName": "Graphite Classic",
+  "description": "Graphite's original dark and light color themes.",
+  "version": "1.0.0",
+  "publisher": "graphite",
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Themes"],
+  "contributes": {
+    "themes": [
+      {
+        "id": "graphite-classic-dark",
+        "label": "Graphite Classic Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/graphite-classic-dark-color-theme.json"
+      },
+      {
+        "id": "graphite-classic-light",
+        "label": "Graphite Classic Light",
+        "uiTheme": "vs",
+        "path": "./themes/graphite-classic-light-color-theme.json"
+      }
+    ]
+  }
+}

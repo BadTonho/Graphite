@@ -1,0 +1,26 @@
+{
+  "name": "Graphite Classic Light",
+  "type": "light",
+  "colors": {
+    "editor.background": "#ffffff",
+    "editor.foreground": "#1e1e1e",
+    "editorLineNumber.foreground": "#616161",
+    "editorCursor.foreground": "#202020",
+    "editor.lineHighlightBackground": "#d6ebff",
+    "sideBar.background": "#f3f3f3",
+    "activityBar.background": "#e8e8e8",
+    "statusBar.background": "#005a9e",
+    "editorBracketHighlight.foreground1": "#b8860b",
+    "editorBracketHighlight.foreground2": "#9932cc",
+    "editorBracketHighlight.foreground3": "#1f6fd0"
+  },
+  "tokenColors": [
+    { "scope": ["keyword", "keyword.control", "storage"], "settings": { "foreground": "#0000ff" } },
+    { "scope": ["entity.name.function", "support.function"], "settings": { "foreground": "#795e26" } },
+    { "scope": ["entity.name.type", "entity.name.class", "support.type"], "settings": { "foreground": "#267f99" } },
+    { "scope": ["string"], "settings": { "foreground": "#a31515" } },
+    { "scope": ["constant.numeric", "constant"], "settings": { "foreground": "#098658" } },
+    { "scope": ["comment"], "settings": { "foreground": "#008000" } },
+    { "scope": ["variable", "variable.other.property"], "settings": { "foreground": "#001080" } }
+  ]
+}

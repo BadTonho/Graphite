@@ -1107,6 +1107,42 @@ mod tests {
     }
 
     #[test]
+    fn theme_submenu_lists_graphite_classic_and_selecting_switches_dark_and_light() {
+        let temp = crate::test_support::TempDir::new();
+        let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
+        app.profile_root = temp.path().join("profile");
+        config::install_bundled_themes(&app.profile_root);
+
+        let classic_light = SettingsSubcommand::ColorTheme("Graphite Classic Light".into());
+        let classic_dark = SettingsSubcommand::ColorTheme("Graphite Classic Dark".into());
+        let rows = app.settings_submenu_rows(SettingsSubmenu::Themes, &[]);
+        assert!(rows.iter().any(|row| matches!(
+            row,
+            SettingsSubmenuRow::Item { command, checked: false, .. } if *command == classic_light
+        )));
+        assert!(rows.iter().any(|row| matches!(
+            row,
+            SettingsSubmenuRow::Item { command, checked: false, .. } if *command == classic_dark
+        )));
+
+        app.execute_settings_subcommand(classic_light);
+        assert!(!config::load_dark_theme_from(&app.profile_root));
+        assert!(
+            std::fs::read_to_string(app.profile_root.join("settings.json"))
+                .unwrap()
+                .contains("Graphite Classic Light")
+        );
+
+        app.execute_settings_subcommand(classic_dark);
+        assert!(config::load_dark_theme_from(&app.profile_root));
+        assert!(
+            std::fs::read_to_string(app.profile_root.join("settings.json"))
+                .unwrap()
+                .contains("Graphite Classic Dark")
+        );
+    }
+
+    #[test]
     fn selecting_an_unknown_color_theme_reports_it_and_keeps_settings() {
         let temp = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
