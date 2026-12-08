@@ -394,7 +394,6 @@ impl PlatformExtension for VitralHostExtension {
     }
 }
 
-/// Where the element that received `event` starts in the window, in logical pixels.
 /// Shows `shape`, Graphite's pointer shape, over the viewport.
 fn update_cursor(cursor: Signal<CursorIcon>, shape: winit::window::CursorIcon) {
     let next = vitral_cursor(shape);
@@ -415,6 +414,7 @@ pub(crate) fn vitral_cursor(shape: winit::window::CursorIcon) -> CursorIcon {
     }
 }
 
+/// Where the element that received `event` starts in the window, in logical pixels.
 fn surface_origin(event: &PointerEvent) -> (f32, f32) {
     (
         event.position.x - event.local.x,

@@ -8,6 +8,7 @@
 - A notificação de erro e o banner de Confiança do Workspace agora são nativos, com botões que funcionam pelo teclado e são anunciados por leitores de tela.
 - As caixas de hover agora são nativas: o hover do servidor de linguagem e do depurador sob o cursor, os rótulos dos botões do Controle de Código-Fonte e o cartão de commit do Grafo, cujos links **[copy]** e do GitHub são botões de verdade. Caixas que só mostram informação deixam os cliques passarem para o editor embaixo.
 - Temas visuais podem fazer menus, diálogos e outras camadas esmaecerem e deslizarem ao aparecer com a nova configuração `motion`. O Graphite Simple as mantém instantâneas, e as camadas sempre aparecem na hora quando o sistema pede menos movimento.
+- O Explorador e a Estrutura agora são views nativas: as linhas mantêm os tamanhos e ícones de arquivo do Graphite (incluindo glifos de fontes de temas de ícones), leitores de tela as anunciam como árvores com o nível e o estado expandido de cada linha, e o nome de um arquivo novo ou renomeado é digitado em um campo de texto real, com seleção, área de transferência e desfazer. Cliques, arrastar e soltar entre pastas, a roda do mouse, o teclado e o menu do botão direito funcionam como antes.
 
 ## Melhorias
 
@@ -23,3 +24,4 @@
 - Os botões do banner de Confiança do Workspace voltaram a funcionar com o chrome nativo.
 - Com o chrome nativo, o ponteiro vira uma seta de redimensionar sobre as bordas das barras laterais, do painel e do Grafo do Controle de Código-Fonte, e continua assim enquanto arrasta.
 - Com o chrome nativo, arrastar a borda do painel ou do Grafo do Controle de Código-Fonte volta a redimensioná-los, e o terminal acompanha o tamanho do painel.
+- Com o chrome nativo, Page Up e Page Down no Explorador avançam pelas linhas que realmente cabem na barra lateral.

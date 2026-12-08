@@ -50,8 +50,22 @@ impl App {
             self.sidebar_translation(w),
             self.activity_bar_vertical_offset(),
         );
+        // The native chrome draws the explorer itself, over the side bar's background, leaving
+        // the edge the side bar is resized by.
+        if self.vitral_chrome_active && self.explorer_shown() {
+            r.draw_rect(
+                ACTIVITY_BAR_WIDTH,
+                0.0,
+                sidebar_width - ACTIVITY_BAR_WIDTH,
+                h,
+                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
+            );
+        }
         // Sidebar
-        if !self.zen_mode && self.view_preferences.primary_sidebar_visible && !self.plugins.visible
+        if !self.zen_mode
+            && self.view_preferences.primary_sidebar_visible
+            && !self.plugins.visible
+            && !(self.vitral_chrome_active && self.explorer_shown())
         {
             r.draw_rect(
                 ACTIVITY_BAR_WIDTH,

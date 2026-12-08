@@ -385,6 +385,7 @@
   "explorer.virtual.saved": "Salvo",
   "explorer.virtual.no_runtime": "A extensão que atende este arquivo não está em execução",
   "explorer.rename.prompt": "Renomear ou mover para (pastas no nome movem o item):",
+  "explorer.name_field": "Nome do arquivo ou pasta",
   "explorer.rename.hint": "Enter aplica, Esc cancela",
   "explorer.rename.invalid": "Informe um nome relativo",
   "explorer.rename.outside_workspace": "O novo local está fora do workspace",

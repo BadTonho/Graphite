@@ -386,6 +386,7 @@
   "explorer.virtual.saved": "Saved",
   "explorer.virtual.no_runtime": "The extension that serves this file is not running",
   "explorer.rename.prompt": "Rename or move to (folders in the name move it):",
+  "explorer.name_field": "File or folder name",
   "explorer.rename.hint": "Enter applies, Escape cancels",
   "explorer.rename.invalid": "Enter a relative name",
   "explorer.rename.outside_workspace": "The new location is outside the workspace",

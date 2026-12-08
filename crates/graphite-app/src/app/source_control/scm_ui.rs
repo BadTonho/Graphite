@@ -2017,12 +2017,8 @@ impl App {
         line_height: f32,
     ) {
         let sidebar_width = self.sidebar_width_px();
-        if self.outline_visible
-            && self.view_preferences.secondary_sidebar_visible
-            && !self.zen_mode
-            && !(self.chat.visible && self.chat.surface == super::chat::ChatSurface::SideBar)
-            && self.secondary_plugin.is_none()
-        {
+        // The native chrome draws the outline itself.
+        if self.outline_shown() && !self.vitral_chrome_active {
             let outline_width = self.secondary_sidebar_width();
             let x = self.secondary_sidebar_x(width);
             let top = self.secondary_sidebar_top(line_height);

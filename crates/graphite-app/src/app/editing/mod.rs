@@ -29,6 +29,7 @@ pub(crate) mod hover_popup;
 pub(crate) mod lens_rows;
 pub(crate) mod local_history;
 pub(crate) mod outline;
+pub(crate) mod outline_view;
 pub(crate) mod preview_tabs;
 pub(crate) mod smart_selection;
 pub(crate) mod sticky_scroll;

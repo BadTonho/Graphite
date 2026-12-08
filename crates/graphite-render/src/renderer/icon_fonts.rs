@@ -45,6 +45,98 @@ impl Renderer {
     }
 }
 
+/// Pixels of `glyph` from `font`, drawn into a `size` by `size` square as white with the glyph's
+/// coverage in alpha, for interfaces that show icon fonts as tinted images. Results are kept,
+/// so asking again for the same glyph at the same size is cheap. `None` when the font cannot
+/// be read or has no such glyph.
+pub fn rasterize_icon_glyph(font: &IconFont, glyph: char, size: u32) -> Option<super::Image> {
+    use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    struct Rasterizer {
+        fonts: FontSystem,
+        cache: SwashCache,
+        families: HashMap<u64, Option<String>>,
+        images: HashMap<(u64, char, u32), Option<super::Image>>,
+    }
+    thread_local! {
+        static RASTERIZER: RefCell<Rasterizer> = RefCell::new(Rasterizer {
+            fonts: FontSystem::new_with_locale_and_db("en-US".into(), fontdb::Database::new()),
+            cache: SwashCache::new(),
+            families: HashMap::new(),
+            images: HashMap::new(),
+        });
+    }
+    if size == 0 || size > 512 {
+        return None;
+    }
+    RASTERIZER.with(|rasterizer| {
+        let mut rasterizer = rasterizer.borrow_mut();
+        let key = (font.id, glyph, size);
+        if let Some(image) = rasterizer.images.get(&key) {
+            return image.clone();
+        }
+        if rasterizer.images.len() > 1024 {
+            rasterizer.images.clear();
+        }
+        let Rasterizer {
+            fonts,
+            cache,
+            families,
+            images,
+        } = &mut *rasterizer;
+        let family = families
+            .entry(font.id)
+            .or_insert_with(|| register(fonts.db_mut(), &font.data))
+            .clone();
+        let image = family.and_then(|family| {
+            let extent = size as f32;
+            let mut buffer = Buffer::new(fonts, Metrics::new(extent, extent));
+            buffer.set_size(Some(extent * 2.0), Some(extent * 2.0));
+            buffer.set_text(
+                &glyph.to_string(),
+                &Attrs::new().family(Family::Name(&family)),
+                Shaping::Advanced,
+                None,
+            );
+            let side = size as usize;
+            let mut rgba = vec![0u8; side * side * 4];
+            let mut drawn = false;
+            buffer.shape_until_scroll(fonts, false);
+            buffer.draw(
+                fonts,
+                cache,
+                Color::rgb(255, 255, 255),
+                |x, y, w, h, color| {
+                    for py in y.max(0)..(y + h as i32).min(side as i32) {
+                        for px in x.max(0)..(x + w as i32).min(side as i32) {
+                            let alpha = color.a();
+                            if alpha == 0 {
+                                continue;
+                            }
+                            let at = (py as usize * side + px as usize) * 4;
+                            rgba[at..at + 3].copy_from_slice(&[255, 255, 255]);
+                            rgba[at + 3] = rgba[at + 3].max(alpha);
+                            drawn = true;
+                        }
+                    }
+                },
+            );
+            let id = font
+                .id
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add(u64::from(glyph) << 16)
+                .wrapping_add(u64::from(size));
+            drawn
+                .then(|| super::Image::new(id, size, size, rgba.into()))
+                .flatten()
+        });
+        images.insert(key, image.clone());
+        image
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,6 +193,29 @@ mod tests {
         out.extend_from_slice(&directory);
         out.extend_from_slice(&body);
         out
+    }
+
+    #[test]
+    fn a_glyph_rasterizes_to_a_white_alpha_mask_and_unknown_fonts_to_nothing() {
+        let font = IconFont {
+            id: 41,
+            data: Arc::from(crate::icons::FONT),
+        };
+        let glyph = crate::icons::AVAILABLE_GLYPHS[0];
+        let image = rasterize_icon_glyph(&font, glyph, 24).expect("the glyph is drawn");
+        assert_eq!((image.width, image.height), (24, 24));
+        let covered: Vec<_> = image.rgba.chunks(4).filter(|pixel| pixel[3] > 0).collect();
+        assert!(!covered.is_empty());
+        assert!(covered.iter().all(|pixel| pixel[..3] == [255, 255, 255]));
+        let again = rasterize_icon_glyph(&font, glyph, 24).unwrap();
+        assert_eq!(again.id, image.id, "the same pixels keep their id");
+
+        let broken = IconFont {
+            id: 42,
+            data: Arc::from(&b"not a font"[..]),
+        };
+        assert!(rasterize_icon_glyph(&broken, glyph, 24).is_none());
+        assert!(rasterize_icon_glyph(&font, glyph, 0).is_none());
     }
 
     #[test]

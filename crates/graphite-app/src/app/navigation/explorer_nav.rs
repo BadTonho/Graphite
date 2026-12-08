@@ -16,11 +16,7 @@ pub(crate) enum ExplorerMove {
 impl App {
     /// How many explorer rows fit in the side bar.
     fn explorer_page(&self) -> usize {
-        let Some((height, line_height)) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().1, gpu.renderer.line_height()))
-        else {
+        let Some((_, height, line_height, _)) = self.viewport_geometry() else {
             return 20;
         };
         let row = line_height;

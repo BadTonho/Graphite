@@ -8,6 +8,7 @@
 - The error notification and the Workspace Trust banner are now native, with buttons that work from the keyboard and are announced by screen readers.
 - Hover boxes are now native: the language server and debugger hover under the cursor, the labels of the Source Control buttons and the commit card of the Graph, whose **[copy]** and GitHub links are real buttons. Boxes that only show information let clicks through to the editor below.
 - Visual themes can make menus, dialogs and other layers fade and slide in with the new `motion` setting. Graphite Simple keeps them instant, and layers always appear at once when the system asks for less motion.
+- The Explorer and the Outline are now native views: rows keep Graphite's sizes and file icons (icon-theme font glyphs included), screen readers announce them as trees with each row's level and expanded state, and the name of a new or renamed file is typed in a real text field with selection, clipboard and undo. Clicks, drag and drop between folders, the wheel, the keyboard and the right-click menu work as before.
 
 ## Improvements
 
@@ -23,3 +24,4 @@
 - The Workspace Trust banner buttons work again with the native chrome.
 - With the native chrome, the pointer turns into a resize arrow over the borders of the side bars, the panel and the Source Control Graph, and keeps it while dragging.
 - With the native chrome, dragging the border of the panel or of the Source Control Graph resizes them again, and the terminal follows the size of its panel.
+- With the native chrome, Page Up and Page Down in the Explorer move by the rows that actually fit in the side bar.

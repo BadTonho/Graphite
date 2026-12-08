@@ -4,7 +4,7 @@ mod clip;
 mod icon_fonts;
 mod images;
 mod text;
-pub use icon_fonts::IconFont;
+pub use icon_fonts::{rasterize_icon_glyph, IconFont};
 pub use images::Image;
 use text::measure_char_width;
 
