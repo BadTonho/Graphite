@@ -282,6 +282,30 @@ mod tests {
     }
 
     #[test]
+    fn arrow_keys_move_the_palette_selection_not_the_editor_cursor() {
+        use winit::keyboard::{KeyCode, NamedKey, PhysicalKey};
+        let dir = crate::test_support::TempDir::new();
+        let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
+        app.editor_mut().insert(
+            "one
+two
+three
+",
+        );
+        app.editor_mut().set_cursor_line_col(0, 0);
+        app.open_command_palette();
+        let down = AppKeyEvent {
+            logical_key: Key::Named(NamedKey::ArrowDown),
+            physical_key: PhysicalKey::Code(KeyCode::ArrowDown),
+            text: None,
+        };
+        app.handle_app_key_press(&down);
+        app.handle_app_key_press(&down);
+        assert_eq!(app.command_palette.as_ref().unwrap().selected, 2);
+        assert_eq!(app.editor().cursor_line_col(), (0, 0));
+    }
+
+    #[test]
     fn trust_command_persists_workspace_authorization() {
         let dir = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);

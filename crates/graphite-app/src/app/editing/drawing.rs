@@ -236,7 +236,9 @@ impl App {
         let (cur_line, cur_col) = self.editor().cursor_line_col();
         // Status bar
         r.set_clip(None);
-        self.draw_quick_input(r, w, lh, cw);
+        if !self.vitral_chrome_active {
+            self.draw_quick_input(r, w, lh, cw);
+        }
         if let Some(search) = &self.local_search {
             let height = if search.replace { lh * 3.5 } else { lh * 2.5 };
             let y = h - lh - height;
@@ -722,7 +724,9 @@ impl App {
             rgb(Theme::color(Theme::DIM, 0x858585)),
         );
         r.set_clip(None);
-        self.draw_quick_input(r, w, lh, cw);
+        if !self.vitral_chrome_active {
+            self.draw_quick_input(r, w, lh, cw);
+        }
         self.draw_terminal_toolbar_menu(r);
         self.draw_workbench_menu(r);
         self.draw_help_modal(r);

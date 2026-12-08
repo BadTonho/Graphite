@@ -3136,6 +3136,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "vitral",
+ "vitral-testing",
  "windows-sys 0.59.0",
  "winit",
  "winresource",
@@ -7777,6 +7778,18 @@ dependencies = [
  "vitral-core",
  "vitral-text",
  "wgpu",
+]
+
+[[package]]
+name = "vitral-testing"
+version = "0.0.6"
+dependencies = [
+ "vitral-core",
+ "vitral-reactive",
+ "vitral-render",
+ "vitral-text",
+ "vitral-theme",
+ "vitral-view",
 ]
 
 [[package]]

@@ -7,9 +7,11 @@ pub(crate) mod dock_shell;
 pub(crate) mod icons;
 pub(crate) mod look;
 pub(crate) mod menus;
+pub(crate) mod quick_input;
 pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
+use crate::app::command_system::quick_input_view::QuickInputView;
 use crate::app::menus::menu_bar::TitlebarGeometry;
 use crate::app::phase4_tools::StatusSegment;
 use crate::app::vitral_bridge::VitralBridge;
@@ -19,7 +21,8 @@ use std::rc::Rc;
 use vitral::dock::DockLayout;
 use vitral::layout::Length;
 use vitral::prelude::{
-    batch, column, dynamic, row, signal, Element, GpuSurfaceHandle, Signal, View, WindowHandle,
+    batch, column, dynamic, row, signal, Element, FocusHandle, GpuSurfaceHandle, Signal, View,
+    WindowHandle,
 };
 
 /// Returns `true` unless `GRAPHITE_VITRAL_CHROME` is explicitly set to `"0"` or `"false"`.
@@ -74,6 +77,8 @@ pub(crate) struct ChromeState {
     pub line_height: Signal<f32>,
     pub activity_bar: Signal<Option<ActivityBarView>>,
     pub drag_ghost: Signal<Option<BarDragGhostView>>,
+    /// The command palette, file picker or symbol picker, while one is open.
+    pub quick_input: Signal<Option<QuickInputView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -101,6 +106,7 @@ impl ChromeState {
             line_height: signal(21.0),
             activity_bar: signal(None),
             drag_ghost: signal(None),
+            quick_input: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -174,6 +180,7 @@ impl ChromeState {
             set_if_changed(self.line_height, line_height);
             set_if_changed(self.activity_bar, app.activity_bar_view());
             set_if_changed(self.drag_ghost, app.bar_drag_ghost_view());
+            set_if_changed(self.quick_input, app.quick_input_view());
             set_if_changed(self.scale, scale);
         });
     }
@@ -207,6 +214,7 @@ pub(crate) fn build_workbench_shell(
     bridge: VitralBridge,
     window: WindowHandle,
     surface: GpuSurfaceHandle,
+    surface_focus: FocusHandle,
     content: Element,
 ) -> impl View {
     let status_chrome = chrome.clone();
@@ -221,6 +229,7 @@ pub(crate) fn build_workbench_shell(
             content.grow(1.0),
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface),
             activity_bar::build_drag_ghost(chrome.clone()),
+            quick_input::build_quick_input(Rc::clone(&app), chrome.clone(), surface, surface_focus),
         ))
         .grow(1.0)
         .width(Length::Percent(1.0))

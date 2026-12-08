@@ -591,6 +591,11 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                 })
                 .on_blur(move || {
                     if let Ok(mut app) = blur_app.try_borrow_mut() {
+                        // The native quick-input field taking the focus is not the window
+                        // losing it.
+                        if app.vitral_chrome_active && app.quick_input_open() {
+                            return;
+                        }
                         app.autosave_window_lost_focus();
                     }
                 });
@@ -602,6 +607,7 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                     view_bridge,
                     window,
                     view_surface,
+                    focus_handle,
                     surface_el,
                 )
                 .into_element()

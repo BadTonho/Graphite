@@ -55,6 +55,7 @@ winresource = "0.1"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+vitral-testing = { path = "../../framework/crates/testing" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18.2"

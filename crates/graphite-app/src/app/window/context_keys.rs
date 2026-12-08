@@ -367,7 +367,7 @@ impl super::App {
             (!self.command_runtime.pending.is_empty()).to_string(),
         );
         let overlays = self.local_search.is_some()
-            || self.quick_open.is_some()
+            || self.quick_input_open()
             || self.search_query.is_some()
             || self.snippet_query.is_some();
         let plugin_keyboard = self.plugin_owns_keyboard();

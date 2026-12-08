@@ -390,14 +390,39 @@ impl App {
         if !layout.contains(pointer.0, pointer.1) {
             return false;
         }
+        self.quick_input_move_selection(lines.round() as isize);
+        true
+    }
+
+    /// Moves the selection of the open picker by `delta` items, staying within the list.
+    pub(crate) fn quick_input_move_selection(&mut self, delta: isize) {
         if let Some((selected, count)) = self.quick_input_state() {
             if count > 0 {
-                let target = (selected as isize + lines.round() as isize)
-                    .clamp(0, count as isize - 1) as usize;
+                let target = (selected as isize + delta).clamp(0, count as isize - 1) as usize;
                 self.quick_input_set_selected(target);
             }
         }
-        true
+    }
+
+    /// Replaces the typed text of the open picker, as the native input field reports it after
+    /// each edit, and refreshes its items as typing does.
+    pub(crate) fn quick_input_set_query(&mut self, text: &str) {
+        if let Some(palette) = self.command_palette.as_mut() {
+            if palette.query != text {
+                palette.query = text.to_owned();
+                palette.selected = 0;
+            }
+        } else if let Some(picker) = self.go_picker.as_mut() {
+            if picker.query != text {
+                picker.query = text.to_owned();
+                picker.selected = 0;
+            }
+        } else if let Some(quick) = self.quick_open.as_mut() {
+            if quick.query != text {
+                quick.query = text.to_owned();
+                self.request_quick_open();
+            }
+        }
     }
 
     pub(crate) fn draw_quick_input(
@@ -582,8 +607,8 @@ impl App {
         }
     }
 
-    /// The part of the typed text that matches against item titles.
-    fn quick_input_highlight_query(&self) -> String {
+    /// The typed text of the open picker, which is also what matches against item titles.
+    pub(crate) fn quick_input_highlight_query(&self) -> String {
         if let Some(palette) = &self.command_palette {
             palette.query.clone()
         } else if let Some(picker) = &self.go_picker {
@@ -598,7 +623,7 @@ impl App {
 }
 
 /// Splits `title` around the first case-insensitive occurrence of `query`.
-fn split_match<'a>(title: &'a str, query: &str) -> (&'a str, &'a str, &'a str) {
+pub(crate) fn split_match<'a>(title: &'a str, query: &str) -> (&'a str, &'a str, &'a str) {
     if query.is_empty() {
         return (title, "", "");
     }
