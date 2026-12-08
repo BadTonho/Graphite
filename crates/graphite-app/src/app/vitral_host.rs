@@ -326,10 +326,6 @@ impl PlatformExtension for VitralHostExtension {
                 self.surface_handle.request_redraw();
             }
             VitralHostMessage::ErrorRecorded(item) => {
-                if let Some(chrome) = &self.chrome {
-                    let close_label = self.bridge.translate("common.close", "Close");
-                    chrome.push_error_toast(&item, &close_label);
-                }
                 if let Ok(mut app) = self.app.try_borrow_mut() {
                     app.push_error_notification(item);
                 }
@@ -429,11 +425,14 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
     let view_bridge = bridge.clone();
     let view_chrome = chrome_state.clone();
     let vitral_app = configure_app_error_hook(vitral::App::new())
+        .font(graphite_render::icons::font_data().to_vec())
         .theme(initial_theme)
         .extension(extension)
         .window(vitral_window_options("Graphite"), move || {
             if theme_mode == GraphiteVitralThemeMode::System {
                 provide_look(system_look());
+            } else {
+                provide_look(crate::app::vitral_chrome::look::graphite_look());
             }
             let theme_choice = use_theme_choice();
             let focus_handle = FocusHandle::new();

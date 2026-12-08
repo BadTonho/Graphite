@@ -1,279 +1,579 @@
-//! Native Vitral titlebar: Graphite logo, all 8 localized live dropdown menus (1:1 parity
-//! with Graphite's menu models), navigation arrows, Command Center search bar, SVG layout
-//! controls, AI mode toggle, window drag/double-click maximize, and window controls.
+//! Native title bar, laid out by Graphite's own title bar layout: the icon, the top-level
+//! menus (with More for those that do not fit), Back and Forward, the search field, the layout
+//! buttons, the update, Return to Review and mode buttons, and the window controls.
 
-use super::{icons, menus, ChromeState};
+use super::look::palette;
+use super::{icons, menus, run_app_action, ChromeState};
+use crate::app::menus::menu_bar::{ChromeRect, TitlebarGeometry, WorkbenchMenu};
 use crate::app::vitral_bridge::VitralBridge;
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
-use crate::app::window::theme::Theme as GraphiteTheme;
+use crate::app::window::titlebar_layout_controls::{LayoutControl, LAYOUT_CONTROLS};
 use std::cell::RefCell;
 use std::rc::Rc;
-use vitral::core::{Bitmap, Border, Color};
-use vitral::layout::{Align, Justify, Length};
+use vitral::core::{Bitmap, Border, Color, Edges};
+use vitral::layout::{Align, Inset, Justify, Length};
 use vitral::prelude::{
-    bitmap, container, dynamic, menu_button, row, text, use_theme, CursorIcon, Edges,
-    GpuSurfaceHandle, View, WindowHandle,
+    bitmap, container, dynamic, menu_button, row, signal, text, CursorIcon, Element,
+    GpuSurfaceHandle, Menu, MenuItem, Signal, View, WindowHandle,
 };
-use vitral::widgets::{button, Emphasis};
+use vitral::reactive::on_cleanup;
+use vitral::view::{OutsidePress, Overlay, OverlayAlign, Placement, Side};
+use vitral::widgets::ButtonParts;
 
-pub(crate) const TITLEBAR_HEIGHT: f32 = 34.0;
+/// Background of a hovered window close button.
+const CLOSE_HOVER: u32 = 0xc42b1c;
 
-fn run_app_action(
+type Pick = fn(&TitlebarGeometry) -> Option<ChromeRect>;
+
+/// Places `element` at the rectangle `pick` finds in the title bar geometry, hiding it while
+/// there is none.
+fn place(geometry: Signal<TitlebarGeometry>, pick: Pick, element: Element) -> Element {
+    place_with(geometry, move |geometry| pick(geometry), element)
+}
+
+fn place_with(
+    geometry: Signal<TitlebarGeometry>,
+    pick: impl Fn(&TitlebarGeometry) -> Option<ChromeRect> + Copy + 'static,
+    element: Element,
+) -> Element {
+    let rect = move || geometry.with(|geometry| pick(geometry)).unwrap_or_default();
+    element
+        .absolute(move || {
+            let rect = rect();
+            Inset {
+                top: Some(rect.y),
+                left: Some(rect.x),
+                right: None,
+                bottom: None,
+            }
+        })
+        .width(move || Length::Px(rect().width))
+        .height(move || Length::Px(rect().height))
+        .hidden(move || geometry.with(|geometry| pick(geometry)).is_none())
+}
+
+/// Tracks whether the pointer is over `element` in `hovered`.
+fn hoverable(element: Element, hovered: Signal<bool>) -> Element {
+    element
+        .on_pointer_enter(move |_| hovered.set(true))
+        .on_pointer_leave(move |_| hovered.set(false))
+}
+
+/// Makes `element` fill its parent.
+fn fill(element: Element) -> Element {
+    element
+        .width(Length::Percent(1.0))
+        .height(Length::Percent(1.0))
+}
+
+/// A box filling its slot, centering `content`.
+fn centered(content: Element) -> Element {
+    row(content)
+        .align_items(Align::Center)
+        .justify(Justify::Center)
+        .width(Length::Percent(1.0))
+        .height(Length::Percent(1.0))
+}
+
+/// A tooltip under the title bar, shown while `open`.
+fn tooltip(open: Signal<bool>, label: impl Fn() -> String + 'static) -> Overlay {
+    Overlay::new(open, move || {
+        container(text(label()).color(palette::text))
+            .padding(Edges::symmetric(4.0, 6.0))
+            .background(palette::sidebar)
+            .border(|| Border::new(1.0, palette::border()))
+    })
+    .placement(Placement::new(Side::Bottom, OverlayAlign::Center).offset(4.0))
+    .outside_press(OutsidePress::PassThrough)
+}
+
+/// The skin of a top-level menu: its label `8` pixels in, on the hover color while the
+/// pointer is over it or its menu is open.
+fn menu_title_skin(open: Signal<bool>) -> impl Fn(ButtonParts) -> Element + 'static {
+    move |parts: ButtonParts| {
+        let state = parts.state;
+        container(
+            row(parts.content)
+                .align_items(Align::Center)
+                .padding(Edges::new(0.0, 0.0, 0.0, 8.0))
+                .width(Length::Percent(1.0))
+                .height(Length::Percent(1.0))
+                .color(palette::text)
+                .background(move || {
+                    if open.get() {
+                        palette::selected()
+                    } else if state.is_hovered() {
+                        palette::hover()
+                    } else {
+                        Color::TRANSPARENT
+                    }
+                }),
+        )
+        .padding(Edges::symmetric(1.0, 0.0))
+        .width(Length::Percent(1.0))
+        .height(Length::Percent(1.0))
+        .cursor(CursorIcon::Default)
+    }
+}
+
+fn build_menu(
+    menu: WorkbenchMenu,
     app: &Rc<RefCell<crate::App>>,
     chrome: &ChromeState,
     surface: GpuSurfaceHandle,
-    action: impl FnOnce(&mut crate::App),
-) {
-    if let Ok(mut guard) = app.try_borrow_mut() {
-        action(&mut guard);
-        chrome.sync_from_app(&guard);
-        surface.request_redraw();
+) -> Menu {
+    let (app, chrome) = (Rc::clone(app), chrome.clone());
+    match menu {
+        WorkbenchMenu::File => menus::build_file_menu(app, chrome, surface),
+        WorkbenchMenu::Edit => menus::build_edit_menu(app, chrome, surface),
+        WorkbenchMenu::Selection => menus::build_selection_menu(app, chrome, surface),
+        WorkbenchMenu::View => menus::build_view_menu(app, chrome, surface),
+        WorkbenchMenu::Go => menus::build_go_menu(app, chrome, surface),
+        WorkbenchMenu::Run => menus::build_run_menu(app, chrome, surface),
+        WorkbenchMenu::Terminal => menus::build_terminal_menu(app, chrome, surface),
+        WorkbenchMenu::Help => menus::build_help_menu(app, chrome, surface),
+        WorkbenchMenu::More => {
+            let overflowed = chrome.titlebar.get_untracked().overflowed;
+            let mut more = Menu::new();
+            for hidden in overflowed {
+                let label = app
+                    .try_borrow()
+                    .map(|app| app.t(hidden.label_key()).to_owned())
+                    .unwrap_or_default();
+                let (app, chrome) = (Rc::clone(&app), chrome.clone());
+                more = more.item(MenuItem::submenu(label, move || {
+                    build_menu(hidden, &app, &chrome, surface)
+                }));
+            }
+            more
+        }
     }
+}
+
+fn top_level_menu(
+    menu: WorkbenchMenu,
+    label: String,
+    app: &Rc<RefCell<crate::App>>,
+    chrome: &ChromeState,
+    surface: GpuSurfaceHandle,
+) -> Element {
+    let open = signal(false);
+    let (app, menu_chrome) = (Rc::clone(app), chrome.clone());
+    let button = menu_button(text(label), move || {
+        open.set(true);
+        on_cleanup(move || {
+            if open.is_alive() {
+                open.set(false);
+            }
+        });
+        build_menu(menu, &app, &menu_chrome, surface)
+    })
+    .placement(Placement::new(Side::Bottom, OverlayAlign::Start).offset(0.0))
+    .skin(menu_title_skin(open))
+    .into_element();
+    place_with(
+        chrome.titlebar,
+        move |geometry| {
+            geometry
+                .menus
+                .iter()
+                .find(|(item, _)| *item == menu)
+                .map(|(_, rect)| *rect)
+        },
+        button,
+    )
+}
+
+/// A flat button on the title bar background that takes the hover color under the pointer.
+fn flat_button(
+    content: impl Fn(bool) -> Element + 'static,
+    on_click: impl FnMut() + 'static,
+    hover_color: fn() -> Color,
+) -> Element {
+    let hovered = signal(false);
+    let mut on_click = on_click;
+    hoverable(
+        container(fill(dynamic(move || centered(content(hovered.get())))))
+            .width(Length::Percent(1.0))
+            .height(Length::Percent(1.0))
+            .background(move || {
+                if hovered.get() {
+                    hover_color()
+                } else {
+                    Color::TRANSPARENT
+                }
+            })
+            .on_click(move |_| on_click()),
+        hovered,
+    )
 }
 
 pub(crate) fn build_titlebar(
     app: Rc<RefCell<crate::App>>,
     chrome: ChromeState,
-    bridge: VitralBridge,
+    _bridge: VitralBridge,
     window: WindowHandle,
     surface: GpuSurfaceHandle,
 ) -> impl View {
-    let theme = use_theme();
+    let geometry = chrome.titlebar;
+    let scale = chrome.scale;
+    let label = |key: &str| {
+        app.try_borrow()
+            .map(|app| app.t(key).to_owned())
+            .unwrap_or_default()
+    };
 
-    let file_label = bridge.translate("menubar.file", "File");
-    let edit_label = bridge.translate("menubar.edit", "Edit");
-    let selection_label = bridge.translate("menubar.selection", "Selection");
-    let view_label = bridge.translate("menubar.view", "View");
-    let go_label = bridge.translate("menubar.go", "Go");
-    let run_label = bridge.translate("menubar.run", "Run");
-    let terminal_label = bridge.translate("menubar.terminal", "Terminal");
-    let help_label = bridge.translate("menubar.help", "Help");
-    let search_placeholder = bridge.translate(
-        "command_center.placeholder",
-        "Search files, commands, symbols...",
+    let mut parts: Vec<Element> = Vec::new();
+
+    // The empty title bar moves the window, and a double click maximizes it.
+    let drag_window = window.clone();
+    parts.push(
+        container(vitral::view::empty())
+            .absolute(Inset {
+                top: Some(0.0),
+                left: Some(0.0),
+                right: Some(0.0),
+                bottom: Some(0.0),
+            })
+            .on_pointer_down(move |event| {
+                if event.click_count >= 2 {
+                    drag_window.toggle_maximized();
+                } else {
+                    drag_window.drag_window();
+                }
+            }),
     );
-    let ai_label = bridge.translate("workbench.mode.ai", "AI");
+    // The line under the title bar.
+    parts.push(
+        container(vitral::view::empty())
+            .absolute(Inset {
+                top: None,
+                left: Some(0.0),
+                right: Some(0.0),
+                bottom: Some(0.0),
+            })
+            .height(Length::Px(1.0))
+            .background(palette::border),
+    );
 
-    let logo = Bitmap::from_rgba8(
+    if let Ok(logo) = Bitmap::from_rgba8(
         crate::branding::ICON_SIZE,
         crate::branding::ICON_SIZE,
         crate::branding::icon_rgba_bytes().to_vec(),
-    )
-    .ok();
+    ) {
+        parts.push(place(
+            geometry,
+            |geometry| (geometry.icon.width > 0.0).then_some(geometry.icon),
+            bitmap(logo)
+                .width(Length::Percent(1.0))
+                .height(Length::Percent(1.0)),
+        ));
+    }
 
-    let logo_el = match logo {
-        Some(bmp) => bitmap(bmp).width(Length::Px(18.0)).height(Length::Px(18.0)),
-        None => vitral::view::empty()
-            .width(Length::Px(18.0))
-            .height(Length::Px(18.0)),
-    };
+    for menu in WorkbenchMenu::ALL.into_iter().chain([WorkbenchMenu::More]) {
+        parts.push(top_level_menu(
+            menu,
+            label(menu.label_key()),
+            &app,
+            &chrome,
+            surface,
+        ));
+    }
 
-    let a_file = Rc::clone(&app);
-    let c_file = chrome.clone();
-    let a_edit = Rc::clone(&app);
-    let c_edit = chrome.clone();
-    let a_sel = Rc::clone(&app);
-    let c_sel = chrome.clone();
-    let a_view = Rc::clone(&app);
-    let c_view = chrome.clone();
-    let a_go = Rc::clone(&app);
-    let c_go = chrome.clone();
-    let a_run = Rc::clone(&app);
-    let c_run = chrome.clone();
-    let a_term = Rc::clone(&app);
-    let c_term = chrome.clone();
-    let a_help = Rc::clone(&app);
-    let c_help = chrome.clone();
+    // Back and Forward.
+    for (pick, glyph, enabled, command) in [
+        (
+            (|geometry: &TitlebarGeometry| Some(geometry.back)) as Pick,
+            "←",
+            chrome.can_go_back,
+            "workbench.action.navigateBack",
+        ),
+        (
+            (|geometry: &TitlebarGeometry| Some(geometry.forward)) as Pick,
+            "→",
+            chrome.can_go_forward,
+            "workbench.action.navigateForward",
+        ),
+    ] {
+        let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        parts.push(place(
+            geometry,
+            pick,
+            flat_button(
+                move |_| {
+                    text(glyph)
+                        .color(move || {
+                            if enabled.get() {
+                                palette::text()
+                            } else {
+                                palette::dim()
+                            }
+                        })
+                        .into_element()
+                },
+                move || {
+                    run_app_action(&app, &chrome, surface, |app| app.run_ui_command(command));
+                },
+                palette::selected,
+            ),
+        ));
+    }
 
-    let a_back = Rc::clone(&app);
-    let c_back = chrome.clone();
-    let a_fwd = Rc::clone(&app);
-    let c_fwd = chrome.clone();
-    let a_search = Rc::clone(&app);
-    let c_search = chrome.clone();
-    let a_cust = Rc::clone(&app);
-    let c_cust = chrome.clone();
-    let a_prim = Rc::clone(&app);
-    let c_prim = chrome.clone();
-    let a_panel = Rc::clone(&app);
-    let c_panel = chrome.clone();
-    let a_sec = Rc::clone(&app);
-    let c_sec = chrome.clone();
-    let a_ai = Rc::clone(&app);
-    let c_ai = chrome.clone();
-    let a_quit = Rc::clone(&app);
-    let c_quit = chrome.clone();
-
-    let w_drag = window.clone();
-    let w_min = window.clone();
-    let w_max = window.clone();
-
-    let primary_sig = chrome.primary_sidebar_visible;
-    let panel_sig = chrome.panel_visible;
-    let secondary_sig = chrome.secondary_sidebar_visible;
-    let ai_sig = chrome.ai_mode_active;
-
-    row((
-        // Left: Graphite icon + all 8 localized live dropdown menus
-        row((
-            container(logo_el).padding(Edges::symmetric(0.0, 6.0)),
-            menu_button(file_label, move || {
-                menus::build_file_menu(Rc::clone(&a_file), c_file.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(edit_label, move || {
-                menus::build_edit_menu(Rc::clone(&a_edit), c_edit.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(selection_label, move || {
-                menus::build_selection_menu(Rc::clone(&a_sel), c_sel.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(view_label, move || {
-                menus::build_view_menu(Rc::clone(&a_view), c_view.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(go_label, move || {
-                menus::build_go_menu(Rc::clone(&a_go), c_go.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(run_label, move || {
-                menus::build_run_menu(Rc::clone(&a_run), c_run.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(terminal_label, move || {
-                menus::build_terminal_menu(Rc::clone(&a_term), c_term.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-            menu_button(help_label, move || {
-                menus::build_help_menu(Rc::clone(&a_help), c_help.clone(), surface)
-            })
-            .emphasis(Emphasis::Subtle),
-        ))
-        .align_items(Align::Center)
-        .gap(1.0),
-        // Center: draggable area + Back/Forward + Command Center search bar
-        row((
-            button(icons::nav_back())
-                .emphasis(Emphasis::Subtle)
-                .on_click(move || {
-                    run_app_action(&a_back, &c_back, surface, |app| {
-                        app.run_ui_command("workbench.action.navigateBack");
-                    });
+    // The search field.
+    {
+        let hovered = signal(false);
+        let center = chrome.command_center;
+        let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        parts.push(place(
+            geometry,
+            |geometry| Some(geometry.search_field),
+            hoverable(
+                container(
+                    text(move || center.with(|center| center.text.clone())).color(move || {
+                        if center.with(|center| center.placeholder) {
+                            palette::dim()
+                        } else {
+                            palette::text()
+                        }
+                    }),
+                )
+                .align_items(Align::Center)
+                .padding(Edges::new(0.0, 8.0, 0.0, 8.0))
+                .clip()
+                .background(palette::sidebar)
+                .border(move || {
+                    let color = if center.with(|center| center.active) {
+                        palette::accent()
+                    } else if hovered.get() {
+                        palette::dim()
+                    } else {
+                        palette::border()
+                    };
+                    Border::new(1.0, color)
+                })
+                .on_click(move |_| {
+                    run_app_action(&app, &chrome, surface, |app| app.open_command_center());
                 }),
-            button(icons::nav_forward())
-                .emphasis(Emphasis::Subtle)
-                .on_click(move || {
-                    run_app_action(&a_fwd, &c_fwd, surface, |app| {
-                        app.run_ui_command("workbench.action.navigateForward");
-                    });
-                }),
-            container(
-                text(search_placeholder)
-                    .font_size(12.5)
-                    .color(move || theme.get().colors.muted_text),
-            )
-            .width(Length::Px(380.0))
-            .height(Length::Px(24.0))
-            .padding(Edges::symmetric(0.0, 10.0))
-            .align_items(Align::Center)
-            .cursor(CursorIcon::Pointer)
-            .background(move || theme.get().colors.surface)
-            .border(move || Border::new(1.0, theme.get().colors.border))
-            .corner_radius(4.0)
-            .on_click(move |_| {
-                run_app_action(&a_search, &c_search, surface, |app| {
-                    app.open_command_center();
-                });
-            }),
-        ))
-        .grow(1.0)
-        .align_items(Align::Center)
-        .justify(Justify::Center)
-        .gap(4.0)
-        .on_pointer_down(move |event| {
-            if event.click_count >= 2 {
-                w_drag.toggle_maximized();
+                hovered,
+            ),
+        ));
+    }
+
+    // The layout buttons, which AI mode hides.
+    for (index, control) in LAYOUT_CONTROLS.into_iter().enumerate() {
+        let active = match control {
+            LayoutControl::Customize => None,
+            LayoutControl::PrimarySidebar => Some(chrome.primary_sidebar_visible),
+            LayoutControl::Panel => Some(chrome.panel_visible),
+            LayoutControl::SecondarySidebar => Some(chrome.secondary_sidebar_visible),
+        };
+        let ai_mode = chrome.ai_mode_active;
+        let pick = move |geometry: &TitlebarGeometry| {
+            geometry
+                .layout_controls
+                .get(index)
+                .map(|(_, rect)| *rect)
+                .filter(|_| !ai_mode.get())
+        };
+        let hovered = signal(false);
+        let tip = label(control.tooltip_key());
+        let icon = move || {
+            let is_active = active.is_some_and(|active| active.get());
+            let background = if hovered.get() {
+                palette::hover()
             } else {
-                w_drag.drag_window();
-            }
-        }),
-        // Right: SVG layout controls + AI mode button + window controls
-        row((
-            menu_button(icons::layout_customize(), move || {
-                menus::build_view_menu(Rc::clone(&a_cust), c_cust.clone(), surface)
+                palette::sidebar()
+            };
+            icons::layout_control(control, is_active, palette::text(), background, scale.get())
+        };
+        let button = if control == LayoutControl::Customize {
+            let (app, chrome) = (Rc::clone(&app), chrome.clone());
+            menu_button(fill(dynamic(icon)), move || {
+                menus::build_view_menu(Rc::clone(&app), chrome.clone(), surface)
             })
-            .emphasis(Emphasis::Subtle),
-            button(dynamic(move || {
-                icons::layout_primary_sidebar(primary_sig.get())
-            }))
-            .emphasis(Emphasis::Subtle)
-            .on_click(move || {
-                run_app_action(&a_prim, &c_prim, surface, |app| {
-                    app.run_ui_command("graphite.layout.togglePrimarySidebar");
-                });
-            }),
-            button(dynamic(move || icons::layout_bottom_panel(panel_sig.get())))
-                .emphasis(Emphasis::Subtle)
-                .on_click(move || {
-                    run_app_action(&a_panel, &c_panel, surface, |app| {
-                        app.run_ui_command("graphite.layout.togglePanel");
+            .placement(Placement::new(Side::Bottom, OverlayAlign::Start).offset(0.0))
+            .skin(move |parts: ButtonParts| {
+                container(
+                    row(parts.content)
+                        .width(Length::Percent(1.0))
+                        .height(Length::Percent(1.0)),
+                )
+                .width(Length::Percent(1.0))
+                .height(Length::Percent(1.0))
+                .background(move || {
+                    if hovered.get() {
+                        palette::hover()
+                    } else {
+                        palette::sidebar()
+                    }
+                })
+            })
+            .into_element()
+        } else {
+            let (app, chrome) = (Rc::clone(&app), chrome.clone());
+            container(fill(dynamic(icon)))
+                .width(Length::Percent(1.0))
+                .height(Length::Percent(1.0))
+                .background(move || {
+                    if hovered.get() {
+                        palette::hover()
+                    } else {
+                        palette::sidebar()
+                    }
+                })
+                .on_click(move |_| {
+                    run_app_action(&app, &chrome, surface, |app| {
+                        app.run_ui_command(control.command());
+                    });
+                })
+        };
+        parts.push(place_with(
+            geometry,
+            pick,
+            hoverable(button, hovered).overlay(tooltip(hovered, move || tip.clone())),
+        ));
+    }
+
+    // The update button, while an update is available, downloading or ready.
+    {
+        let hovered = signal(false);
+        let update = chrome.update_button;
+        let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        parts.push(place(
+            geometry,
+            |geometry| geometry.update_button,
+            hoverable(
+                container(centered(
+                    text(move || {
+                        update.with(|button| {
+                            button
+                                .as_ref()
+                                .map(|button| button.label.clone())
+                                .unwrap_or_default()
+                        })
+                    })
+                    .color(Color::WHITE)
+                    .into_element(),
+                ))
+                .background(move || {
+                    update.with(|button| {
+                        button.as_ref().map_or(Color::TRANSPARENT, |button| {
+                            color_from_hex_u32(if hovered.get() {
+                                button.hover
+                            } else {
+                                button.background
+                            })
+                        })
+                    })
+                })
+                .on_click(move |_| {
+                    run_app_action(&app, &chrome, surface, |app| {
+                        app.click_titlebar_update_button();
                     });
                 }),
-            button(dynamic(move || {
-                icons::layout_secondary_sidebar(secondary_sig.get())
-            }))
-            .emphasis(Emphasis::Subtle)
-            .on_click(move || {
-                run_app_action(&a_sec, &c_sec, surface, |app| {
-                    app.run_ui_command("graphite.layout.toggleSecondarySidebar");
-                });
-            }),
-            container(text(ai_label).font_size(12.5).color(move || {
-                if ai_sig.get() {
-                    Color::WHITE
+                hovered,
+            )
+            .overlay(tooltip(hovered, move || {
+                update.with(|button| {
+                    button
+                        .as_ref()
+                        .map(|button| button.tooltip.clone())
+                        .unwrap_or_default()
+                })
+            })),
+        ));
+    }
+
+    // Return to Review and the Editor / AI mode button.
+    for (pick, caption, command) in [
+        (
+            (|geometry: &TitlebarGeometry| geometry.return_button) as Pick,
+            chrome.return_label,
+            "graphite.workbench.returnToReview",
+        ),
+        (
+            (|geometry: &TitlebarGeometry| Some(geometry.mode_button)) as Pick,
+            chrome.mode_label,
+            "graphite.workbench.toggleMode",
+        ),
+    ] {
+        let hovered = signal(false);
+        let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        parts.push(place(
+            geometry,
+            pick,
+            hoverable(
+                container(centered(
+                    text(move || caption.get())
+                        .color(palette::text)
+                        .into_element(),
+                ))
+                .clip()
+                .background(move || {
+                    if hovered.get() {
+                        palette::selected()
+                    } else {
+                        palette::sidebar()
+                    }
+                })
+                .border(|| Border::new(1.0, palette::border()))
+                .on_click(move |_| {
+                    run_app_action(&app, &chrome, surface, |app| app.run_ui_command(command));
+                }),
+                hovered,
+            ),
+        ));
+    }
+
+    // The window controls.
+    let minimize_window = window.clone();
+    parts.push(place(
+        geometry,
+        |geometry| Some(geometry.minimize),
+        flat_button(
+            move |_| icons::minimize(palette::text(), scale.get()),
+            move || minimize_window.minimize(),
+            palette::hover,
+        ),
+    ));
+    let maximize_window = window.clone();
+    let maximized = chrome.maximized;
+    parts.push(place(
+        geometry,
+        |geometry| Some(geometry.maximize),
+        flat_button(
+            move |hovered| {
+                let background = if hovered {
+                    palette::hover()
                 } else {
-                    theme.get().colors.text
-                }
-            }))
-            .padding(Edges::symmetric(3.0, 14.0))
-            .corner_radius(4.0)
-            .cursor(CursorIcon::Pointer)
-            .background(move || {
-                if ai_sig.get() {
-                    theme.get().colors.accent
-                } else {
-                    theme.get().colors.surface
-                }
-            })
-            .border(move || Border::new(1.0, theme.get().colors.border))
-            .on_click(move |_| {
-                run_app_action(&a_ai, &c_ai, surface, |app| {
-                    app.run_ui_command("graphite.workbench.toggleMode");
-                });
-            }),
-            button(icons::win_minimize())
-                .emphasis(Emphasis::Subtle)
-                .on_click(move || w_min.minimize()),
-            button(icons::win_maximize())
-                .emphasis(Emphasis::Subtle)
-                .on_click(move || w_max.toggle_maximized()),
-            button(icons::win_close())
-                .emphasis(Emphasis::Subtle)
-                .on_click(move || {
-                    run_app_action(&a_quit, &c_quit, surface, |app| {
+                    palette::sidebar()
+                };
+                icons::maximize(maximized.get(), palette::text(), background, scale.get())
+            },
+            move || maximize_window.toggle_maximized(),
+            palette::hover,
+        ),
+    ));
+    {
+        let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        parts.push(place(
+            geometry,
+            |geometry| Some(geometry.close),
+            flat_button(
+                |_| text("×").color(palette::text).into_element(),
+                move || {
+                    run_app_action(&app, &chrome, surface, |app| {
                         app.run_ui_command("workbench.action.quit");
                     });
-                }),
-        ))
-        .align_items(Align::Center)
-        .gap(3.0),
-    ))
-    .align_items(Align::Center)
-    .padding(Edges::symmetric(0.0, 6.0))
-    .width(Length::Percent(1.0))
-    .height(Length::Px(TITLEBAR_HEIGHT))
-    .background(move || {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVITY_BAR, 0xe8e8e8))
-    })
+                },
+                || color_from_hex_u32(CLOSE_HOVER),
+            ),
+        ));
+    }
+
+    container(parts)
+        .width(Length::Percent(1.0))
+        .height(move || Length::Px(geometry.with(|geometry| geometry.height)))
+        .shrink(0.0)
+        .background(palette::sidebar)
 }

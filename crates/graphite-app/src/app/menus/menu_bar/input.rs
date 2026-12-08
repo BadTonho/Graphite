@@ -10,7 +10,7 @@ impl App {
         self.full_titlebar_height()
     }
 
-    fn full_titlebar_height(&self) -> f32 {
+    pub(super) fn full_titlebar_height(&self) -> f32 {
         self.font_size * self.sidebar_scale_factor * 2.1
     }
 
@@ -37,6 +37,16 @@ impl App {
     }
 
     pub(crate) fn titlebar_layout(&self, width: f32, char_width: f32) -> TitlebarLayout {
+        self.titlebar_layout_with_height(width, char_width, self.top_menu_height())
+    }
+
+    /// The title bar layout for a bar `height` pixels tall.
+    pub(super) fn titlebar_layout_with_height(
+        &self,
+        width: f32,
+        char_width: f32,
+        height: f32,
+    ) -> TitlebarLayout {
         let scale = self.sidebar_scale_factor.max(0.5);
         let localized_widths = WorkbenchMenu::ALL.map(|menu| {
             self.t(menu.label_key()).chars().count() as f32 * char_width
@@ -56,7 +66,7 @@ impl App {
         };
         TitlebarLayout::new(
             width,
-            self.top_menu_height(),
+            height,
             char_width,
             scale,
             localized_widths,

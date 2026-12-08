@@ -178,26 +178,8 @@ impl App {
             return;
         }
         if self.view_preferences.status_bar_visible && !self.zen_mode && my >= window_height - lh {
-            match self.status_segment_at(mx, cw) {
-                Some(super::phase4_tools::StatusSegment::Extension(index)) => {
-                    self.run_extension_status_item(index)
-                }
-                Some(super::phase4_tools::StatusSegment::Screencast) => {
-                    self.run_ui_command("workbench.action.toggleScreencastMode")
-                }
-                Some(super::phase4_tools::StatusSegment::Indentation) => {
-                    self.run_ui_command("editor.action.toggleIndentation");
-                }
-                Some(super::phase4_tools::StatusSegment::LineEnding) => {
-                    self.run_ui_command("graphite.editor.toggleLineEnding")
-                }
-                Some(super::phase4_tools::StatusSegment::Encoding) => {
-                    self.run_ui_command("graphite.editor.nextEncoding")
-                }
-                Some(super::phase4_tools::StatusSegment::Branch) => {
-                    self.run_ui_command("graphite.scm.openBranchPicker")
-                }
-                None => {}
+            if let Some(segment) = self.status_segment_at(mx, cw) {
+                self.run_status_segment(segment);
             }
             return;
         }

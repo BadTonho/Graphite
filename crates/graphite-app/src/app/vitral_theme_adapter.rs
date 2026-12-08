@@ -4,6 +4,7 @@
 use crate::app::window::theme::{Theme as GraphiteTheme, DARK_THEME, HIGH_CONTRAST};
 use std::sync::atomic::Ordering;
 use vitral::core::Color;
+use vitral::text_system::FontFamily;
 use vitral::theme::{readable_on, Mode, Theme as VitralTheme, Variant};
 use vitral::view::ThemeChoice;
 
@@ -130,23 +131,53 @@ pub(crate) fn build_vitral_theme(
     theme.colors.accent = accent;
     theme.colors.accent_text = readable_on(accent);
     theme.colors.focus_ring = accent;
-    theme.colors.border = color_from_hex_u32(palette.activity_bar);
+    // Graphite draws every separator and outline with its dim color.
+    theme.colors.border = color_from_hex_u32(palette.dim);
+    theme.colors.control_border = color_from_hex_u32(palette.dim);
     theme.colors.selection = color_from_hex_alpha(palette.active_row, 0.55);
 
+    apply_graphite_shape(&mut theme);
     apply_typography_zoom(&mut theme, base_font_size, zoom_percent);
     theme
 }
 
+/// Graphite's workbench has square corners and no drop shadows.
+fn apply_graphite_shape(theme: &mut VitralTheme) {
+    theme.shape.radii.small = 0.0;
+    theme.shape.radii.medium = 0.0;
+    theme.shape.radii.large = 0.0;
+    theme.elevation.levels = [None; 5];
+}
+
+/// Line height of Graphite's text renderer, as a multiple of the font size.
+pub(crate) const GRAPHITE_LINE_HEIGHT: f32 = 1.4;
+
+/// Graphite draws all of its interface text in one monospaced face at the editor font size, so
+/// every Vitral text role uses that face and size, scaled by the zoom level.
 fn apply_typography_zoom(theme: &mut VitralTheme, base_font_size: f32, zoom_percent: u16) {
+    let size = graphite_text_size(base_font_size, zoom_percent);
+    let typography = &mut theme.typography;
+    for style in [
+        &mut typography.display,
+        &mut typography.title,
+        &mut typography.heading,
+        &mut typography.body,
+        &mut typography.label,
+        &mut typography.caption,
+        &mut typography.code,
+    ] {
+        style.size = size;
+        style.line_height = GRAPHITE_LINE_HEIGHT;
+        style.weight = 400;
+        style.italic = false;
+        style.family = FontFamily::Monospace;
+    }
+}
+
+/// Logical font size of Graphite's interface text at `zoom_percent`.
+pub(crate) fn graphite_text_size(base_font_size: f32, zoom_percent: u16) -> f32 {
     let zoom = (f32::from(zoom_percent.clamp(50, 300)) / 100.0).clamp(0.5, 3.0);
-    let scale_style = |size: f32| (size * zoom).clamp(8.0, 72.0);
-    theme.typography.display.size = scale_style(theme.typography.display.size);
-    theme.typography.title.size = scale_style(theme.typography.title.size);
-    theme.typography.heading.size = scale_style(theme.typography.heading.size);
-    theme.typography.body.size = scale_style(theme.typography.body.size);
-    theme.typography.label.size = scale_style(theme.typography.label.size);
-    theme.typography.caption.size = scale_style(theme.typography.caption.size);
-    theme.typography.code.size = (base_font_size.max(8.0) * zoom).clamp(8.0, 48.0);
+    (base_font_size.max(8.0) * zoom).clamp(8.0, 72.0)
 }
 
 /// Resolves the [`ThemeChoice`] to install on [`vitral::App`] or update via `use_theme_choice()`.
@@ -255,6 +286,27 @@ mod tests {
         assert!((zoomed.typography.code.size - 21.0).abs() < 0.01);
         assert!(zoomed.typography.body.size > base.typography.body.size);
         assert!(zoomed.typography.label.size > base.typography.label.size);
+    }
+
+    #[test]
+    fn matches_graphite_text_renderer_typography_and_square_shape() {
+        let theme = build_vitral_theme(&sample_dark_palette(), 15.0, 100);
+        for style in [
+            &theme.typography.title,
+            &theme.typography.body,
+            &theme.typography.label,
+            &theme.typography.caption,
+            &theme.typography.code,
+        ] {
+            assert_eq!(style.family, FontFamily::Monospace);
+            assert!((style.size - 15.0).abs() < 0.01);
+            assert!((style.line_height - GRAPHITE_LINE_HEIGHT).abs() < 0.001);
+        }
+        assert_eq!(theme.shape.radii.small, 0.0);
+        assert_eq!(theme.shape.radii.medium, 0.0);
+        assert_eq!(theme.shape.radii.large, 0.0);
+        assert!(theme.elevation.levels.iter().all(Option::is_none));
+        assert_eq!(theme.colors.border, color_from_hex_u32(GraphiteTheme::DIM));
     }
 
     #[test]

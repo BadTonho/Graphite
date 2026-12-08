@@ -16,7 +16,7 @@ use crate::app::menus::terminal_menu::TerminalMenuRow;
 use crate::app::menus::view_menu::{ViewMenuState, ViewPage};
 use std::cell::RefCell;
 use std::rc::Rc;
-use vitral::prelude::{GpuSurfaceHandle, Menu, MenuItem};
+use vitral::prelude::{signal, GpuSurfaceHandle, Menu, MenuItem};
 
 fn with_app_redraw(
     app: &Rc<RefCell<crate::App>>,
@@ -31,11 +31,12 @@ fn with_app_redraw(
     }
 }
 
-fn format_checked(label: &str, checked: bool) -> String {
+/// A command, or a check item showing its mark in the menu's mark column when `checked`.
+fn command_item(label: String, checked: bool) -> MenuItem {
     if checked {
-        format!("✓ {label}")
+        MenuItem::checkbox(label, signal(true))
     } else {
-        label.to_owned()
+        MenuItem::new(label)
     }
 }
 
@@ -45,7 +46,17 @@ fn build_item(
     enabled: bool,
     on_select: impl FnMut() + 'static,
 ) -> MenuItem {
-    let mut item = MenuItem::new(label).disabled(!enabled);
+    build_checked_item(label, false, shortcut, enabled, on_select)
+}
+
+fn build_checked_item(
+    label: String,
+    checked: bool,
+    shortcut: &str,
+    enabled: bool,
+    on_select: impl FnMut() + 'static,
+) -> MenuItem {
+    let mut item = command_item(label, checked).disabled(!enabled);
     if !shortcut.is_empty() {
         item = item.shortcut(shortcut);
     }
@@ -74,8 +85,9 @@ fn build_settings_submenu_rows(
             } => {
                 let app_c = Rc::clone(&app);
                 let chrome_c = chrome.clone();
-                menu = menu.item(build_item(
-                    format_checked(&label, checked),
+                menu = menu.item(build_checked_item(
+                    label,
+                    checked,
                     &shortcut,
                     enabled,
                     move || {
@@ -150,7 +162,6 @@ fn build_file_rows(
                     .try_borrow()
                     .map(|a| file_row_display_label(&a, command, label))
                     .unwrap_or_else(|_| label.to_owned());
-                let text = format_checked(&text, checked);
                 if let Some(sub) = submenu {
                     let app_c = Rc::clone(&app);
                     let chrome_c = chrome.clone();
@@ -165,13 +176,19 @@ fn build_file_rows(
                 } else {
                     let app_c = Rc::clone(&app);
                     let chrome_c = chrome.clone();
-                    menu = menu.item(build_item(text, shortcut, enabled, move || {
-                        with_app_redraw(&app_c, &chrome_c, surface, |app| {
-                            app.file_menu_submenu = parent_submenu;
-                            app.execute_file_menu_command(command);
-                            app.file_menu_submenu = None;
-                        });
-                    }));
+                    menu = menu.item(build_checked_item(
+                        text,
+                        checked,
+                        shortcut,
+                        enabled,
+                        move || {
+                            with_app_redraw(&app_c, &chrome_c, surface, |app| {
+                                app.file_menu_submenu = parent_submenu;
+                                app.execute_file_menu_command(command);
+                                app.file_menu_submenu = None;
+                            });
+                        },
+                    ));
                 }
             }
         }
@@ -253,8 +270,9 @@ pub(crate) fn build_selection_menu(
                     .unwrap_or_else(|_| label.to_owned());
                 let app_c = Rc::clone(&app);
                 let chrome_c = chrome.clone();
-                menu = menu.item(build_item(
-                    format_checked(&text, checked),
+                menu = menu.item(build_checked_item(
+                    text,
+                    checked,
                     shortcut,
                     enabled,
                     move || {
@@ -309,7 +327,7 @@ fn build_view_page(
                     .map(|a| a.t(row.label).to_owned())
                     .unwrap_or_else(|_| row.label.to_owned())
             });
-        let text = format_checked(&label, row.checked);
+        let text = label;
         if let Some(sub_page) = row.submenu {
             let app_c = Rc::clone(&app);
             let chrome_c = chrome.clone();
@@ -325,13 +343,19 @@ fn build_view_page(
             let app_c = Rc::clone(&app);
             let chrome_c = chrome.clone();
             let ext_idx = row.extension_index;
-            menu = menu.item(build_item(text, row.shortcut, row.enabled, move || {
-                with_app_redraw(&app_c, &chrome_c, surface, |app| {
-                    app.execute_view_action(action, ext_idx);
-                });
-            }));
+            menu = menu.item(build_checked_item(
+                text,
+                row.checked,
+                row.shortcut,
+                row.enabled,
+                move || {
+                    with_app_redraw(&app_c, &chrome_c, surface, |app| {
+                        app.execute_view_action(action, ext_idx);
+                    });
+                },
+            ));
         } else {
-            let mut item = MenuItem::new(text).disabled(true);
+            let mut item = command_item(text, row.checked).disabled(true);
             if !row.shortcut.is_empty() {
                 item = item.shortcut(row.shortcut);
             }
@@ -644,11 +668,12 @@ pub(crate) fn build_profile_menu(
         match &row {
             ProfileMenuRow::Separator => menu = menu.separator(),
             ProfileMenuRow::Profile { name, active } => {
-                let label = format_checked(name, *active);
+                let label = name.clone();
+                let active = *active;
                 let row_c = row.clone();
                 let app_c = Rc::clone(&app);
                 let chrome_c = chrome.clone();
-                menu = menu.item(build_item(label, "", true, move || {
+                menu = menu.item(build_checked_item(label, active, "", true, move || {
                     with_app_redraw(&app_c, &chrome_c, surface, |app| {
                         app.execute_profile_menu_row(row_c.clone());
                     });

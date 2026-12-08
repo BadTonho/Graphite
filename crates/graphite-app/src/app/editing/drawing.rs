@@ -641,8 +641,16 @@ impl App {
             }
         }
 
-        if !self.zen_mode && !self.vitral_chrome_active {
-            self.draw_activity_bar(r, h);
+        if !self.zen_mode {
+            if self.vitral_chrome_active {
+                // The native chrome draws the bar itself; menus opened from the keyboard
+                // still draw here.
+                self.draw_activity_bar_menu(r, h);
+                self.draw_settings_menu(r, w, h);
+                self.draw_profile_menu(r, w, h);
+            } else {
+                self.draw_activity_bar(r, h);
+            }
         }
 
         if self.view_preferences.status_bar_visible && !self.zen_mode && !self.vitral_chrome_active
@@ -667,21 +675,23 @@ impl App {
         self.draw_terminal_toolbar_menu(r);
         self.draw_explorer_context_menu(r);
         self.draw_plugin_context_menu(r);
-        self.draw_bar_drag_preview(r);
+        if !self.vitral_chrome_active {
+            self.draw_bar_drag_preview(r);
+        }
         self.draw_scm_tooltip(r);
         self.draw_scm_graph_menu(r);
         self.draw_scm_more_menu(r);
-        if !self.vitral_chrome_active {
+        if self.vitral_chrome_active {
+            self.draw_workbench_prompts(r);
+        } else {
             self.draw_workbench_menu(r);
         }
         self.draw_help_modal(r);
         self.draw_settings_editor(r);
         self.draw_unsaved_modal(r);
         self.draw_sash_highlight(r, w, h, lh);
-        if !self.vitral_chrome_active {
-            self.draw_error_notification(r);
-            self.draw_workspace_trust_banner(r);
-        }
+        self.draw_error_notification(r);
+        self.draw_workspace_trust_banner(r);
     }
 
     fn draw_ai_workbench(&mut self, r: &mut Renderer, w: f32, h: f32, lh: f32, cw: f32) {

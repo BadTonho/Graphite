@@ -433,7 +433,9 @@ impl MenuItemRect {
 }
 
 mod drawing;
+mod geometry;
 mod input;
+pub(crate) use geometry::{ChromeRect, TitlebarGeometry};
 mod panels;
 #[cfg(test)]
 mod tests;

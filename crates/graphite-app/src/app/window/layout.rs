@@ -27,9 +27,6 @@ impl App {
     }
 
     pub(crate) fn activity_bar_width_px(&self) -> f32 {
-        if self.vitral_chrome_active {
-            return 0.0;
-        }
         match self.activity_bar_preferences.position {
             config::ActivityBarPosition::Top
             | config::ActivityBarPosition::Bottom

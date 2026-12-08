@@ -9,7 +9,7 @@ use crate::config::{ActivityBarPosition, ActivityBarSize};
 
 pub(crate) const ACTIVITY_BAR_ITEM_HEIGHT: f32 = 48.0;
 const ACTIVITY_BAR_TOP: f32 = 8.0;
-const ACTIVITY_BAR_ICON_SIZE: f32 = 24.0;
+pub(super) const ACTIVITY_BAR_ICON_SIZE: f32 = 24.0;
 const MENU_ROW: f32 = 26.0;
 const MENU_WIDTH: f32 = 286.0;
 const MENU_PADDING: f32 = 7.0;
@@ -52,13 +52,13 @@ impl PluginActivityEntry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum VisibleActivityItem {
+pub(super) enum VisibleActivityItem {
     Builtin(Activity),
     Plugin(PluginActivityEntry),
 }
 
 impl VisibleActivityItem {
-    fn key(&self) -> &str {
+    pub(super) fn key(&self) -> &str {
         match self {
             Self::Builtin(activity) => activity.preference_id(),
             Self::Plugin(entry) => &entry.key,
@@ -67,11 +67,11 @@ impl VisibleActivityItem {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct MenuRect {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
+pub(super) struct MenuRect {
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) width: f32,
+    pub(super) height: f32,
 }
 
 impl MenuRect {
@@ -81,18 +81,18 @@ impl MenuRect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct ActivityBarLayout {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    item_size: f32,
-    compact: bool,
-    position: ActivityBarPosition,
+pub(super) struct ActivityBarLayout {
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) width: f32,
+    pub(super) height: f32,
+    pub(super) item_size: f32,
+    pub(super) compact: bool,
+    pub(super) position: ActivityBarPosition,
 }
 
 impl ActivityBarLayout {
-    fn new(
+    pub(super) fn new(
         preferences: &config::ActivityBarPreferences,
         width: f32,
         height: f32,
@@ -136,7 +136,7 @@ impl ActivityBarLayout {
         })
     }
 
-    fn item_rect(self, index: usize) -> MenuRect {
+    pub(super) fn item_rect(self, index: usize) -> MenuRect {
         match self.position {
             ActivityBarPosition::Top | ActivityBarPosition::Bottom => MenuRect {
                 x: 4.0 + index as f32 * self.item_size,
@@ -241,7 +241,7 @@ impl Activity {
         }
     }
 
-    fn preference_id(self) -> &'static str {
+    pub(crate) fn preference_id(self) -> &'static str {
         match self {
             Activity::Explorer => "explorer",
             Activity::Search => "search",
@@ -391,10 +391,7 @@ impl App {
         let extension_items = self.plugin_activity_entries();
         let show_restore = self.activity_bar_preferences.position == ActivityBarPosition::Hidden;
         let menu_height = menu_items_height(extension_items.len(), show_restore);
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
         let longest_label = [
             self.t("activity.position"),
             self.t("activity.size"),
@@ -448,10 +445,7 @@ impl App {
                     ActivityBarSubmenu::Position => 0,
                     ActivityBarSubmenu::Size => 1,
                 }];
-            let window_height = self
-                .gpu
-                .as_ref()
-                .map_or(f32::MAX, |gpu| gpu.renderer.size().1);
+            let window_height = self.viewport_size().map_or(f32::MAX, |(_, height)| height);
             let rect = submenu_rect(
                 &menu,
                 window_width,
@@ -702,7 +696,7 @@ impl App {
         self.save_activity_bar_preferences();
     }
 
-    fn toggle_activity_visibility(&mut self, activity: Activity) {
+    pub(crate) fn toggle_activity_visibility(&mut self, activity: Activity) {
         let id = activity.preference_id();
         if self.activity_bar_preferences.hidden_items.remove(id) {
             // Revealed.
@@ -730,7 +724,7 @@ impl App {
         self.save_activity_bar_preferences();
     }
 
-    fn toggle_extension_activity_visibility(&mut self, entry: &PluginActivityEntry) {
+    pub(crate) fn toggle_extension_activity_visibility(&mut self, entry: &PluginActivityEntry) {
         if self
             .activity_bar_preferences
             .hidden_items
@@ -1068,11 +1062,7 @@ impl App {
     }
 
     pub(crate) fn activity_bar_click_at(&mut self, x: f32, y: f32) -> bool {
-        let Some((width, height)) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))
-        else {
+        let Some((width, height)) = self.viewport_size() else {
             return false;
         };
         let entries = self.visible_activity_items();
@@ -1088,9 +1078,7 @@ impl App {
             layout,
             width,
             height,
-            self.gpu
-                .as_ref()
-                .map_or(20.0, |gpu| gpu.renderer.line_height()),
+            self.activity_bar_bottom_reserve(self.viewport_line_height().unwrap_or(20.0)),
         );
         let profile = profile_button_rect(layout, gear);
         if profile.contains(x, y) {
@@ -1133,10 +1121,7 @@ impl App {
         x: f32,
         y: f32,
     ) -> Option<(String, bool, String, Option<char>)> {
-        let (width, height) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))?;
+        let (width, height) = self.viewport_size()?;
         let layout = ActivityBarLayout::new(
             &self.activity_bar_preferences,
             width,
@@ -1150,9 +1135,7 @@ impl App {
             layout,
             width,
             height,
-            self.gpu
-                .as_ref()
-                .map_or(20.0, |gpu| gpu.renderer.line_height()),
+            self.activity_bar_bottom_reserve(self.viewport_line_height().unwrap_or(20.0)),
         );
         let profile = profile_button_rect(layout, gear);
         if gear.contains(x, y) || profile.contains(x, y) {
@@ -1177,7 +1160,7 @@ impl App {
         })
     }
 
-    fn previewed_activity_items(&self) -> Vec<VisibleActivityItem> {
+    pub(super) fn previewed_activity_items(&self) -> Vec<VisibleActivityItem> {
         crate::app::bar_drag::apply_bar_preview(
             self.visible_activity_items(),
             crate::app::bar_drag::BarKind::Primary,
@@ -1194,10 +1177,7 @@ impl App {
     }
 
     pub(crate) fn activity_bar_drop_index(&self, x: f32, y: f32) -> Option<usize> {
-        let (width, height) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))?;
+        let (width, height) = self.viewport_size()?;
         let layout = ActivityBarLayout::new(
             &self.activity_bar_preferences,
             width,
@@ -1227,6 +1207,16 @@ impl App {
             }
         }
         Some(count)
+    }
+
+    /// Height kept free below the bar's bottom buttons for the status bar. A status bar drawn
+    /// outside the viewport, as the native chrome does, takes no room in it.
+    pub(super) fn activity_bar_bottom_reserve(&self, line_height: f32) -> f32 {
+        if self.vitral_chrome_active {
+            0.0
+        } else {
+            line_height
+        }
     }
 
     pub(crate) fn activity_bar_contains(&self, x: f32, y: f32) -> bool {
@@ -1291,7 +1281,12 @@ impl App {
                         .is_some_and(|t| t.bar == crate::app::bar_drag::BarKind::Primary)
             })
             .map(|d| d.source_key.as_str());
-        let gear = settings_gear_rect(layout, window_width, height, renderer.line_height());
+        let gear = settings_gear_rect(
+            layout,
+            window_width,
+            height,
+            self.activity_bar_bottom_reserve(renderer.line_height()),
+        );
         let profile = profile_button_rect(layout, gear);
         for (index, entry) in entries.iter().enumerate() {
             let item = layout.item_rect(index);
@@ -1679,7 +1674,7 @@ impl App {
     }
 }
 
-fn settings_gear_rect(
+pub(super) fn settings_gear_rect(
     layout: ActivityBarLayout,
     width: f32,
     height: f32,
@@ -1701,7 +1696,7 @@ fn settings_gear_rect(
     }
 }
 
-fn profile_button_rect(layout: ActivityBarLayout, gear: MenuRect) -> MenuRect {
+pub(super) fn profile_button_rect(layout: ActivityBarLayout, gear: MenuRect) -> MenuRect {
     match layout.position {
         ActivityBarPosition::Top | ActivityBarPosition::Bottom => MenuRect {
             x: (gear.x - layout.item_size).max(0.0),
@@ -1743,7 +1738,7 @@ pub(crate) fn activity_bar_settings_gear_rect(
     Some((rect.x, rect.y, rect.width, rect.height))
 }
 
-fn item_overlaps(a: MenuRect, b: MenuRect) -> bool {
+pub(super) fn item_overlaps(a: MenuRect, b: MenuRect) -> bool {
     a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 

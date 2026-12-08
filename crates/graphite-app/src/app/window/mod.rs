@@ -7,6 +7,7 @@ pub(crate) mod accessibility;
 pub(crate) mod accessibility_actions;
 pub(crate) mod activity_bar;
 pub(crate) mod activity_bar_icons;
+pub(crate) mod activity_bar_view;
 pub(crate) mod bar_drag;
 pub(crate) mod clipboard;
 pub(crate) mod context_keys;

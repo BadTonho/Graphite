@@ -36,7 +36,7 @@ impl LayoutControl {
     }
 
     /// Translation key of the tooltip, which also names the shortcut.
-    fn tooltip_key(self) -> &'static str {
+    pub(crate) fn tooltip_key(self) -> &'static str {
         match self {
             LayoutControl::Customize => "titlebar.layout.customize",
             LayoutControl::PrimarySidebar => "titlebar.layout.primary_sidebar",

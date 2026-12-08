@@ -181,6 +181,12 @@ pub const AVAILABLE_GLYPHS: &[char] = &[
 
 pub(crate) const FONT: &[u8] = include_bytes!("../assets/graphite-icons.ttf");
 
+/// The embedded icon font, for other text systems that draw the same glyphs under
+/// [`FAMILY`].
+pub fn font_data() -> &'static [u8] {
+    FONT
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -128,6 +128,20 @@ impl App {
             self.draw_view_menu(renderer);
         }
 
+        self.draw_workbench_prompts(renderer);
+        self.draw_command_center_controls(renderer, &layout);
+        self.draw_titlebar_controls(renderer, layout.controls);
+        if self.ai_mode.is_none() {
+            self.draw_layout_controls(renderer, &layout.layout_controls, layout.height);
+        }
+        self.draw_titlebar_update_button(renderer, &layout);
+        self.draw_workbench_mode_buttons(renderer, &layout);
+    }
+
+    /// The prompts and dialogs that open over the workbench, such as rename or delete
+    /// confirmations. They draw with the title bar, above everything else, whichever chrome is
+    /// in use.
+    pub(crate) fn draw_workbench_prompts(&self, renderer: &mut Renderer) {
         self.draw_run_breakpoint_prompt(renderer);
         self.draw_rename_prompt(renderer);
         self.draw_branch_name_prompt(renderer);
@@ -136,13 +150,6 @@ impl App {
         self.draw_scm_confirm(renderer);
         self.draw_scm_publish_modal(renderer);
         self.draw_github_dialog(renderer);
-        self.draw_command_center_controls(renderer, &layout);
-        self.draw_titlebar_controls(renderer, layout.controls);
-        if self.ai_mode.is_none() {
-            self.draw_layout_controls(renderer, &layout.layout_controls, layout.height);
-        }
-        self.draw_titlebar_update_button(renderer, &layout);
-        self.draw_workbench_mode_buttons(renderer, &layout);
     }
 
     fn draw_workbench_mode_buttons(&self, renderer: &mut Renderer, layout: &TitlebarLayout) {

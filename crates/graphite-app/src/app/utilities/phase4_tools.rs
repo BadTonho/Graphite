@@ -33,6 +33,20 @@ impl App {
         )
     }
 
+    /// Runs what a click on a status bar segment does.
+    pub(crate) fn run_status_segment(&mut self, segment: StatusSegment) {
+        match segment {
+            StatusSegment::Extension(index) => self.run_extension_status_item(index),
+            StatusSegment::Screencast => {
+                self.run_ui_command("workbench.action.toggleScreencastMode")
+            }
+            StatusSegment::Indentation => self.run_ui_command("editor.action.toggleIndentation"),
+            StatusSegment::LineEnding => self.run_ui_command("graphite.editor.toggleLineEnding"),
+            StatusSegment::Encoding => self.run_ui_command("graphite.editor.nextEncoding"),
+            StatusSegment::Branch => self.run_ui_command("graphite.scm.openBranchPicker"),
+        }
+    }
+
     pub(crate) fn status_bar_segments(&self) -> Vec<(StatusSegment, String)> {
         let tab = &self.documents[self.active_document()];
         vec![
