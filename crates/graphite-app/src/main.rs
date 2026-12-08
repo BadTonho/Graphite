@@ -104,6 +104,7 @@ struct App {
     /// when `self.gpu` is `None`.
     viewport_metrics: Option<(f32, f32, f32, f32)>,
     vitral_window: Option<vitral::view::WindowHandle>,
+    vitral_chrome_active: bool,
     tree: FileTree,
     documents: document_store::DocumentStore,
 
@@ -643,6 +644,7 @@ impl App {
             gpu: None,
             viewport_metrics: None,
             vitral_window: None,
+            vitral_chrome_active: false,
             tree: FileTree::new(workspace),
             documents: document_store::DocumentStore::new(
                 initial_document_id,

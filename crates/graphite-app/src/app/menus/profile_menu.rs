@@ -80,16 +80,7 @@ impl App {
         self.tf("profile_menu.button_label", &[("name", &name)])
     }
 
-    pub(crate) fn open_profile_menu(
-        &mut self,
-        button: (f32, f32, f32, f32),
-        window_width: f32,
-        window_height: f32,
-    ) {
-        self.activity_bar_menu = None;
-        self.settings_menu = None;
-        self.workbench_menu = None;
-
+    pub(crate) fn profile_menu_rows(&self) -> Vec<ProfileMenuRow> {
         let active = self
             .profiles
             .as_ref()
@@ -131,6 +122,20 @@ impl App {
                 rows.push(ProfileMenuRow::SyncTurnOnRepository);
             }
         }
+        rows
+    }
+
+    pub(crate) fn open_profile_menu(
+        &mut self,
+        button: (f32, f32, f32, f32),
+        window_width: f32,
+        window_height: f32,
+    ) {
+        self.activity_bar_menu = None;
+        self.settings_menu = None;
+        self.workbench_menu = None;
+
+        let rows = self.profile_menu_rows();
 
         let char_width = self
             .gpu
@@ -283,7 +288,7 @@ impl App {
         self.execute_profile_menu_row(row);
     }
 
-    fn execute_profile_menu_row(&mut self, row: ProfileMenuRow) {
+    pub(crate) fn execute_profile_menu_row(&mut self, row: ProfileMenuRow) {
         match row {
             ProfileMenuRow::Profile { name, .. } => {
                 self.profile_menu = None;
@@ -586,7 +591,7 @@ mod tests {
         app
     }
 
-    fn menu_rows(app: &mut App) -> Vec<ProfileMenuRow> {
+    pub(crate) fn menu_rows(app: &mut App) -> Vec<ProfileMenuRow> {
         app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
         app.profile_menu.as_ref().unwrap().rows.clone()
     }

@@ -641,11 +641,12 @@ impl App {
             }
         }
 
-        if !self.zen_mode {
+        if !self.zen_mode && !self.vitral_chrome_active {
             self.draw_activity_bar(r, h);
         }
 
-        if self.view_preferences.status_bar_visible && !self.zen_mode {
+        if self.view_preferences.status_bar_visible && !self.zen_mode && !self.vitral_chrome_active
+        {
             r.draw_rect(
                 0.0,
                 h - lh,
@@ -670,13 +671,17 @@ impl App {
         self.draw_scm_tooltip(r);
         self.draw_scm_graph_menu(r);
         self.draw_scm_more_menu(r);
-        self.draw_workbench_menu(r);
+        if !self.vitral_chrome_active {
+            self.draw_workbench_menu(r);
+        }
         self.draw_help_modal(r);
         self.draw_settings_editor(r);
         self.draw_unsaved_modal(r);
         self.draw_sash_highlight(r, w, h, lh);
-        self.draw_error_notification(r);
-        self.draw_workspace_trust_banner(r);
+        if !self.vitral_chrome_active {
+            self.draw_error_notification(r);
+            self.draw_workspace_trust_banner(r);
+        }
     }
 
     fn draw_ai_workbench(&mut self, r: &mut Renderer, w: f32, h: f32, lh: f32, cw: f32) {

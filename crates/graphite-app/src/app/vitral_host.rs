@@ -3,6 +3,7 @@
 
 use crate::app::error_log::ErrorNotificationItem;
 use crate::app::vitral_bridge::{configure_app_error_hook, VitralBridge};
+use crate::app::vitral_chrome::{build_workbench_shell, vitral_chrome_enabled, ChromeState};
 use crate::app::vitral_theme_adapter::{
     vitral_theme_choice, GraphiteThemePalette, GraphiteVitralThemeMode, ThemeSyncKey,
 };
@@ -17,7 +18,7 @@ use vitral::layout::Length;
 use vitral::platform::{ExtensionCx, PlatformExtension, WindowAccess};
 use vitral::prelude::{
     gpu_surface, provide_look, system_look, use_theme_choice, use_window, FocusHandle,
-    GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice,
+    GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice, View,
 };
 use vitral::view::{Code, Key, Modifiers, MouseButton, NamedKey, Propagation};
 use vitral::WindowOptions;
@@ -305,6 +306,7 @@ struct VitralHostExtension {
     app: Rc<RefCell<crate::App>>,
     bridge: VitralBridge,
     surface_handle: GpuSurfaceHandle,
+    chrome: Option<ChromeState>,
 }
 
 impl PlatformExtension for VitralHostExtension {
@@ -324,6 +326,10 @@ impl PlatformExtension for VitralHostExtension {
                 self.surface_handle.request_redraw();
             }
             VitralHostMessage::ErrorRecorded(item) => {
+                if let Some(chrome) = &self.chrome {
+                    let close_label = self.bridge.translate("common.close", "Close");
+                    chrome.push_error_toast(&item, &close_label);
+                }
                 if let Ok(mut app) = self.app.try_borrow_mut() {
                     app.push_error_notification(item);
                 }
@@ -371,6 +377,9 @@ impl PlatformExtension for VitralHostExtension {
         app.refresh_command_context();
         app.reap_commands();
         app.check_cli_waiters();
+        if let Some(chrome) = &self.chrome {
+            chrome.sync_from_app(&app);
+        }
         if app.exit_requested && !app.drafts_busy() {
             app.window_close();
         }
@@ -388,9 +397,11 @@ impl PlatformExtension for VitralHostExtension {
 
 /// Runs Graphite inside the Vitral platform runtime with the existing renderer embedded in a
 /// `gpu_surface`.
-pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
+pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
     let language = app.translator.language();
     let theme_mode = GraphiteVitralThemeMode::from_env();
+    let chrome_enabled = vitral_chrome_enabled();
+    app.vitral_chrome_active = chrome_enabled;
     let initial_palette = GraphiteThemePalette::current();
     let initial_theme = vitral_theme_choice(
         theme_mode,
@@ -401,15 +412,22 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
     let bridge = VitralBridge::new(language, "Graphite", "Default");
     let app = Rc::new(RefCell::new(app));
     let surface_handle = GpuSurfaceHandle::new();
+    let chrome_state = chrome_enabled.then(ChromeState::new);
+    if let (Some(chrome), Ok(app_ref)) = (&chrome_state, app.try_borrow()) {
+        chrome.sync_from_app(&app_ref);
+    }
 
     let extension = VitralHostExtension {
         app: Rc::clone(&app),
         bridge: bridge.clone(),
         surface_handle,
+        chrome: chrome_state.clone(),
     };
 
     let view_app = Rc::clone(&app);
     let view_surface = surface_handle;
+    let view_bridge = bridge.clone();
+    let view_chrome = chrome_state.clone();
     let vitral_app = configure_app_error_hook(vitral::App::new())
         .theme(initial_theme)
         .extension(extension)
@@ -448,7 +466,7 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
             let drop_app = Rc::clone(&view_app);
             let blur_app = Rc::clone(&view_app);
 
-            gpu_surface(painter)
+            let surface_el = gpu_surface(painter)
                 .surface_handle(view_surface)
                 .focus(focus_handle)
                 .width(Length::Percent(1.0))
@@ -457,8 +475,8 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                     if let Ok(mut app) = move_app.try_borrow_mut() {
                         let scale = f64::from(app.sidebar_scale_factor.max(0.5));
                         let pos = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.position.x) * scale,
-                            f64::from(event.position.y) * scale,
+                            f64::from(event.local.x) * scale,
+                            f64::from(event.local.y) * scale,
                         );
                         app.mouse = pos;
                         let (px, py) = (pos.x as f32, pos.y as f32);
@@ -505,8 +523,8 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                     if let Ok(mut app) = down_app.try_borrow_mut() {
                         let scale = f64::from(app.sidebar_scale_factor.max(0.5));
                         app.mouse = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.position.x) * scale,
-                            f64::from(event.position.y) * scale,
+                            f64::from(event.local.x) * scale,
+                            f64::from(event.local.y) * scale,
                         );
                         match event.button {
                             Some(MouseButton::Left) => app.handle_mouse_left_pressed(),
@@ -520,8 +538,8 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                     if let Ok(mut app) = up_app.try_borrow_mut() {
                         let scale = f64::from(app.sidebar_scale_factor.max(0.5));
                         app.mouse = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.position.x) * scale,
-                            f64::from(event.position.y) * scale,
+                            f64::from(event.local.x) * scale,
+                            f64::from(event.local.y) * scale,
                         );
                         if event.button == Some(MouseButton::Left) {
                             app.handle_mouse_left_released();
@@ -534,8 +552,8 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                         let scale = app.sidebar_scale_factor.max(0.5);
                         app.modifiers = vitral_modifiers_to_winit(event.modifiers);
                         app.mouse = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.position.x) * f64::from(scale),
-                            f64::from(event.position.y) * f64::from(scale),
+                            f64::from(event.local.x) * f64::from(scale),
+                            f64::from(event.local.y) * f64::from(scale),
                         );
                         let (delta, lines) = vitral_scroll_to_winit(event.delta, scale);
                         app.scroll_workbench_editor(delta, lines);
@@ -574,7 +592,21 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                     if let Ok(mut app) = blur_app.try_borrow_mut() {
                         app.autosave_window_lost_focus();
                     }
-                })
+                });
+
+            if let Some(chrome) = view_chrome {
+                build_workbench_shell(
+                    Rc::clone(&view_app),
+                    chrome,
+                    view_bridge,
+                    window,
+                    view_surface,
+                    surface_el,
+                )
+                .into_element()
+            } else {
+                surface_el
+            }
         });
 
     vitral_app.run()

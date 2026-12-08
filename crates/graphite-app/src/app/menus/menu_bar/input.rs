@@ -4,7 +4,7 @@ use super::*;
 
 impl App {
     pub(crate) fn top_menu_height(&self) -> f32 {
-        if self.zen_mode && self.ai_mode.is_none() {
+        if self.vitral_chrome_active || (self.zen_mode && self.ai_mode.is_none()) {
             return 0.0;
         }
         self.full_titlebar_height()

@@ -788,7 +788,7 @@ impl App {
         }
     }
 
-    fn execute_settings_command(&mut self, command: SettingsMenuCommand) {
+    pub(crate) fn execute_settings_command(&mut self, command: SettingsMenuCommand) {
         self.settings_menu = None;
         match command {
             SettingsMenuCommand::CommandPalette => self.open_command_palette(),

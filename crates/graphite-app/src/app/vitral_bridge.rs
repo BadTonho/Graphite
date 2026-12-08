@@ -116,11 +116,13 @@ impl VitralBridge {
             .to_owned()
     }
 
-    /// Enqueues a Graphite command ID triggered by a Vitral widget or shortcut.
+    /// Enqueues a Graphite command ID triggered by a Vitral widget or shortcut and wakes the
+    /// event loop immediately so it runs on the next turn.
     pub(crate) fn dispatch_command(&self, command_id: impl Into<String>) {
         if let Ok(mut queue) = self.pending_commands.lock() {
             queue.push(command_id.into());
         }
+        crate::app::wake::request();
     }
 
     /// Drains all queued command IDs in FIFO order for execution by `command_system`.

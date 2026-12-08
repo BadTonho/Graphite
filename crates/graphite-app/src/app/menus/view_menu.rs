@@ -20,7 +20,7 @@ pub(crate) enum ViewPage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ViewAction {
+pub(crate) enum ViewAction {
     Palette,
     OpenView,
     Explorer,
@@ -89,15 +89,15 @@ enum ViewAction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct ViewRow {
-    label: &'static str,
-    shortcut: &'static str,
-    action: Option<ViewAction>,
-    submenu: Option<ViewPage>,
-    separator: bool,
-    enabled: bool,
-    checked: bool,
-    extension_index: Option<usize>,
+pub(crate) struct ViewRow {
+    pub(crate) label: &'static str,
+    pub(crate) shortcut: &'static str,
+    pub(crate) action: Option<ViewAction>,
+    pub(crate) submenu: Option<ViewPage>,
+    pub(crate) separator: bool,
+    pub(crate) enabled: bool,
+    pub(crate) checked: bool,
+    pub(crate) extension_index: Option<usize>,
 }
 
 impl ViewRow {
@@ -175,7 +175,7 @@ pub(crate) struct ViewMenuState {
 }
 
 impl ViewMenuState {
-    fn rows_for(page: ViewPage, app: &App) -> Vec<ViewRow> {
+    pub(crate) fn rows_for(page: ViewPage, app: &App) -> Vec<ViewRow> {
         use ViewAction as A;
         use ViewPage as P;
         let mut rows = match page {
@@ -889,7 +889,11 @@ impl App {
         self.execute_view_action(action, None);
     }
 
-    fn execute_view_action(&mut self, action: ViewAction, extension_index: Option<usize>) {
+    pub(crate) fn execute_view_action(
+        &mut self,
+        action: ViewAction,
+        extension_index: Option<usize>,
+    ) {
         use ViewAction as A;
         if self.ai_mode.is_some()
             && matches!(
