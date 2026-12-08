@@ -120,7 +120,7 @@ impl App {
         nodes.push((root, window));
         TreeUpdate {
             nodes,
-            tree: Some(Tree::new(root)),
+            tree: Some(TreeInfo::new(root)),
             tree_id: accesskit::TreeId::ROOT,
             focus: self
                 .plugin_toolbar_accessibility_focus()

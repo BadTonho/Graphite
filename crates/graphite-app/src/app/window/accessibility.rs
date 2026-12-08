@@ -476,7 +476,7 @@ pub(crate) fn accessibility_tree(
     }
     TreeUpdate {
         nodes,
-        tree: Some(Tree::new(root)),
+        tree: Some(TreeInfo::new(root)),
         tree_id: accesskit::TreeId::ROOT,
         focus: if panel.is_some() { NodeId(5) } else { editor },
     }
@@ -1710,7 +1710,7 @@ impl App {
         }
         TreeUpdate {
             nodes,
-            tree: Some(Tree::new(root)),
+            tree: Some(TreeInfo::new(root)),
             tree_id: accesskit::TreeId::ROOT,
             focus: if self.command_center.is_some() {
                 command_center_search_node()

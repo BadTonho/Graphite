@@ -42,7 +42,7 @@ mod test_support;
 
 use accesskit::{
     Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node,
-    NodeId, Role, Tree, TreeUpdate,
+    NodeId, Role, TreeInfo, TreeUpdate,
 };
 use graphite_render::{rgb, Color, Renderer};
 use graphite_syntax::{Class, IncrementalHighlighter, Language, Span, TextEdit};
