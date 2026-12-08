@@ -3,6 +3,7 @@
 //! workbench looks as it does under Graphite's renderer.
 
 pub(crate) mod activity_bar;
+pub(crate) mod context_menu;
 pub(crate) mod dock_shell;
 pub(crate) mod icons;
 pub(crate) mod look;
@@ -12,6 +13,7 @@ pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
 use crate::app::command_system::quick_input_view::QuickInputView;
+use crate::app::menus::context_menu_view::ContextMenuView;
 use crate::app::menus::menu_bar::TitlebarGeometry;
 use crate::app::phase4_tools::StatusSegment;
 use crate::app::vitral_bridge::VitralBridge;
@@ -79,6 +81,7 @@ pub(crate) struct ChromeState {
     pub drag_ghost: Signal<Option<BarDragGhostView>>,
     /// The command palette, file picker or symbol picker, while one is open.
     pub quick_input: Signal<Option<QuickInputView>>,
+    pub context_menu: Signal<Option<ContextMenuView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -107,6 +110,7 @@ impl ChromeState {
             activity_bar: signal(None),
             drag_ghost: signal(None),
             quick_input: signal(None),
+            context_menu: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -181,6 +185,7 @@ impl ChromeState {
             set_if_changed(self.activity_bar, app.activity_bar_view());
             set_if_changed(self.drag_ghost, app.bar_drag_ghost_view());
             set_if_changed(self.quick_input, app.quick_input_view());
+            set_if_changed(self.context_menu, app.context_menu_view());
             set_if_changed(self.scale, scale);
         });
     }
@@ -230,6 +235,7 @@ pub(crate) fn build_workbench_shell(
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface),
             activity_bar::build_drag_ghost(chrome.clone()),
             quick_input::build_quick_input(Rc::clone(&app), chrome.clone(), surface, surface_focus),
+            context_menu::build_context_menu(Rc::clone(&app), chrome.clone(), surface),
         ))
         .grow(1.0)
         .width(Length::Percent(1.0))

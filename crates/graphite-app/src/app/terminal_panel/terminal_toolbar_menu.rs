@@ -45,7 +45,7 @@ impl TerminalToolbarMenuRow {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TerminalToolbarMenu {
     pub kind: TerminalToolbarMenuKind,
     pub x: f32,
@@ -451,6 +451,53 @@ impl App {
             _ => {}
         }
         true
+    }
+
+    /// Runs the menu's row at `index` and closes the menu, if that row can be chosen.
+    pub(crate) fn terminal_toolbar_menu_activate(&mut self, index: usize) {
+        let row = self
+            .terminal_toolbar_menu
+            .as_ref()
+            .and_then(|menu| menu.rows.get(index))
+            .filter(|row| row.is_selectable())
+            .cloned();
+        match row {
+            Some(row) => self.execute_terminal_toolbar_menu_row(row),
+            None => self.terminal_toolbar_menu = None,
+        }
+    }
+
+    /// The rows of `menu` for the native menu.
+    pub(crate) fn terminal_toolbar_menu_entries(
+        &self,
+        menu: &TerminalToolbarMenu,
+    ) -> Vec<crate::app::menus::context_menu_view::ContextEntry> {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        menu.rows
+            .iter()
+            .map(|row| match row {
+                TerminalToolbarMenuRow::Separator => ContextEntry::Separator,
+                TerminalToolbarMenuRow::Profile { name, active, .. } => ContextEntry::Item {
+                    label: name.clone(),
+                    shortcut: String::new(),
+                    enabled: true,
+                    checked: *active,
+                    children: Vec::new(),
+                },
+                TerminalToolbarMenuRow::Action {
+                    label_key,
+                    shortcut,
+                    enabled,
+                    ..
+                } => ContextEntry::item(self.t(label_key), shortcut, *enabled),
+                TerminalToolbarMenuRow::Tab { tab } => {
+                    ContextEntry::item(self.t(panel_tab_label_key(*tab)), "", true)
+                }
+                TerminalToolbarMenuRow::Unavailable => {
+                    ContextEntry::item(self.t("terminal.no_profiles"), "", false)
+                }
+            })
+            .collect()
     }
 
     fn execute_terminal_toolbar_menu_row(&mut self, row: TerminalToolbarMenuRow) {

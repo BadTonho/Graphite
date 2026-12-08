@@ -3,6 +3,7 @@
 - Temas visuais definem todo o visual da área de trabalho: cores, fonte da interface, cantos, sombras e tamanhos dos menus. O **Graphite Simple** é o tema visual padrão e é travado para nunca mudar; outros visuais são temas novos. Os temas visuais aparecem primeiro em **Temas**.
 - Instale temas visuais de fora do Graphite como arquivos JSON na pasta `visual-themes` do perfil. Eles não podem substituir um tema embutido, e arquivos inválidos são informados no log de erros.
 - A paleta de comandos, o Quick Open e os outros seletores (Ir para Linha, Ir para Símbolo, caixas de entrada) agora usam uma caixa de texto nativa: selecione texto com o mouse ou o teclado, copie, cole, desfaça e digite com um editor de método de entrada, depois escolha um resultado com as setas, a roda do mouse, Enter ou um clique.
+- Os menus do Explorer, da visão de Extensões, do Controle de Código-Fonte (grafo de commits, arquivos alterados, botão de commit e menu **…**) e da barra do terminal agora são menus nativos: abrem com o teclado na primeira linha, andam com as setas ou digitando, abrem submenus com a seta para a direita ou o ponteiro e fecham com Escape ou um clique fora.
 
 ## Melhorias
 

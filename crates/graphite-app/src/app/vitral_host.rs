@@ -20,7 +20,7 @@ use vitral::prelude::{
     gpu_surface, provide_look, system_look, use_theme_choice, use_window, FocusHandle,
     GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice, View,
 };
-use vitral::view::{Code, Key, Modifiers, MouseButton, NamedKey, Propagation};
+use vitral::view::{Code, Key, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation};
 use vitral::WindowOptions;
 
 /// Messages delivered from background threads into [`VitralHostExtension::message`].
@@ -392,6 +392,14 @@ impl PlatformExtension for VitralHostExtension {
     }
 }
 
+/// Where the element that received `event` starts in the window, in logical pixels.
+fn surface_origin(event: &PointerEvent) -> (f32, f32) {
+    (
+        event.position.x - event.local.x,
+        event.position.y - event.local.y,
+    )
+}
+
 /// Runs Graphite inside the Vitral platform runtime with the existing renderer embedded in a
 /// `gpu_surface`.
 pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
@@ -474,6 +482,7 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                 .height(Length::Percent(1.0))
                 .on_pointer_move(move |event| {
                     if let Ok(mut app) = move_app.try_borrow_mut() {
+                        app.vitral_surface_origin = surface_origin(event);
                         let scale = f64::from(app.sidebar_scale_factor.max(0.5));
                         let pos = winit::dpi::PhysicalPosition::new(
                             f64::from(event.local.x) * scale,
@@ -522,6 +531,7 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                 .on_pointer_down(move |event| {
                     focus_handle.focus();
                     if let Ok(mut app) = down_app.try_borrow_mut() {
+                        app.vitral_surface_origin = surface_origin(event);
                         let scale = f64::from(app.sidebar_scale_factor.max(0.5));
                         app.mouse = winit::dpi::PhysicalPosition::new(
                             f64::from(event.local.x) * scale,
@@ -591,9 +601,11 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                 })
                 .on_blur(move || {
                     if let Ok(mut app) = blur_app.try_borrow_mut() {
-                        // The native quick-input field taking the focus is not the window
-                        // losing it.
-                        if app.vitral_chrome_active && app.quick_input_open() {
+                        // The native quick-input field or context menu taking the focus is
+                        // not the window losing it.
+                        if app.vitral_chrome_active
+                            && (app.quick_input_open() || app.context_menu_snapshot().is_some())
+                        {
                             return;
                         }
                         app.autosave_window_lost_focus();

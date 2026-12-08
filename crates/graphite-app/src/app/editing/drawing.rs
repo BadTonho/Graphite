@@ -674,15 +674,18 @@ impl App {
             }
         }
 
-        self.draw_terminal_toolbar_menu(r);
-        self.draw_explorer_context_menu(r);
-        self.draw_plugin_context_menu(r);
+        // The native chrome shows these menus itself.
         if !self.vitral_chrome_active {
+            self.draw_terminal_toolbar_menu(r);
+            self.draw_explorer_context_menu(r);
+            self.draw_plugin_context_menu(r);
             self.draw_bar_drag_preview(r);
         }
         self.draw_scm_tooltip(r);
-        self.draw_scm_graph_menu(r);
-        self.draw_scm_more_menu(r);
+        if !self.vitral_chrome_active {
+            self.draw_scm_graph_menu(r);
+            self.draw_scm_more_menu(r);
+        }
         if self.vitral_chrome_active {
             self.draw_workbench_prompts(r);
         } else {
@@ -726,8 +729,8 @@ impl App {
         r.set_clip(None);
         if !self.vitral_chrome_active {
             self.draw_quick_input(r, w, lh, cw);
+            self.draw_terminal_toolbar_menu(r);
         }
-        self.draw_terminal_toolbar_menu(r);
         self.draw_workbench_menu(r);
         self.draw_help_modal(r);
         self.draw_unsaved_modal(r);

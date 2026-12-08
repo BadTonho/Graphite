@@ -59,10 +59,12 @@ impl GraphMenuRow {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GraphContextMenu {
     pub hash: String,
     pub subject: String,
+    /// The point the menu was asked for, before it was moved to fit the window.
+    pub anchor: (f32, f32),
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -136,12 +138,7 @@ impl App {
     /// Right click in the sidebar: opens the commit menu when the point is on a Graph commit.
     pub(crate) fn scm_graph_right_click(&mut self, x: f32, y: f32) -> bool {
         let (window_width, window_height, lh, cw) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (w, h) = gpu.renderer.size();
-                (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
         let Some(commit) = self
             .scm_graph_commit_at(x, y, (window_width, window_height), lh, cw)
@@ -208,6 +205,7 @@ impl App {
         self.scm.graph_menu = Some(GraphContextMenu {
             hash,
             subject,
+            anchor,
             x,
             y,
             width,
@@ -246,22 +244,43 @@ impl App {
             Key::Named(NamedKey::ArrowDown) => menu.step(true),
             Key::Named(NamedKey::ArrowUp) => menu.step(false),
             Key::Named(NamedKey::Enter) => {
-                let chosen = match menu.rows.get(menu.selected) {
-                    Some(GraphMenuRow::Action {
-                        action,
-                        enabled: true,
-                    }) => Some(*action),
-                    _ => None,
-                };
-                let (hash, subject) = (menu.hash.clone(), menu.subject.clone());
-                self.scm.graph_menu = None;
-                if let Some(action) = chosen {
-                    self.run_scm_graph_action(&hash, &subject, action);
-                }
+                let selected = menu.selected;
+                self.scm_graph_menu_activate(selected);
             }
             _ => return false,
         }
         true
+    }
+
+    /// Closes the menu and runs its row at `index`, if that is an enabled action.
+    pub(crate) fn scm_graph_menu_activate(&mut self, index: usize) {
+        let Some(menu) = self.scm.graph_menu.take() else {
+            return;
+        };
+        if let Some(GraphMenuRow::Action {
+            action,
+            enabled: true,
+        }) = menu.rows.get(index)
+        {
+            self.run_scm_graph_action(&menu.hash, &menu.subject, *action);
+        }
+    }
+
+    /// The rows of `menu` for the native menu.
+    pub(crate) fn scm_graph_menu_entries(
+        &self,
+        menu: &GraphContextMenu,
+    ) -> Vec<crate::app::menus::context_menu_view::ContextEntry> {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        menu.rows
+            .iter()
+            .map(|row| match row {
+                GraphMenuRow::Separator => ContextEntry::Separator,
+                GraphMenuRow::Action { action, enabled } => {
+                    ContextEntry::item(self.t(action.label_key()), "", *enabled)
+                }
+            })
+            .collect()
     }
 
     pub(crate) fn run_scm_graph_action(

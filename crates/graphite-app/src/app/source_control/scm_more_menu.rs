@@ -354,7 +354,7 @@ fn rows_at<'a>(tree: &'a [MoreNode], open: &[usize]) -> &'a [MoreNode] {
     rows
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MoreMenu {
     anchor: (f32, f32),
     window: (f32, f32),
@@ -613,12 +613,7 @@ impl App {
     pub(crate) fn scm_file_right_click(&mut self, x: f32, y: f32) -> bool {
         use super::scm_ui::ScmListRowKind;
         let (window_width, window_height, lh, cw) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (w, h) = gpu.renderer.size();
-                (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
         if self.zen_mode
             || !self.view_preferences.primary_sidebar_visible
@@ -680,12 +675,7 @@ impl App {
     /// bottom left corner of the button.
     pub(crate) fn open_scm_commit_menu(&mut self, anchor: (f32, f32)) {
         let (window_width, window_height, lh, cw) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (w, h) = gpu.renderer.size();
-                (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
         self.open_more_menu(
             MoreMenuKind::CommitOptions,
@@ -699,12 +689,7 @@ impl App {
     /// The "…" button: opens the menu below the pointer.
     pub(crate) fn open_scm_more_menu(&mut self) {
         let (window_width, window_height, lh, cw) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (w, h) = gpu.renderer.size();
-                (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
         let bottom_inset = if self.view_preferences.status_bar_visible {
             lh
@@ -793,6 +778,53 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    /// Closes the menu and runs the leaf row at `path`, its index at each level.
+    pub(crate) fn scm_more_menu_activate(&mut self, path: &[usize]) {
+        let tree = self.open_more_tree();
+        let Some(menu) = self.scm.more_menu.take() else {
+            return;
+        };
+        let Some((&index, parents)) = path.split_last() else {
+            return;
+        };
+        if let Some(MoreNode::Item {
+            command: Some(command),
+            ..
+        }) = rows_at(&tree, parents).get(index)
+        {
+            self.run_more_command_for(*command, menu.kind);
+        }
+    }
+
+    /// The point `menu` was asked for and its rows, for the native menu.
+    pub(crate) fn scm_more_menu_entries(
+        &self,
+        menu: &MoreMenu,
+    ) -> (
+        (f32, f32),
+        Vec<crate::app::menus::context_menu_view::ContextEntry>,
+    ) {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        fn entries(app: &App, rows: &[MoreNode]) -> Vec<ContextEntry> {
+            rows.iter()
+                .map(|row| match row {
+                    MoreNode::Separator => ContextEntry::Separator,
+                    MoreNode::Item {
+                        label, children, ..
+                    } => ContextEntry::Item {
+                        label: app.t(label).to_owned(),
+                        shortcut: String::new(),
+                        enabled: true,
+                        checked: false,
+                        children: entries(app, children),
+                    },
+                })
+                .collect()
+        }
+        let tree = menu_tree(menu.kind, self.scm.view_as_tree);
+        (menu.anchor, entries(self, &tree))
     }
 
     #[cfg(test)]

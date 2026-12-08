@@ -46,9 +46,11 @@ impl PluginContextMenuRow {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PluginContextMenu {
     pub target: PluginContextTarget,
+    /// The point the menu was asked for, before it was moved to fit the window.
+    pub anchor: (f32, f32),
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -107,7 +109,7 @@ fn row_at_y(menu: &PluginContextMenu, my: f32) -> Option<usize> {
 
 impl App {
     pub(crate) fn plugin_right_click(&mut self, mx: f32, my: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, lh, cw)) = self.viewport_geometry() else {
             return false;
         };
         if !self.plugins.visible
@@ -119,9 +121,7 @@ impl App {
         {
             return false;
         }
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width().max(6.0);
-        let (window_width, window_height) = gpu.renderer.size();
+        let cw = cw.max(6.0);
         if !self.primary_sidebar_contains(mx, my, window_width, window_height, lh) {
             return false;
         }
@@ -281,6 +281,7 @@ impl App {
         let selected = first_selectable(&rows);
         self.plugins.context_menu = Some(PluginContextMenu {
             target,
+            anchor,
             x,
             y,
             width,
@@ -348,23 +349,47 @@ impl App {
                 menu.selected = move_selection(&menu.rows, menu.selected, -1);
             }
             Key::Named(NamedKey::Enter) => {
-                let target = menu.target.clone();
-                let action = menu.rows.get(menu.selected).and_then(|row| match row {
-                    PluginContextMenuRow::Action {
-                        action,
-                        enabled: true,
-                        ..
-                    } => Some(*action),
-                    _ => None,
-                });
-                self.plugins.context_menu = None;
-                if let Some(action) = action {
-                    self.execute_plugin_context_action(&target, action);
-                }
+                let selected = menu.selected;
+                self.plugin_context_menu_activate(selected);
             }
             _ => {}
         }
         true
+    }
+
+    /// Closes the menu and runs its row at `index`, if that is an enabled action.
+    pub(crate) fn plugin_context_menu_activate(&mut self, index: usize) {
+        let Some(menu) = self.plugins.context_menu.take() else {
+            return;
+        };
+        if let Some(PluginContextMenuRow::Action {
+            action,
+            enabled: true,
+            ..
+        }) = menu.rows.get(index)
+        {
+            self.execute_plugin_context_action(&menu.target, *action);
+        }
+    }
+
+    /// The rows of `menu` for the native menu.
+    pub(crate) fn plugin_context_entries(
+        &self,
+        menu: &PluginContextMenu,
+    ) -> Vec<crate::app::menus::context_menu_view::ContextEntry> {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        menu.rows
+            .iter()
+            .map(|row| match row {
+                PluginContextMenuRow::Separator => ContextEntry::Separator,
+                PluginContextMenuRow::Action {
+                    label_key,
+                    shortcut,
+                    enabled,
+                    ..
+                } => ContextEntry::item(self.t(label_key), shortcut, *enabled),
+            })
+            .collect()
     }
 
     fn execute_plugin_context_action(

@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use super::*;
 
+pub(crate) mod context_menu_view;
 pub(crate) mod edit_menu;
 pub(crate) mod file_menu;
 pub(crate) mod go_menu;

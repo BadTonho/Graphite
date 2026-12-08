@@ -106,6 +106,8 @@ struct App {
     viewport_metrics: Option<(f32, f32, f32, f32)>,
     vitral_window: Option<vitral::view::WindowHandle>,
     vitral_chrome_active: bool,
+    /// Where the embedded editor surface starts in the Vitral window, in logical pixels.
+    vitral_surface_origin: (f32, f32),
     tree: FileTree,
     documents: document_store::DocumentStore,
 
@@ -646,6 +648,7 @@ impl App {
             viewport_metrics: None,
             vitral_window: None,
             vitral_chrome_active: false,
+            vitral_surface_origin: (0.0, 0.0),
             tree: FileTree::new(workspace),
             documents: document_store::DocumentStore::new(
                 initial_document_id,
