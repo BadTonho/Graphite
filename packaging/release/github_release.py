@@ -11,7 +11,7 @@ from metadata import release_notes, release_version
 
 def gh(*args, **kwargs):
     return subprocess.run(["gh", *map(str, args)], check=True, text=True,
-                          capture_output=True, **kwargs).stdout
+                          encoding="utf-8", capture_output=True, **kwargs).stdout
 
 
 def find_release(tag, command=gh):

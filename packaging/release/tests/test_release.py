@@ -629,6 +629,18 @@ class PackageTests(unittest.TestCase):
             appimage.checked_download("https://example.invalid/tool", tool, expected)
         self.assertEqual(tool.read_bytes(), b"fixture")
 
+    def test_gh_subprocess_uses_utf8_encoding(self):
+        captured = {}
+
+        def fake_run(cmd, **kwargs):
+            captured["kwargs"] = kwargs
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"ok": true}')
+
+        with patch.object(github_release.subprocess, "run", side_effect=fake_run):
+            out = github_release.gh("api", "repos/owner/repo/releases")
+        self.assertEqual(out, '{"ok": true}')
+        self.assertEqual(captured["kwargs"].get("encoding"), "utf-8")
+
 
 if __name__ == "__main__":
     unittest.main()
