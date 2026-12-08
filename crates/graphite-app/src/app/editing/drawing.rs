@@ -2,23 +2,31 @@ use super::*;
 
 impl App {
     pub(crate) fn draw(&mut self) {
+        let Some(mut gpu) = self.gpu.take() else {
+            return;
+        };
+        self.draw_into_renderer(&mut gpu.renderer);
+        let (w, h) = gpu.renderer.size();
+        let lh = gpu.renderer.line_height();
+        gpu.accessibility
+            .update_if_active(|| self.grouped_accessibility_tree(w, h, lh));
+        Self::present_workbench_frame(&mut gpu);
+        self.gpu = Some(gpu);
+    }
+
+    /// Draws the complete Graphite workbench frame into `r` without touching the swapchain or
+    /// window handle. Shared by the legacy `winit` loop and the Vitral `gpu_surface` host.
+    pub(crate) fn draw_into_renderer(&mut self, r: &mut Renderer) {
         self.reconcile_ai_review();
         self.refresh_debug_inline_values();
         self.resize_terminal();
         let sidebar_width = self.sidebar_layout_width_px();
-        let Some(mut gpu) = self.gpu.take() else {
-            return;
-        };
-        let r = &mut gpu.renderer;
         let (w, h) = r.size();
         let (lh, cw) = (r.line_height(), r.char_width());
         let sidebar_lh = lh;
+        r.set_clear_color(rgb(Theme::color(Theme::BG, 0xffffff)));
         if self.ai_mode.is_some() {
             self.draw_ai_workbench(r, w, h, lh, cw);
-            gpu.accessibility
-                .update_if_active(|| self.grouped_accessibility_tree(w, h, lh));
-            Self::present_workbench_frame(&mut gpu);
-            self.gpu = Some(gpu);
             return;
         }
         let (editor_left, editor_right) = self.editor_column(w);
@@ -35,8 +43,6 @@ impl App {
         }
         self.clamp_horizontal_scroll(w, h, lh, cw);
         self.refresh_highlights();
-        gpu.accessibility
-            .update_if_active(|| self.grouped_accessibility_tree(w, h, lh));
 
         // Sidebar views share one transform so activity position and side affect
         // Explorer, Source Control and Plugins consistently.
@@ -671,9 +677,6 @@ impl App {
         self.draw_sash_highlight(r, w, h, lh);
         self.draw_error_notification(r);
         self.draw_workspace_trust_banner(r);
-
-        Self::present_workbench_frame(&mut gpu);
-        self.gpu = Some(gpu);
     }
 
     fn draw_ai_workbench(&mut self, r: &mut Renderer, w: f32, h: f32, lh: f32, cw: f32) {

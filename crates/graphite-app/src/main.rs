@@ -1119,6 +1119,23 @@ fn main() {
         }
         cli::CliAction::Diff { .. } => cwd,
     };
+    if app::vitral_host::vitral_backend_enabled() {
+        let mut app = App::new(root, None);
+        app.initial_cli_request = Some(request);
+        app.initialize_plugins();
+        app.extension_host.enabled = simulate_host;
+        if simulate_host {
+            if let Err(error) = app.restart_extension_host() {
+                app.status = error.to_string();
+            }
+        }
+        if let Err(error) = app::vitral_host::run_vitral_host(app) {
+            app::vitral_bridge::record_vitral_error(&error);
+            eprintln!("vitral host failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let event_loop = EventLoop::<UserEvent>::with_user_event()
         .build()
         .expect("failed to create event loop");

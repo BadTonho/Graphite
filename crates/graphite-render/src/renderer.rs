@@ -70,10 +70,12 @@ struct GlyphEntry {
 }
 
 pub struct Renderer {
-    surface: wgpu::Surface<'static>,
+    surface: Option<(wgpu::Surface<'static>, wgpu::SurfaceConfiguration)>,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
+    format: wgpu::TextureFormat,
+    width: u32,
+    height: u32,
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals_buf: wgpu::Buffer,
@@ -137,7 +139,39 @@ impl Renderer {
             desired_maximum_frame_latency: 2,
         };
         surface.configure(&device, &config);
+        Ok(Self::from_device(
+            device,
+            queue,
+            format,
+            size.width,
+            size.height,
+            font_size,
+            Some((surface, config)),
+        ))
+    }
 
+    /// Creates a renderer that draws into an externally managed `wgpu::TextureView` and
+    /// `wgpu::CommandEncoder` (such as a Vitral `GpuSurface`), sharing the host device and queue.
+    pub fn new_embedded(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+        font_size: f32,
+    ) -> Self {
+        Self::from_device(device, queue, format, width, height, font_size, None)
+    }
+
+    fn from_device(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+        font_size: f32,
+        surface: Option<(wgpu::Surface<'static>, wgpu::SurfaceConfiguration)>,
+    ) -> Self {
         let atlas_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glyph atlas"),
             size: wgpu::Extent3d {
@@ -249,11 +283,13 @@ impl Renderer {
         let metrics = Metrics::new(font_size, (font_size * 1.4).round());
         let char_width = measure_char_width(&mut font_system, metrics);
 
-        Ok(Self {
+        Self {
             surface,
             device,
             queue,
-            config,
+            format,
+            width: width.max(1),
+            height: height.max(1),
             pipeline,
             bind_group,
             globals_buf,
@@ -274,11 +310,15 @@ impl Renderer {
             clear: rgb(0x1e1e1e),
             char_width,
             metrics,
-            suspended: size.width == 0 || size.height == 0,
+            suspended: width == 0 || height == 0,
             clip: None,
             translation: (0.0, 0.0),
             translation_stack: Vec::new(),
-        })
+        }
+    }
+
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.format
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -286,13 +326,17 @@ impl Renderer {
         if width == 0 || height == 0 {
             return;
         }
-        self.config.width = width;
-        self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+        self.width = width;
+        self.height = height;
+        if let Some((surface, config)) = &mut self.surface {
+            config.width = width;
+            config.height = height;
+            surface.configure(&self.device, config);
+        }
     }
 
     pub fn size(&self) -> (f32, f32) {
-        (self.config.width as f32, self.config.height as f32)
+        (self.width as f32, self.height as f32)
     }
 
     /// Width of one monospace cell, in pixels.
@@ -388,18 +432,32 @@ impl Renderer {
         });
     }
 
+    /// Records all queued quads into an externally provided command encoder and target view,
+    /// without submitting the encoder or presenting a swapchain surface.
+    pub fn render_into(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+        if self.suspended {
+            self.quads.clear();
+            return;
+        }
+        self.encode_frame(encoder, view);
+    }
+
     /// Submits everything drawn since the last call and presents the frame.
     pub fn present(&mut self) {
         if self.suspended {
             self.quads.clear();
             return;
         }
-        let frame = match self.surface.get_current_texture() {
+        let Some((surface, config)) = &self.surface else {
+            self.quads.clear();
+            return;
+        };
+        let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             _ => {
                 // Surface lost/outdated: reconfigure and skip this frame.
-                self.surface.configure(&self.device, &self.config);
+                surface.configure(&self.device, config);
                 self.quads.clear();
                 return;
             }
@@ -408,11 +466,20 @@ impl Renderer {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.encode_frame(&mut encoder, &view);
+        self.queue.submit(Some(encoder.finish()));
+        self.queue.present(frame);
+    }
+
+    fn encode_frame(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
         self.queue.write_buffer(
             &self.globals_buf,
             0,
             bytemuck::bytes_of(&Globals {
-                screen: [self.config.width as f32, self.config.height as f32],
+                screen: [self.width as f32, self.height as f32],
                 _pad: [0.0; 2],
             }),
         );
@@ -428,14 +495,11 @@ impl Renderer {
         self.queue
             .write_buffer(&self.quad_buf, 0, bytemuck::cast_slice(&self.quads));
 
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("main pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -456,8 +520,6 @@ impl Renderer {
             // Six vertices, two triangles, for every rectangle.
             pass.draw(0..6, 0..self.quads.len() as u32);
         }
-        self.queue.submit(Some(encoder.finish()));
-        self.queue.present(frame);
         if self.images.reset_pending {
             self.images.reset();
             self.redraw_needed = true;
@@ -795,5 +857,82 @@ mod tests {
         // Corners, texture corners, color and mode: 52 bytes per rectangle, where six vertices
         // used to take 216.
         assert_eq!(std::mem::size_of::<super::Quad>(), 52);
+    }
+
+    #[test]
+    fn embedded_renderer_draws_into_external_texture_and_encoder() {
+        const SIZE: u32 = 64;
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
+            eprintln!("No GPU adapter on this machine; embedded renderer check was skipped.");
+            return;
+        };
+        let Ok((device, queue)) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+        else {
+            eprintln!("No GPU device on this machine; embedded renderer check was skipped.");
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let mut renderer =
+            super::Renderer::new_embedded(device.clone(), queue.clone(), format, SIZE, SIZE, 14.0);
+        assert_eq!(renderer.format(), format);
+        assert_eq!(renderer.size(), (SIZE as f32, SIZE as f32));
+
+        renderer.set_clear_color([0.0, 0.0, 0.0, 1.0]);
+        renderer.draw_rect(8.0, 8.0, 16.0, 16.0, [0.0, 0.0, 1.0, 1.0]);
+
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("embedded target"),
+            size: wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("embedded readback"),
+            size: u64::from(SIZE * SIZE * 4),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        let mut encoder = device.create_command_encoder(&Default::default());
+        renderer.render_into(&mut encoder, &view);
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: Some(SIZE),
+                },
+            },
+            target.size(),
+        );
+        queue.submit(Some(encoder.finish()));
+
+        let slice = readback.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let pixels = slice
+            .get_mapped_range()
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .to_vec();
+        let at = |x: usize, y: usize| pixels[y * SIZE as usize + x];
+        assert_eq!(at(16, 16), [0, 0, 255, 255], "inside blue rectangle");
+        assert_eq!(at(2, 2), [0, 0, 0, 255], "outside rectangle");
     }
 }

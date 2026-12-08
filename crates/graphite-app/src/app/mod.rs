@@ -53,6 +53,7 @@ pub(crate) mod remote;
 pub(crate) mod updates;
 pub(crate) mod user_data_sync;
 pub(crate) mod vitral_bridge;
+pub(crate) mod vitral_host;
 pub(crate) mod wake;
 
 pub(crate) mod extension_host;

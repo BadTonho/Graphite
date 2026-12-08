@@ -1,0 +1,423 @@
+//! Phase 1 hybrid Vitral host: runs Graphite inside a [`vitral::App`] window while hosting
+//! [`graphite_render::Renderer`] inside a Vitral `gpu_surface` during the incremental migration.
+
+use crate::app::vitral_bridge::{configure_app_error_hook, VitralBridge};
+use graphite_render::Renderer;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use vitral::layout::Length;
+use vitral::platform::{ExtensionCx, PlatformExtension, WindowAccess};
+use vitral::prelude::{gpu_surface, FocusHandle, GpuFrameContext, GpuPainter, GpuSurfaceHandle};
+use vitral::view::{Key, Modifiers, MouseButton, NamedKey, Propagation};
+use vitral::WindowOptions;
+
+const DEFAULT_WIDTH: f32 = 1200.0;
+const DEFAULT_HEIGHT: f32 = 760.0;
+const MIN_WIDTH: f32 = 600.0;
+const MIN_HEIGHT: f32 = 420.0;
+const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Returns `true` when `GRAPHITE_UI_BACKEND` selects the Vitral runtime host.
+pub(crate) fn vitral_backend_enabled() -> bool {
+    parse_ui_backend_flag(std::env::var("GRAPHITE_UI_BACKEND").ok().as_deref())
+}
+
+pub(crate) fn parse_ui_backend_flag(value: Option<&str>) -> bool {
+    value.is_some_and(|raw| raw.trim().eq_ignore_ascii_case("vitral"))
+}
+
+/// Builds the initial Vitral [`WindowOptions`] matching Graphite's default window geometry.
+pub(crate) fn vitral_window_options(title: &str) -> WindowOptions {
+    WindowOptions::new(title)
+        .size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
+        .min_size(MIN_WIDTH, MIN_HEIGHT)
+        .resizable(true)
+}
+
+/// Converts Vitral keyboard modifiers to `winit::keyboard::ModifiersState` for Graphite's
+/// existing keybinding and editing logic.
+pub(crate) fn vitral_modifiers_to_winit(modifiers: Modifiers) -> winit::keyboard::ModifiersState {
+    let mut state = winit::keyboard::ModifiersState::empty();
+    if modifiers.shift {
+        state |= winit::keyboard::ModifiersState::SHIFT;
+    }
+    if modifiers.control {
+        state |= winit::keyboard::ModifiersState::CONTROL;
+    }
+    if modifiers.alt {
+        state |= winit::keyboard::ModifiersState::ALT;
+    }
+    if modifiers.meta {
+        state |= winit::keyboard::ModifiersState::SUPER;
+    }
+    state
+}
+
+/// Converts a Vitral [`MouseButton`] to `winit::event::MouseButton`.
+#[allow(dead_code)]
+pub(crate) fn vitral_mouse_button_to_winit(button: MouseButton) -> winit::event::MouseButton {
+    match button {
+        MouseButton::Left => winit::event::MouseButton::Left,
+        MouseButton::Right => winit::event::MouseButton::Right,
+        MouseButton::Middle => winit::event::MouseButton::Middle,
+        MouseButton::Back => winit::event::MouseButton::Back,
+        MouseButton::Forward => winit::event::MouseButton::Forward,
+        MouseButton::Other(code) => winit::event::MouseButton::Other(code),
+    }
+}
+
+/// Converts a Vitral [`Key`] to `winit::keyboard::Key` so Graphite's keybinding matcher and
+/// editor handlers can process keyboard input from Vitral.
+pub(crate) fn vitral_key_to_winit(key: &Key) -> winit::keyboard::Key {
+    use winit::keyboard::{Key as WKey, NamedKey as WNamed};
+    match key {
+        Key::Character(text) => WKey::Character(text.as_str().into()),
+        Key::Named(named) => match named {
+            NamedKey::Enter => WKey::Named(WNamed::Enter),
+            NamedKey::Tab => WKey::Named(WNamed::Tab),
+            NamedKey::Space => WKey::Named(WNamed::Space),
+            NamedKey::Backspace => WKey::Named(WNamed::Backspace),
+            NamedKey::Delete => WKey::Named(WNamed::Delete),
+            NamedKey::Escape => WKey::Named(WNamed::Escape),
+            NamedKey::Insert => WKey::Named(WNamed::Insert),
+            NamedKey::ArrowLeft => WKey::Named(WNamed::ArrowLeft),
+            NamedKey::ArrowRight => WKey::Named(WNamed::ArrowRight),
+            NamedKey::ArrowUp => WKey::Named(WNamed::ArrowUp),
+            NamedKey::ArrowDown => WKey::Named(WNamed::ArrowDown),
+            NamedKey::Home => WKey::Named(WNamed::Home),
+            NamedKey::End => WKey::Named(WNamed::End),
+            NamedKey::PageUp => WKey::Named(WNamed::PageUp),
+            NamedKey::PageDown => WKey::Named(WNamed::PageDown),
+            NamedKey::Shift => WKey::Named(WNamed::Shift),
+            NamedKey::Control => WKey::Named(WNamed::Control),
+            NamedKey::Alt => WKey::Named(WNamed::Alt),
+            NamedKey::Meta => WKey::Named(WNamed::Super),
+            NamedKey::CapsLock => WKey::Named(WNamed::CapsLock),
+            NamedKey::NumLock => WKey::Named(WNamed::NumLock),
+            NamedKey::ScrollLock => WKey::Named(WNamed::ScrollLock),
+            NamedKey::ContextMenu => WKey::Named(WNamed::ContextMenu),
+            NamedKey::PrintScreen => WKey::Named(WNamed::PrintScreen),
+            NamedKey::Pause => WKey::Named(WNamed::Pause),
+            NamedKey::F(n) => match n {
+                1 => WKey::Named(WNamed::F1),
+                2 => WKey::Named(WNamed::F2),
+                3 => WKey::Named(WNamed::F3),
+                4 => WKey::Named(WNamed::F4),
+                5 => WKey::Named(WNamed::F5),
+                6 => WKey::Named(WNamed::F6),
+                7 => WKey::Named(WNamed::F7),
+                8 => WKey::Named(WNamed::F8),
+                9 => WKey::Named(WNamed::F9),
+                10 => WKey::Named(WNamed::F10),
+                11 => WKey::Named(WNamed::F11),
+                12 => WKey::Named(WNamed::F12),
+                _ => WKey::Unidentified(winit::keyboard::NativeKey::Unidentified),
+            },
+        },
+        Key::Unidentified => WKey::Unidentified(winit::keyboard::NativeKey::Unidentified),
+    }
+}
+
+struct GraphiteGpuPainter {
+    app: Rc<RefCell<crate::App>>,
+    renderer: Option<Renderer>,
+    surface_handle: GpuSurfaceHandle,
+    last_font_px: f32,
+}
+
+impl GraphiteGpuPainter {
+    fn new(app: Rc<RefCell<crate::App>>, surface_handle: GpuSurfaceHandle) -> Self {
+        Self {
+            app,
+            renderer: None,
+            surface_handle,
+            last_font_px: 0.0,
+        }
+    }
+}
+
+impl GpuPainter for GraphiteGpuPainter {
+    fn paint(&mut self, cx: &mut GpuFrameContext<'_>) {
+        let [width, height] = cx.physical_size;
+        if width == 0 || height == 0 {
+            return;
+        }
+        let Ok(mut app) = self.app.try_borrow_mut() else {
+            return;
+        };
+        let scale = cx.scale.max(0.5);
+        app.sidebar_scale_factor = scale;
+        app.sidebar_window_width_px = width as f32;
+        let font_px = app.font_size * scale * f32::from(app.view_preferences.zoom_percent) / 100.0;
+
+        let needs_new = self
+            .renderer
+            .as_ref()
+            .is_none_or(|renderer| renderer.format() != cx.format);
+        if needs_new {
+            self.renderer = Some(Renderer::new_embedded(
+                cx.device.clone(),
+                cx.queue.clone(),
+                cx.format,
+                width,
+                height,
+                font_px,
+            ));
+            self.last_font_px = font_px;
+        }
+        let Some(renderer) = self.renderer.as_mut() else {
+            return;
+        };
+        if (renderer.size().0 as u32, renderer.size().1 as u32) != (width, height) {
+            renderer.resize(width, height);
+            app.reveal_cursor = true;
+        }
+        if (self.last_font_px - font_px).abs() > 0.05 {
+            renderer.set_font_size(font_px);
+            self.last_font_px = font_px;
+        }
+
+        app.draw_into_renderer(renderer);
+        renderer.render_into(cx.encoder, cx.target);
+        if renderer.take_redraw_request() {
+            self.surface_handle.request_redraw();
+        }
+    }
+}
+
+struct VitralHostExtension {
+    app: Rc<RefCell<crate::App>>,
+    bridge: VitralBridge,
+    surface_handle: GpuSurfaceHandle,
+}
+
+impl PlatformExtension for VitralHostExtension {
+    fn window_opened(&mut self, _window: &WindowAccess, _cx: &mut ExtensionCx) {
+        if let Ok(mut app) = self.app.try_borrow_mut() {
+            app.start_background_update_poller();
+            app.open_pending_update_changelog();
+            app.refresh_scm_async();
+            if let Some(request) = app.initial_cli_request.take() {
+                app.apply_cli_request(request, None);
+            }
+            if let Some(path) = std::env::var_os("GRAPHITE_STARTUP_FILE") {
+                app.open_file(std::path::PathBuf::from(path));
+            }
+            self.surface_handle.request_redraw();
+        }
+    }
+
+    fn about_to_wait(&mut self, cx: &mut ExtensionCx) {
+        let Ok(mut app) = self.app.try_borrow_mut() else {
+            return;
+        };
+        let now = Instant::now();
+        let queued = self.bridge.drain_commands();
+        let mut needs_redraw = !queued.is_empty();
+        for command_id in queued {
+            app.run_ui_command(&command_id);
+        }
+        if app.saving.pending() {
+            needs_redraw = true;
+        }
+        app.poll_saves(now);
+        app.autosave_tick();
+        app.collect_closed_documents();
+        app.drop_finished_symbol_scan();
+        let draft_deadline = app.draft_tick(now);
+        app.offer_draft_review();
+        app.poll_extension_host(now);
+        app.poll_plugins();
+        app.refresh_command_context();
+        app.reap_commands();
+        app.check_cli_waiters();
+
+        if needs_redraw || app.scm_busy_state().is_some() {
+            self.surface_handle.request_redraw();
+        }
+        if let Some(deadline) = draft_deadline {
+            cx.wake_at(deadline);
+        } else if app.saving.pending() || app.plugins.pending() || app.scm_busy_state().is_some() {
+            cx.wake_at(now + BACKGROUND_POLL_INTERVAL);
+        }
+    }
+}
+
+/// Runs Graphite inside the Vitral platform runtime with the existing renderer embedded in a
+/// `gpu_surface`.
+pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
+    let language = app.translator.language();
+    let bridge = VitralBridge::new(language, "Graphite", "Default");
+    let app = Rc::new(RefCell::new(app));
+    let surface_handle = GpuSurfaceHandle::new();
+
+    let extension = VitralHostExtension {
+        app: Rc::clone(&app),
+        bridge: bridge.clone(),
+        surface_handle,
+    };
+
+    let view_app = Rc::clone(&app);
+    let view_surface = surface_handle;
+    let vitral_app = configure_app_error_hook(vitral::App::new())
+        .extension(extension)
+        .window(vitral_window_options("Graphite"), move || {
+            let focus_handle = FocusHandle::new();
+            focus_handle.focus();
+
+            let painter = GraphiteGpuPainter::new(Rc::clone(&view_app), view_surface);
+            let move_app = Rc::clone(&view_app);
+            let down_app = Rc::clone(&view_app);
+            let key_app = Rc::clone(&view_app);
+            let text_app = Rc::clone(&view_app);
+            let drop_app = Rc::clone(&view_app);
+            let blur_app = Rc::clone(&view_app);
+
+            gpu_surface(painter)
+                .surface_handle(view_surface)
+                .focus(focus_handle)
+                .width(Length::Percent(100.0))
+                .height(Length::Percent(100.0))
+                .on_pointer_move(move |event| {
+                    if let Ok(mut app) = move_app.try_borrow_mut() {
+                        let scale = f64::from(app.sidebar_scale_factor.max(0.5));
+                        app.mouse = winit::dpi::PhysicalPosition::new(
+                            f64::from(event.position.x) * scale,
+                            f64::from(event.position.y) * scale,
+                        );
+                    }
+                })
+                .on_pointer_down(move |event| {
+                    focus_handle.focus();
+                    if let Ok(mut app) = down_app.try_borrow_mut() {
+                        let scale = f64::from(app.sidebar_scale_factor.max(0.5));
+                        app.mouse = winit::dpi::PhysicalPosition::new(
+                            f64::from(event.position.x) * scale,
+                            f64::from(event.position.y) * scale,
+                        );
+                        view_surface.request_redraw();
+                    }
+                })
+                .on_key_down(move |event| {
+                    if let Ok(mut app) = key_app.try_borrow_mut() {
+                        app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                        let mapped = vitral_key_to_winit(&event.key);
+                        if app.settings_editor_key(&mapped, event.text.as_deref()) {
+                            view_surface.request_redraw();
+                            return Propagation::Stop;
+                        }
+                        if matches!(
+                            mapped,
+                            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape)
+                        ) {
+                            app.run_ui_command("workbench.action.closeQuickOpen");
+                            view_surface.request_redraw();
+                            return Propagation::Stop;
+                        }
+                        view_surface.request_redraw();
+                    }
+                    Propagation::Continue
+                })
+                .on_text_input(move |text| {
+                    if let Ok(mut app) = text_app.try_borrow_mut() {
+                        app.ime_commit(text);
+                        app.reveal_cursor = true;
+                        view_surface.request_redraw();
+                    }
+                })
+                .on_file_hover(|event| !event.paths.is_empty())
+                .on_file_drop(move |event| {
+                    if let Ok(mut app) = drop_app.try_borrow_mut() {
+                        for path in &event.paths {
+                            app.open_file(path.clone());
+                        }
+                        view_surface.request_redraw();
+                    }
+                })
+                .on_blur(move || {
+                    if let Ok(mut app) = blur_app.try_borrow_mut() {
+                        app.autosave_window_lost_focus();
+                    }
+                })
+        });
+
+    vitral_app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_vitral_backend_flag_case_insensitively() {
+        assert!(parse_ui_backend_flag(Some("vitral")));
+        assert!(parse_ui_backend_flag(Some(" VITRAL ")));
+        assert!(!parse_ui_backend_flag(Some("legacy")));
+        assert!(!parse_ui_backend_flag(Some("")));
+        assert!(!parse_ui_backend_flag(None));
+    }
+
+    #[test]
+    fn window_options_match_graphite_defaults() {
+        let options = vitral_window_options("Graphite");
+        assert_eq!(options.title, "Graphite");
+        assert_eq!(options.size.width, DEFAULT_WIDTH);
+        assert_eq!(options.size.height, DEFAULT_HEIGHT);
+        let min = options.min_size.expect("min_size should be set");
+        assert_eq!(min.width, MIN_WIDTH);
+        assert_eq!(min.height, MIN_HEIGHT);
+        assert!(options.resizable);
+    }
+
+    #[test]
+    fn maps_vitral_modifiers_and_mouse_buttons_to_winit() {
+        let mods = vitral_modifiers_to_winit(Modifiers {
+            shift: true,
+            control: true,
+            alt: false,
+            meta: true,
+        });
+        assert!(mods.shift_key());
+        assert!(mods.control_key());
+        assert!(!mods.alt_key());
+        assert!(mods.super_key());
+
+        assert_eq!(
+            vitral_mouse_button_to_winit(MouseButton::Left),
+            winit::event::MouseButton::Left
+        );
+        assert_eq!(
+            vitral_mouse_button_to_winit(MouseButton::Right),
+            winit::event::MouseButton::Right
+        );
+        assert_eq!(
+            vitral_mouse_button_to_winit(MouseButton::Middle),
+            winit::event::MouseButton::Middle
+        );
+        assert_eq!(
+            vitral_mouse_button_to_winit(MouseButton::Other(7)),
+            winit::event::MouseButton::Other(7)
+        );
+    }
+
+    #[test]
+    fn maps_vitral_keys_to_winit_keys() {
+        assert_eq!(
+            vitral_key_to_winit(&Key::character("a")),
+            winit::keyboard::Key::Character("a".into())
+        );
+        assert_eq!(
+            vitral_key_to_winit(&Key::Named(NamedKey::Enter)),
+            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter)
+        );
+        assert_eq!(
+            vitral_key_to_winit(&Key::Named(NamedKey::Escape)),
+            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape)
+        );
+        assert_eq!(
+            vitral_key_to_winit(&Key::Named(NamedKey::F(12))),
+            winit::keyboard::Key::Named(winit::keyboard::NamedKey::F12)
+        );
+    }
+}
