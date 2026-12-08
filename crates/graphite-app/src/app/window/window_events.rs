@@ -45,7 +45,7 @@ impl App {
         }
     }
 
-    fn scroll_workbench_editor(&mut self, delta: MouseScrollDelta, lines: f32) {
+    pub(crate) fn scroll_workbench_editor(&mut self, delta: MouseScrollDelta, lines: f32) {
         // A sideways swipe, or the wheel with Shift held, scrolls the text sideways.
         let char_width = self
             .gpu

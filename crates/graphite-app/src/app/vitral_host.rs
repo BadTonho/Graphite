@@ -6,9 +6,13 @@ use graphite_render::Renderer;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use vitral::core::Bitmap;
 use vitral::layout::Length;
 use vitral::platform::{ExtensionCx, PlatformExtension, WindowAccess};
-use vitral::prelude::{gpu_surface, FocusHandle, GpuFrameContext, GpuPainter, GpuSurfaceHandle};
+use vitral::prelude::{
+    gpu_surface, use_window, FocusHandle, GpuFrameContext, GpuPainter, GpuSurfaceHandle,
+    ScrollDelta,
+};
 use vitral::view::{Key, Modifiers, MouseButton, NamedKey, Propagation};
 use vitral::WindowOptions;
 
@@ -27,12 +31,45 @@ pub(crate) fn parse_ui_backend_flag(value: Option<&str>) -> bool {
     value.is_some_and(|raw| raw.trim().eq_ignore_ascii_case("vitral"))
 }
 
-/// Builds the initial Vitral [`WindowOptions`] matching Graphite's default window geometry.
+/// Builds the initial Vitral [`WindowOptions`] matching Graphite's default window geometry,
+/// borderless chrome, embedded icon and Linux `app_id`.
 pub(crate) fn vitral_window_options(title: &str) -> WindowOptions {
+    let icon = Bitmap::from_rgba8(
+        crate::branding::ICON_SIZE,
+        crate::branding::ICON_SIZE,
+        crate::branding::icon_rgba_bytes().to_vec(),
+    )
+    .expect("build-generated icon must contain 256x256 RGBA pixels");
     WindowOptions::new(title)
         .size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
         .min_size(MIN_WIDTH, MIN_HEIGHT)
         .resizable(true)
+        .decorations(false)
+        .icon(icon)
+        .app_id("graphite")
+}
+
+/// Converts a Vitral [`ScrollDelta`] into a `winit::event::MouseScrollDelta` (in physical pixels
+/// when pixel-based) and vertical line delta for Graphite's scroll handlers.
+pub(crate) fn vitral_scroll_to_winit(
+    delta: ScrollDelta,
+    scale: f32,
+) -> (winit::event::MouseScrollDelta, f32) {
+    match delta {
+        ScrollDelta::Lines { x, y } => (winit::event::MouseScrollDelta::LineDelta(-x, -y), y * 3.0),
+        ScrollDelta::Pixels { x, y } => {
+            let scale = f64::from(scale.max(0.5));
+            let px_x = -f64::from(x) * scale;
+            let px_y = -f64::from(y) * scale;
+            let lines = y / 20.0;
+            (
+                winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
+                    px_x, px_y,
+                )),
+                lines,
+            )
+        }
+    }
 }
 
 /// Converts Vitral keyboard modifiers to `winit::keyboard::ModifiersState` for Graphite's
@@ -265,10 +302,20 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
         .window(vitral_window_options("Graphite"), move || {
             let focus_handle = FocusHandle::new();
             focus_handle.focus();
+            let window = use_window();
+            let close_app = Rc::clone(&view_app);
+            window.on_close_requested(move || {
+                if let Ok(mut app) = close_app.try_borrow_mut() {
+                    app.run_ui_command("workbench.action.quit");
+                    return app.exit_requested && !app.drafts_busy();
+                }
+                true
+            });
 
             let painter = GraphiteGpuPainter::new(Rc::clone(&view_app), view_surface);
             let move_app = Rc::clone(&view_app);
             let down_app = Rc::clone(&view_app);
+            let wheel_app = Rc::clone(&view_app);
             let key_app = Rc::clone(&view_app);
             let text_app = Rc::clone(&view_app);
             let drop_app = Rc::clone(&view_app);
@@ -298,6 +345,21 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                         );
                         view_surface.request_redraw();
                     }
+                })
+                .on_wheel(move |event| {
+                    if let Ok(mut app) = wheel_app.try_borrow_mut() {
+                        let scale = app.sidebar_scale_factor.max(0.5);
+                        app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                        app.mouse = winit::dpi::PhysicalPosition::new(
+                            f64::from(event.position.x) * f64::from(scale),
+                            f64::from(event.position.y) * f64::from(scale),
+                        );
+                        let (delta, lines) = vitral_scroll_to_winit(event.delta, scale);
+                        app.scroll_workbench_editor(delta, lines);
+                        view_surface.request_redraw();
+                        return Propagation::Stop;
+                    }
+                    Propagation::Continue
                 })
                 .on_key_down(move |event| {
                     if let Ok(mut app) = key_app.try_borrow_mut() {
@@ -368,6 +430,26 @@ mod tests {
         assert_eq!(min.width, MIN_WIDTH);
         assert_eq!(min.height, MIN_HEIGHT);
         assert!(options.resizable);
+        assert!(!options.decorations);
+        assert!(options.icon.is_some());
+        assert_eq!(options.app_id.as_deref(), Some("graphite"));
+    }
+
+    #[test]
+    fn maps_vitral_scroll_delta_to_winit() {
+        let (delta, lines) = vitral_scroll_to_winit(ScrollDelta::Lines { x: 1.0, y: 2.0 }, 1.0);
+        assert_eq!(delta, winit::event::MouseScrollDelta::LineDelta(-1.0, -2.0));
+        assert_eq!(lines, 6.0);
+
+        let (px_delta, px_lines) =
+            vitral_scroll_to_winit(ScrollDelta::Pixels { x: 10.0, y: 40.0 }, 2.0);
+        assert_eq!(
+            px_delta,
+            winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
+                -20.0, -80.0
+            ))
+        );
+        assert_eq!(px_lines, 2.0);
     }
 
     #[test]

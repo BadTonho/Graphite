@@ -1,7 +1,13 @@
 //! Embedded artwork: startup never depends on a PNG next to the executable.
+
+pub(crate) const ICON_SIZE: u32 = 256;
+
+pub(crate) fn icon_rgba_bytes() -> &'static [u8] {
+    include_bytes!(concat!(env!("OUT_DIR"), "/graphite-icon.rgba"))
+}
+
 pub(crate) fn window_attributes() -> winit::window::WindowAttributes {
-    let pixels = include_bytes!(concat!(env!("OUT_DIR"), "/graphite-icon.rgba"));
-    let icon = winit::window::Icon::from_rgba(pixels.to_vec(), 256, 256)
+    let icon = winit::window::Icon::from_rgba(icon_rgba_bytes().to_vec(), ICON_SIZE, ICON_SIZE)
         .expect("build-generated icon must contain 256x256 RGBA pixels");
     let attributes = winit::window::Window::default_attributes()
         .with_title("Graphite")
