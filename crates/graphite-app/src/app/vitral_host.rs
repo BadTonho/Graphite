@@ -3,6 +3,9 @@
 
 use crate::app::error_log::ErrorNotificationItem;
 use crate::app::vitral_bridge::{configure_app_error_hook, VitralBridge};
+use crate::app::vitral_theme_adapter::{
+    vitral_theme_choice, GraphiteThemePalette, GraphiteVitralThemeMode, ThemeSyncKey,
+};
 use crate::app::AppKeyEvent;
 use graphite_render::Renderer;
 use std::any::Any;
@@ -13,8 +16,8 @@ use vitral::core::Bitmap;
 use vitral::layout::Length;
 use vitral::platform::{ExtensionCx, PlatformExtension, WindowAccess};
 use vitral::prelude::{
-    gpu_surface, use_window, FocusHandle, GpuFrameContext, GpuPainter, GpuSurfaceHandle,
-    ScrollDelta,
+    gpu_surface, provide_look, system_look, use_theme_choice, use_window, FocusHandle,
+    GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice,
 };
 use vitral::view::{Code, Key, Modifiers, MouseButton, NamedKey, Propagation};
 use vitral::WindowOptions;
@@ -201,15 +204,26 @@ struct GraphiteGpuPainter {
     app: Rc<RefCell<crate::App>>,
     renderer: Option<Renderer>,
     surface_handle: GpuSurfaceHandle,
+    theme_choice: Signal<ThemeChoice>,
+    theme_mode: GraphiteVitralThemeMode,
+    last_theme_key: Option<ThemeSyncKey>,
     last_font_px: f32,
 }
 
 impl GraphiteGpuPainter {
-    fn new(app: Rc<RefCell<crate::App>>, surface_handle: GpuSurfaceHandle) -> Self {
+    fn new(
+        app: Rc<RefCell<crate::App>>,
+        surface_handle: GpuSurfaceHandle,
+        theme_choice: Signal<ThemeChoice>,
+        theme_mode: GraphiteVitralThemeMode,
+    ) -> Self {
         Self {
             app,
             renderer: None,
             surface_handle,
+            theme_choice,
+            theme_mode,
+            last_theme_key: None,
             last_font_px: 0.0,
         }
     }
@@ -228,6 +242,23 @@ impl GpuPainter for GraphiteGpuPainter {
         app.sidebar_scale_factor = scale;
         app.sidebar_window_width_px = width as f32;
         let font_px = app.font_size * scale * f32::from(app.view_preferences.zoom_percent) / 100.0;
+
+        let theme_key = ThemeSyncKey::capture(
+            self.theme_mode,
+            app.font_size,
+            app.view_preferences.zoom_percent,
+        );
+        if self.last_theme_key != Some(theme_key) {
+            self.last_theme_key = Some(theme_key);
+            if self.theme_mode == GraphiteVitralThemeMode::Graphite {
+                self.theme_choice.set(vitral_theme_choice(
+                    self.theme_mode,
+                    &theme_key.palette,
+                    app.font_size,
+                    app.view_preferences.zoom_percent,
+                ));
+            }
+        }
 
         let needs_new = self
             .renderer
@@ -359,6 +390,14 @@ impl PlatformExtension for VitralHostExtension {
 /// `gpu_surface`.
 pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
     let language = app.translator.language();
+    let theme_mode = GraphiteVitralThemeMode::from_env();
+    let initial_palette = GraphiteThemePalette::current();
+    let initial_theme = vitral_theme_choice(
+        theme_mode,
+        &initial_palette,
+        app.font_size,
+        app.view_preferences.zoom_percent,
+    );
     let bridge = VitralBridge::new(language, "Graphite", "Default");
     let app = Rc::new(RefCell::new(app));
     let surface_handle = GpuSurfaceHandle::new();
@@ -372,8 +411,13 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
     let view_app = Rc::clone(&app);
     let view_surface = surface_handle;
     let vitral_app = configure_app_error_hook(vitral::App::new())
+        .theme(initial_theme)
         .extension(extension)
         .window(vitral_window_options("Graphite"), move || {
+            if theme_mode == GraphiteVitralThemeMode::System {
+                provide_look(system_look());
+            }
+            let theme_choice = use_theme_choice();
             let focus_handle = FocusHandle::new();
             focus_handle.focus();
             let window = use_window();
@@ -389,7 +433,12 @@ pub(crate) fn run_vitral_host(app: crate::App) -> vitral::Result {
                 true
             });
 
-            let painter = GraphiteGpuPainter::new(Rc::clone(&view_app), view_surface);
+            let painter = GraphiteGpuPainter::new(
+                Rc::clone(&view_app),
+                view_surface,
+                theme_choice,
+                theme_mode,
+            );
             let move_app = Rc::clone(&view_app);
             let down_app = Rc::clone(&view_app);
             let up_app = Rc::clone(&view_app);

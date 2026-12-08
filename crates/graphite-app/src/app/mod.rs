@@ -54,6 +54,8 @@ pub(crate) mod updates;
 pub(crate) mod user_data_sync;
 pub(crate) mod vitral_bridge;
 pub(crate) mod vitral_host;
+pub(crate) mod vitral_icons;
+pub(crate) mod vitral_theme_adapter;
 pub(crate) mod wake;
 
 pub(crate) mod extension_host;
