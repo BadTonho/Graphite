@@ -3086,7 +3086,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -3136,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-auth"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "reqwest",
  "serde",
@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-chat"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "reqwest",
  "serde",
@@ -3155,7 +3155,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-core-api"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3164,7 +3164,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-extension-host"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graphite-core-api",
  "serde_json",
@@ -3172,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-i18n"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "sys-locale",
@@ -3180,7 +3180,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-plugin-sdk"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graphite-core-api",
  "serde",
@@ -3189,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-plugins"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "globset",
  "reqwest",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -3214,7 +3214,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cortexkit-tree-sitter-scss",
  "fancy-regex 0.20.2",
@@ -3252,7 +3252,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-text"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "regex",
  "ropey",
@@ -3261,7 +3261,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-workspace"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "grep-regex",
  "grep-searcher",
@@ -3273,7 +3273,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-xtask"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "grep-matcher"
