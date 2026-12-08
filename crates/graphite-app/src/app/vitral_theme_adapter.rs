@@ -1,7 +1,10 @@
-//! Phase 2 adapter mapping Graphite's active color theme, high-contrast mode, font size and
-//! zoom level into a reactive [`vitral::theme::Theme`] / [`vitral::view::ThemeChoice`].
+//! Phase 2 adapter mapping Graphite's active color theme, visual theme, high-contrast mode,
+//! font size and zoom level into a reactive [`vitral::theme::Theme`] /
+//! [`vitral::view::ThemeChoice`].
 
 use crate::app::window::theme::{Theme as GraphiteTheme, DARK_THEME, HIGH_CONTRAST};
+use crate::visual_themes::model::FontChoice;
+use crate::visual_themes::VisualTheme;
 use std::sync::atomic::Ordering;
 use vitral::core::Color;
 use vitral::text_system::FontFamily;
@@ -64,10 +67,13 @@ impl GraphiteThemePalette {
     }
 }
 
-/// Fingerprint combining palette, base font size and zoom percentage for change detection.
+/// Fingerprint combining palette, visual theme, base font size and zoom percentage for change
+/// detection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ThemeSyncKey {
     pub palette: GraphiteThemePalette,
+    /// [`crate::visual_themes::generation`] when captured.
+    pub visual_generation: u64,
     pub font_bits: u32,
     pub zoom_percent: u16,
     pub mode: GraphiteVitralThemeMode,
@@ -81,6 +87,7 @@ impl ThemeSyncKey {
     ) -> Self {
         Self {
             palette: GraphiteThemePalette::current(),
+            visual_generation: crate::visual_themes::generation(),
             font_bits: base_font_size.to_bits(),
             zoom_percent,
             mode,
@@ -108,9 +115,11 @@ pub(crate) fn color_from_hex_alpha(hex: u32, alpha: f32) -> Color {
     )
 }
 
-/// Builds a [`VitralTheme`] synchronized with Graphite's palette, font size and zoom level.
+/// Builds a [`VitralTheme`] synchronized with Graphite's palette, the visual theme's typography
+/// and shape, the font size and the zoom level.
 pub(crate) fn build_vitral_theme(
     palette: &GraphiteThemePalette,
+    visual: &VisualTheme,
     base_font_size: f32,
     zoom_percent: u16,
 ) -> VitralTheme {
@@ -136,26 +145,41 @@ pub(crate) fn build_vitral_theme(
     theme.colors.control_border = color_from_hex_u32(palette.dim);
     theme.colors.selection = color_from_hex_alpha(palette.active_row, 0.55);
 
-    apply_graphite_shape(&mut theme);
-    apply_typography_zoom(&mut theme, base_font_size, zoom_percent);
+    apply_shape(&mut theme, visual);
+    apply_typography_zoom(&mut theme, visual, base_font_size, zoom_percent);
     theme
 }
 
-/// Graphite's workbench has square corners and no drop shadows.
-fn apply_graphite_shape(theme: &mut VitralTheme) {
-    theme.shape.radii.small = 0.0;
-    theme.shape.radii.medium = 0.0;
-    theme.shape.radii.large = 0.0;
-    theme.elevation.levels = [None; 5];
+/// The visual theme's corners and shadows. Graphite Simple is square with no drop shadows.
+fn apply_shape(theme: &mut VitralTheme, visual: &VisualTheme) {
+    let radius = visual.shape.corner_radius;
+    theme.shape.radii.small = radius;
+    theme.shape.radii.medium = radius;
+    theme.shape.radii.large = radius;
+    if !visual.shape.shadows {
+        theme.elevation.levels = [None; 5];
+    }
 }
 
-/// Line height of Graphite's text renderer, as a multiple of the font size.
-pub(crate) const GRAPHITE_LINE_HEIGHT: f32 = 1.4;
+fn font_family(choice: &FontChoice) -> FontFamily {
+    match choice {
+        FontChoice::Monospace => FontFamily::Monospace,
+        FontChoice::SansSerif => FontFamily::SansSerif,
+        FontChoice::Serif => FontFamily::Serif,
+        FontChoice::Named(name) => FontFamily::Named(name.clone()),
+    }
+}
 
-/// Graphite draws all of its interface text in one monospaced face at the editor font size, so
-/// every Vitral text role uses that face and size, scaled by the zoom level.
-fn apply_typography_zoom(theme: &mut VitralTheme, base_font_size: f32, zoom_percent: u16) {
+/// Graphite draws all of its interface text in one face at the editor font size, so every
+/// Vitral text role uses the visual theme's face at that size, scaled by the zoom level.
+fn apply_typography_zoom(
+    theme: &mut VitralTheme,
+    visual: &VisualTheme,
+    base_font_size: f32,
+    zoom_percent: u16,
+) {
     let size = graphite_text_size(base_font_size, zoom_percent);
+    let family = font_family(&visual.typography.family);
     let typography = &mut theme.typography;
     for style in [
         &mut typography.display,
@@ -167,10 +191,10 @@ fn apply_typography_zoom(theme: &mut VitralTheme, base_font_size: f32, zoom_perc
         &mut typography.code,
     ] {
         style.size = size;
-        style.line_height = GRAPHITE_LINE_HEIGHT;
-        style.weight = 400;
+        style.line_height = visual.typography.line_height;
+        style.weight = visual.typography.weight;
         style.italic = false;
-        style.family = FontFamily::Monospace;
+        style.family = family.clone();
     }
 }
 
@@ -184,20 +208,29 @@ pub(crate) fn graphite_text_size(base_font_size: f32, zoom_percent: u16) -> f32 
 pub(crate) fn vitral_theme_choice(
     mode: GraphiteVitralThemeMode,
     palette: &GraphiteThemePalette,
+    visual: &VisualTheme,
     base_font_size: f32,
     zoom_percent: u16,
 ) -> ThemeChoice {
     match mode {
         GraphiteVitralThemeMode::System => vitral::system_theme_choice(),
-        GraphiteVitralThemeMode::Graphite => {
-            ThemeChoice::fixed(build_vitral_theme(palette, base_font_size, zoom_percent))
-        }
+        GraphiteVitralThemeMode::Graphite => ThemeChoice::fixed(build_vitral_theme(
+            palette,
+            visual,
+            base_font_size,
+            zoom_percent,
+        )),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::visual_themes::graphite_simple;
+
+    fn simple() -> VisualTheme {
+        graphite_simple::theme()
+    }
 
     fn sample_dark_palette() -> GraphiteThemePalette {
         GraphiteThemePalette {
@@ -249,7 +282,7 @@ mod tests {
 
     #[test]
     fn maps_dark_light_and_high_contrast_palettes_to_vitral_theme() {
-        let dark = build_vitral_theme(&sample_dark_palette(), 14.0, 100);
+        let dark = build_vitral_theme(&sample_dark_palette(), &simple(), 14.0, 100);
         assert_eq!(dark.mode, Mode::Dark);
         assert_eq!(dark.colors.surface, color_from_hex_u32(GraphiteTheme::BG));
         assert_eq!(
@@ -266,21 +299,21 @@ mod tests {
             "accent_text must satisfy WCAG AA contrast against accent"
         );
 
-        let light = build_vitral_theme(&sample_light_palette(), 14.0, 100);
+        let light = build_vitral_theme(&sample_light_palette(), &simple(), 14.0, 100);
         assert_eq!(light.mode, Mode::Light);
         assert_eq!(light.colors.surface, Color::WHITE);
 
         let mut hc_palette = sample_dark_palette();
         hc_palette.high_contrast = true;
-        let hc = build_vitral_theme(&hc_palette, 14.0, 100);
+        let hc = build_vitral_theme(&hc_palette, &simple(), 14.0, 100);
         assert_eq!(hc.mode, Mode::HighContrastDark);
     }
 
     #[test]
     fn scales_typography_and_code_size_with_zoom_percent() {
         let palette = sample_dark_palette();
-        let base = build_vitral_theme(&palette, 14.0, 100);
-        let zoomed = build_vitral_theme(&palette, 14.0, 150);
+        let base = build_vitral_theme(&palette, &simple(), 14.0, 100);
+        let zoomed = build_vitral_theme(&palette, &simple(), 14.0, 150);
 
         assert!((base.typography.code.size - 14.0).abs() < 0.01);
         assert!((zoomed.typography.code.size - 21.0).abs() < 0.01);
@@ -290,7 +323,7 @@ mod tests {
 
     #[test]
     fn matches_graphite_text_renderer_typography_and_square_shape() {
-        let theme = build_vitral_theme(&sample_dark_palette(), 15.0, 100);
+        let theme = build_vitral_theme(&sample_dark_palette(), &simple(), 15.0, 100);
         for style in [
             &theme.typography.title,
             &theme.typography.body,
@@ -300,7 +333,7 @@ mod tests {
         ] {
             assert_eq!(style.family, FontFamily::Monospace);
             assert!((style.size - 15.0).abs() < 0.01);
-            assert!((style.line_height - GRAPHITE_LINE_HEIGHT).abs() < 0.001);
+            assert!((style.line_height - 1.4).abs() < 0.001);
         }
         assert_eq!(theme.shape.radii.small, 0.0);
         assert_eq!(theme.shape.radii.medium, 0.0);
@@ -312,12 +345,41 @@ mod tests {
     #[test]
     fn resolves_graphite_and_system_theme_choices() {
         let palette = sample_dark_palette();
-        let graphite_choice =
-            vitral_theme_choice(GraphiteVitralThemeMode::Graphite, &palette, 14.0, 100);
+        let graphite_choice = vitral_theme_choice(
+            GraphiteVitralThemeMode::Graphite,
+            &palette,
+            &simple(),
+            14.0,
+            100,
+        );
         assert!(matches!(graphite_choice, ThemeChoice::Fixed(_)));
 
-        let system_choice =
-            vitral_theme_choice(GraphiteVitralThemeMode::System, &palette, 14.0, 100);
+        let system_choice = vitral_theme_choice(
+            GraphiteVitralThemeMode::System,
+            &palette,
+            &simple(),
+            14.0,
+            100,
+        );
         assert!(!matches!(system_choice, ThemeChoice::Fixed(_)));
+    }
+
+    #[test]
+    fn follows_the_visual_theme_shape_and_typography() {
+        let mut visual = simple();
+        visual.shape.corner_radius = 6.0;
+        visual.shape.shadows = true;
+        visual.typography.family = FontChoice::Named("Inter".into());
+        visual.typography.line_height = 1.25;
+        visual.typography.weight = 500;
+        let theme = build_vitral_theme(&sample_dark_palette(), &visual, 14.0, 100);
+        assert_eq!(theme.shape.radii.medium, 6.0);
+        assert!(theme.elevation.levels.iter().any(Option::is_some));
+        assert_eq!(
+            theme.typography.body.family,
+            FontFamily::Named("Inter".into())
+        );
+        assert!((theme.typography.body.line_height - 1.25).abs() < 0.001);
+        assert_eq!(theme.typography.label.weight, 500);
     }
 }

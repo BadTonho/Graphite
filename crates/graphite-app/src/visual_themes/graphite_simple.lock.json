@@ -1,0 +1,41 @@
+{
+  "name": "Graphite Simple",
+  "appearance": "dark",
+  "colors": {
+    "activityBar.background": "#333333",
+    "editor.background": "#1e1e1e",
+    "editor.foreground": "#d4d4d4",
+    "editor.lineHighlightBackground": "#37373d",
+    "editorCursor.foreground": "#aeafad",
+    "editorLineNumber.foreground": "#858585",
+    "sideBar.background": "#252526",
+    "statusBar.background": "#007acc",
+    "syntax.comment": "#6a9955",
+    "syntax.function": "#dcdcaa",
+    "syntax.keyword": "#569cd6",
+    "syntax.number": "#b5cea8",
+    "syntax.string": "#ce9178",
+    "syntax.type": "#4ec9b0",
+    "syntax.variable": "#9cdcfe"
+  },
+  "typography": {
+    "family": "monospace",
+    "lineHeight": 1.4,
+    "weight": 400
+  },
+  "shape": {
+    "cornerRadius": 0.0,
+    "shadows": false
+  },
+  "menus": {
+    "rowHeight": 26.0,
+    "verticalPadding": 3.0,
+    "rowInset": 1.0,
+    "markColumn": 28.0,
+    "trailingPadding": 10.0,
+    "shortcutGap": 28.0,
+    "separatorHeight": 9.0,
+    "separatorInset": 7.0,
+    "minWidth": 220.0
+  }
+}

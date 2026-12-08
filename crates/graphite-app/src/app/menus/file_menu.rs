@@ -1376,7 +1376,10 @@ mod tests {
         assert_eq!(app.file_menu_innermost(), Some(FileMenuSubmenu::Themes));
         assert_eq!(
             app.file_nested_selected(),
-            Some((SettingsSubcommand::DarkTheme, true))
+            Some((
+                SettingsSubcommand::ColorTheme("Graphite Simple".into()),
+                true
+            ))
         );
         app.file_menu_move_selection(1);
         assert_eq!(
@@ -1416,7 +1419,13 @@ mod tests {
         assert!(nested_top > app.file_submenu_top(window.1));
         let first_row = nested_top + 4.0 + 5.0;
         let hit = app.file_nested_command_at(nested_x + 10.0, first_row, nested_x, window.1);
-        assert_eq!(hit, Some((SettingsSubcommand::DarkTheme, true)));
+        assert_eq!(
+            hit,
+            Some((
+                SettingsSubcommand::ColorTheme("Graphite Simple".into()),
+                true
+            ))
+        );
         // The first-level lookup leaves the nested panel to `file_nested_command_at`.
         assert!(app
             .file_menu_command_at(

@@ -278,15 +278,14 @@ impl App {
             self.wrapping_indent = prefs.wrapping_indent;
             self.read_only_patterns = prefs.read_only_patterns;
         }
-        if let Ok(colors) =
-            config::imported_theme_colors_in(&self.profile_root, &workspace, &translator)
-        {
-            Theme::set_imported_colors(colors);
-        }
         DARK_THEME.store(
             config::load_dark_theme_from(&self.profile_root),
             Ordering::Relaxed,
         );
+        if let Ok(theme) = config::resolve_active_theme(&self.profile_root, &workspace, &translator)
+        {
+            Theme::apply_active(theme);
+        }
         self.sync_icon_theme();
         let (snippets, warnings) =
             config::load_snippets_for_workspace_in(&self.profile_root, &workspace, &translator);

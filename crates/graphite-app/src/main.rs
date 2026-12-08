@@ -23,6 +23,7 @@ use documents::{document, document_store, file_format};
 mod explorer;
 use explorer::{file_icons, file_nesting, icon_theme, tree};
 mod vcs;
+mod visual_themes;
 use vcs::{
     merge, multi_diff, scm, scm_branches, scm_changes, scm_commit, scm_discard, scm_ignore,
     scm_log, scm_refs, scm_remote, scm_stash,
@@ -532,8 +533,8 @@ impl App {
                 Ordering::Relaxed,
             );
             config::install_bundled_themes(&profile_root);
-            match config::imported_theme_colors_in(&profile_root, &root, &translator) {
-                Ok(colors) => Theme::set_imported_colors(colors),
+            match config::resolve_active_theme(&profile_root, &root, &translator) {
+                Ok(theme) => Theme::apply_active(theme),
                 Err(error) => settings_error = Some(error),
             }
         }

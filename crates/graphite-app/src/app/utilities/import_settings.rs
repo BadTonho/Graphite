@@ -7,14 +7,14 @@ impl App {
         let super::command_handlers::configuration::ImportedSettings {
             report,
             prefs,
-            colors,
+            theme,
             dark,
             snippets,
             warnings,
             keymap,
         } = settings;
         DARK_THEME.store(dark, Ordering::Relaxed);
-        Theme::set_imported_colors(colors);
+        Theme::apply_active(theme);
         self.sync_icon_theme();
         self.font_size = prefs.font_size;
         self.tab_size = prefs.tab_size;

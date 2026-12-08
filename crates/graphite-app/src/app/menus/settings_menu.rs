@@ -31,7 +31,6 @@ pub(crate) enum SettingsSubmenu {
 pub(crate) enum SettingsSubcommand {
     Profile(String),
     CreateProfile,
-    DarkTheme,
     LightTheme,
     ColorTheme(String),
     FileIconTheme,
@@ -327,29 +326,39 @@ impl App {
                 rows
             }
             SettingsSubmenu::Themes => {
-                let dark = crate::app::theme::DARK_THEME.load(std::sync::atomic::Ordering::Relaxed);
+                // The brightness saved in the profile, which the applied palette follows.
+                let dark = config::load_dark_theme_from(&self.profile_root);
                 let selected = config::selected_color_theme(
                     &self.profile_root,
                     self.tree.root(),
                     &self.translator,
                 );
                 let installed = config::list_color_themes(&self.profile_root);
-                let mut rows = vec![
-                    I {
-                        command: C::DarkTheme,
-                        label: self.t("settings_menu.theme_dark").into(),
+                let visual = crate::visual_themes::Registry::load(&self.profile_root);
+                // Visual themes first. With no selection the dark palette is the default
+                // visual theme, Graphite Simple.
+                let mut rows: Vec<_> = visual
+                    .themes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, theme)| I {
+                        checked: match selected.as_deref() {
+                            Some(name) => theme.name.eq_ignore_ascii_case(name.trim()),
+                            None => dark && index == 0,
+                        },
+                        command: C::ColorTheme(theme.name.clone()),
+                        label: theme.name.clone(),
                         shortcut: String::new(),
                         enabled: true,
-                        checked: selected.is_none() && dark,
-                    },
-                    I {
-                        command: C::LightTheme,
-                        label: self.t("settings_menu.theme_light").into(),
-                        shortcut: String::new(),
-                        enabled: true,
-                        checked: selected.is_none() && !dark,
-                    },
-                ];
+                    })
+                    .collect();
+                rows.push(I {
+                    command: C::LightTheme,
+                    label: self.t("settings_menu.theme_light").into(),
+                    shortcut: String::new(),
+                    enabled: true,
+                    checked: selected.is_none() && !dark,
+                });
                 if !installed.is_empty() {
                     rows.push(S);
                     rows.extend(installed.into_iter().map(|theme| I {
@@ -826,7 +835,6 @@ impl App {
                     }
                 }
             }
-            SettingsSubcommand::DarkTheme => self.select_builtin_theme(true),
             SettingsSubcommand::LightTheme => self.select_builtin_theme(false),
             SettingsSubcommand::ColorTheme(name) => self.select_color_theme(&name),
             SettingsSubcommand::FileIconTheme => self.open_icon_theme_picker(),
@@ -1059,51 +1067,50 @@ mod tests {
     }
 
     #[test]
-    fn theme_submenu_lists_graphite_simple_and_selecting_it_applies_and_persists() {
+    fn theme_submenu_lists_graphite_simple_first_and_selecting_it_applies_and_persists() {
         let temp = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
         app.profile_root = temp.path().join("profile");
         config::install_bundled_themes(&app.profile_root);
         let simple = SettingsSubcommand::ColorTheme("Graphite Simple".into());
+        let checked_rows = |app: &App| -> Vec<SettingsSubcommand> {
+            app.settings_submenu_rows(SettingsSubmenu::Themes, &[])
+                .into_iter()
+                .filter_map(|row| match row {
+                    SettingsSubmenuRow::Item {
+                        command,
+                        checked: true,
+                        ..
+                    } => Some(command),
+                    _ => None,
+                })
+                .collect()
+        };
+        app.execute_settings_subcommand(SettingsSubcommand::LightTheme);
         let rows = app.settings_submenu_rows(SettingsSubmenu::Themes, &[]);
-        assert!(rows.iter().any(|row| matches!(
-            row,
+        assert!(matches!(
+            &rows[0],
             SettingsSubmenuRow::Item { command, checked: false, .. } if *command == simple
-        )));
+        ));
+        assert_eq!(checked_rows(&app), [SettingsSubcommand::LightTheme]);
+
         app.execute_settings_subcommand(simple.clone());
-        let rows = app.settings_submenu_rows(SettingsSubmenu::Themes, &[]);
-        let checked: Vec<_> = rows
-            .iter()
-            .filter_map(|row| match row {
-                SettingsSubmenuRow::Item {
-                    command,
-                    checked: true,
-                    ..
-                } => Some(command.clone()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(checked, [simple]);
+        assert_eq!(checked_rows(&app), [simple.clone()]);
+        assert!(config::load_dark_theme_from(&app.profile_root));
+        assert_eq!(crate::visual_themes::active().name, "Graphite Simple");
         assert!(
             std::fs::read_to_string(app.profile_root.join("settings.json"))
                 .unwrap()
                 .contains("Graphite Simple")
         );
-        app.execute_settings_subcommand(SettingsSubcommand::DarkTheme);
+        // The dark palette with no selection is Graphite Simple too.
+        app.select_builtin_theme(true);
         assert!(
             !std::fs::read_to_string(app.profile_root.join("settings.json"))
                 .unwrap()
                 .contains("Graphite Simple")
         );
-        let rows = app.settings_submenu_rows(SettingsSubmenu::Themes, &[]);
-        assert!(matches!(
-            rows[0],
-            SettingsSubmenuRow::Item {
-                command: SettingsSubcommand::DarkTheme,
-                checked: true,
-                ..
-            }
-        ));
+        assert_eq!(checked_rows(&app), [simple]);
     }
 
     #[test]

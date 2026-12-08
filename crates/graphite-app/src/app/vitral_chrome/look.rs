@@ -1,8 +1,10 @@
-//! Graphite's look for Vitral components: the same flat, square, monospaced chrome that
-//! Graphite's own renderer draws, so native menus and buttons match the editor around them.
+//! Graphite's look for Vitral components: the same flat chrome that Graphite's own renderer
+//! draws, so native menus and buttons match the editor around them. Sizes and corners come from
+//! the active visual theme; colors from the active palette.
 
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
+use crate::visual_themes::model::MenuMetrics;
 use vitral::core::{Border, Color, Corners, Edges};
 use vitral::layout::{Align, Justify, Length};
 use vitral::prelude::{column, container, row, text, use_theme, CursorIcon, Element};
@@ -11,51 +13,40 @@ use vitral::widgets::{
     ButtonParts, Emphasis, Look, MenuItemMark, MenuItemParts, MenuParts, MenuSeparatorParts,
 };
 
-/// Height of one menu row, as Graphite's menus draw it.
-pub(crate) const MENU_ROW_HEIGHT: f32 = 26.0;
-/// Space at the top and bottom of a menu, inside its border.
-pub(crate) const MENU_VERTICAL_PADDING: f32 = 3.0;
-/// Horizontal inset of a highlighted row from the menu border.
-pub(crate) const MENU_ROW_INSET: f32 = 1.0;
-/// Width of the column on the left of every row that holds the check mark.
-pub(crate) const MENU_MARK_COLUMN: f32 = 28.0;
-/// Space right of the shortcut or submenu arrow.
-pub(crate) const MENU_TRAILING_PADDING: f32 = 10.0;
-/// Least space between a label and its shortcut.
-pub(crate) const MENU_SHORTCUT_GAP: f32 = 28.0;
-/// Height of a menu separator, including the space around its line.
-pub(crate) const MENU_SEPARATOR_HEIGHT: f32 = 9.0;
-/// Horizontal inset of a separator line from the menu border.
-pub(crate) const MENU_SEPARATOR_INSET: f32 = 7.0;
+/// Menu sizes and corner radius of the active visual theme, read when a menu is built.
+fn metrics() -> (MenuMetrics, f32) {
+    let theme = crate::visual_themes::active();
+    (theme.menus, theme.shape.corner_radius)
+}
 
 /// Graphite's colors, resolved for the active theme each time they are read.
 pub(crate) mod palette {
     use super::*;
 
     pub(crate) fn sidebar() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::SIDEBAR, 0x252526))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::SIDEBAR, 0xf3f3f3))
     }
 
     pub(crate) fn border() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x454545))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x616161))
     }
 
     pub(crate) fn text() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::TEXT, 0xd4d4d4))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::TEXT, 0x1e1e1e))
     }
 
     pub(crate) fn dim() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x858585))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x616161))
     }
 
     /// Background of the row or button under the pointer.
     pub(crate) fn hover() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0x3f3f46))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
     }
 
     /// Background of the open top-level menu.
     pub(crate) fn selected() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0x37373d))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
     }
 
     pub(crate) fn activity_bar() -> Color {
@@ -67,7 +58,7 @@ pub(crate) mod palette {
     }
 
     pub(crate) fn accent() -> Color {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::STATUS, 0x007acc))
+        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::STATUS, 0x005a9e))
     }
 }
 
@@ -88,12 +79,13 @@ pub(crate) fn graphite_look() -> Look {
 
 fn menu_panel(parts: MenuParts) -> Element {
     let theme = use_theme();
+    let (menus, radius) = metrics();
     column(parts.items.scroll(ScrollAxes::Vertical))
         .padding(Edges {
-            top: MENU_VERTICAL_PADDING,
-            bottom: MENU_VERTICAL_PADDING,
-            left: MENU_ROW_INSET,
-            right: MENU_ROW_INSET,
+            top: menus.vertical_padding,
+            bottom: menus.vertical_padding,
+            left: menus.row_inset,
+            right: menus.row_inset,
         })
         .text_style(move || theme.get().typography.label.clone())
         .color(move || {
@@ -108,12 +100,13 @@ fn menu_panel(parts: MenuParts) -> Element {
             theme.with(|_| ());
             Border::new(1.0, palette::border())
         })
-        .corner_radius(Corners::all(0.0))
-        .min_width(Length::Px(220.0))
+        .corner_radius(Corners::all(radius))
+        .min_width(Length::Px(menus.min_width))
 }
 
 fn menu_item(parts: MenuItemParts) -> Element {
     let theme = use_theme();
+    let (menus, _) = metrics();
     let MenuItemParts {
         label,
         shortcut,
@@ -132,7 +125,7 @@ fn menu_item(parts: MenuItemParts) -> Element {
             palette::text()
         }),
     )
-    .width(Length::Px(MENU_MARK_COLUMN))
+    .width(Length::Px(menus.mark_column))
     .padding(Edges {
         top: 0.0,
         bottom: 0.0,
@@ -145,7 +138,7 @@ fn menu_item(parts: MenuItemParts) -> Element {
             .padding(Edges {
                 top: 0.0,
                 bottom: 0.0,
-                left: MENU_SHORTCUT_GAP,
+                left: menus.shortcut_gap,
                 right: 0.0,
             })
             .shrink(0.0)
@@ -157,7 +150,7 @@ fn menu_item(parts: MenuItemParts) -> Element {
             .padding(Edges {
                 top: 0.0,
                 bottom: 0.0,
-                left: MENU_SHORTCUT_GAP,
+                left: menus.shortcut_gap,
                 right: 0.0,
             })
             .shrink(0.0)
@@ -174,9 +167,9 @@ fn menu_item(parts: MenuItemParts) -> Element {
             top: 0.0,
             bottom: 0.0,
             left: 0.0,
-            right: MENU_TRAILING_PADDING,
+            right: menus.trailing_padding,
         })
-        .min_height(Length::Px(MENU_ROW_HEIGHT))
+        .min_height(Length::Px(menus.row_height))
         .color(move || {
             theme.with(|_| ());
             if state.is_disabled() {
@@ -198,6 +191,7 @@ fn menu_item(parts: MenuItemParts) -> Element {
 
 fn menu_separator(_: MenuSeparatorParts) -> Element {
     let theme = use_theme();
+    let (menus, _) = metrics();
     column(
         container(vitral::view::empty())
             .height(Length::Px(1.0))
@@ -209,13 +203,15 @@ fn menu_separator(_: MenuSeparatorParts) -> Element {
     )
     .shrink(0.0)
     .justify(Justify::Center)
-    .height(Length::Px(MENU_SEPARATOR_HEIGHT))
-    .padding(Edges::symmetric(0.0, MENU_SEPARATOR_INSET))
+    .height(Length::Px(menus.separator_height))
+    .padding(Edges::symmetric(0.0, menus.separator_inset))
 }
 
-/// A flat button: no fill until the pointer is over it, square, in Graphite's text color.
+/// A flat button: no fill until the pointer is over it, in Graphite's text color, with the
+/// visual theme's corners.
 fn flat_button(parts: ButtonParts) -> Element {
     let theme = use_theme();
+    let (_, radius) = metrics();
     let ButtonParts {
         content,
         state,
@@ -247,6 +243,6 @@ fn flat_button(parts: ButtonParts) -> Element {
                 Color::TRANSPARENT
             }
         })
-        .corner_radius(Corners::all(0.0))
+        .corner_radius(Corners::all(radius))
         .cursor(CursorIcon::Default)
 }

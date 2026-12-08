@@ -255,6 +255,7 @@ impl GpuPainter for GraphiteGpuPainter {
                 self.theme_choice.set(vitral_theme_choice(
                     self.theme_mode,
                     &theme_key.palette,
+                    &crate::visual_themes::active(),
                     app.font_size,
                     app.view_preferences.zoom_percent,
                 ));
@@ -402,6 +403,7 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
     let initial_theme = vitral_theme_choice(
         theme_mode,
         &initial_palette,
+        &crate::visual_themes::active(),
         app.font_size,
         app.view_preferences.zoom_percent,
     );

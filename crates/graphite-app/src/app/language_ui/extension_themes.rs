@@ -103,7 +103,8 @@ impl App {
         self.sync_icon_theme();
     }
 
-    /// Chooses the built-in Dark or Light palette and clears any selected color theme.
+    /// Clears any selected theme and chooses the dark palette, which is Graphite Simple, or the
+    /// built-in Light palette.
     pub(crate) fn select_builtin_theme(&mut self, dark: bool) {
         if let Err(error) = config::set_color_theme(&self.profile_root, None) {
             self.status = error;
@@ -112,18 +113,26 @@ impl App {
         self.apply_selected_theme();
     }
 
-    /// Selects an installed color theme by name, matching its brightness for unthemed colors.
+    /// Selects a visual theme or an installed color theme by name, matching its brightness for
+    /// unthemed colors.
     pub(crate) fn select_color_theme(&mut self, name: &str) {
-        let Some(theme) = config::list_color_themes(&self.profile_root)
-            .into_iter()
-            .find(|theme| theme.name == name)
-        else {
+        let visual = crate::visual_themes::Registry::load(&self.profile_root)
+            .find(name)
+            .map(|theme| config::ColorTheme {
+                name: theme.name.clone(),
+                dark: theme.is_dark(),
+            });
+        let Some(theme) = visual.or_else(|| {
+            config::list_color_themes(&self.profile_root)
+                .into_iter()
+                .find(|theme| theme.name == name)
+        }) else {
             self.status = self
                 .translator
                 .format("config.theme.not_found", &[("name", &name)]);
             return;
         };
-        if let Err(error) = config::set_color_theme(&self.profile_root, Some(name)) {
+        if let Err(error) = config::set_color_theme(&self.profile_root, Some(&theme.name)) {
             self.status = error;
             return;
         }
@@ -135,10 +144,10 @@ impl App {
     /// that is not available (yet) leaves the current colors alone.
     pub(crate) fn apply_selected_theme(&mut self) {
         let workspace = self.tree.root().to_path_buf();
-        if let Ok(colors) =
-            config::imported_theme_colors_in(&self.profile_root, &workspace, &self.translator)
+        if let Ok(theme) =
+            config::resolve_active_theme(&self.profile_root, &workspace, &self.translator)
         {
-            Theme::set_imported_colors(colors);
+            Theme::apply_active(theme);
             if let Some(gpu) = &self.gpu {
                 gpu.window.request_redraw();
             }

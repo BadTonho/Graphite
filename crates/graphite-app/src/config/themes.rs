@@ -1,14 +1,47 @@
 use super::*;
 
-pub fn imported_theme_colors_in(
+/// The theme the workbench uses, resolved from `workbench.colorTheme`.
+#[derive(Clone, Debug)]
+pub(crate) struct ActiveTheme {
+    /// The visual theme the workbench is drawn with.
+    pub visual: std::sync::Arc<crate::visual_themes::VisualTheme>,
+    /// Whether `visual` was selected itself, so its colors and brightness are fixed and
+    /// `workbench.colorCustomizations` does not apply. Otherwise a color theme (or the Light
+    /// palette) is drawn with the default visual theme's typography, shape and menus.
+    pub fixed: bool,
+    /// Colors by key, such as `editor.background`.
+    pub colors: std::collections::HashMap<String, String>,
+}
+
+/// Resolves the active theme of the workspace.
+///
+/// A `workbench.colorTheme` that names a visual theme selects it. With no selection, the dark
+/// palette is Graphite Simple and the light palette is the built-in Light colors. Any other
+/// name is a color theme from the profile.
+pub(crate) fn resolve_active_theme(
     config_root: &Path,
     workspace: &Path,
     translator: &Translator,
-) -> Result<std::collections::HashMap<String, String>, String> {
+) -> Result<ActiveTheme, String> {
     let settings = super::settings::merge_settings(
         &super::settings::settings_paths_in(config_root, workspace),
         translator,
     )?;
+    let registry = crate::visual_themes::Registry::load(config_root);
+    crate::visual_themes::report_rejected(&registry);
+    let visual = match settings.get("workbench.colorTheme") {
+        Some(Value::String(name)) => registry.find(name).cloned(),
+        Some(_) => return Err(translator.text("config.theme.invalid_selection").into()),
+        None if load_dark_theme_from(config_root) => registry.themes.first().cloned(),
+        None => None,
+    };
+    if let Some(visual) = visual {
+        return Ok(ActiveTheme {
+            colors: visual.colors.clone().into_iter().collect(),
+            visual: std::sync::Arc::new(visual),
+            fixed: true,
+        });
+    }
     let mut colors =
         resolve_theme_colors(&settings, &config_root.join("imported/themes"), translator)?;
     if let Some(custom) = settings
@@ -21,7 +54,21 @@ pub fn imported_theme_colors_in(
                 .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned()))),
         );
     }
-    Ok(colors)
+    Ok(ActiveTheme {
+        visual: std::sync::Arc::new(crate::visual_themes::graphite_simple::theme()),
+        fixed: false,
+        colors,
+    })
+}
+
+/// The colors of the active theme (see [`resolve_active_theme`]).
+#[cfg(test)]
+pub fn imported_theme_colors_in(
+    config_root: &Path,
+    workspace: &Path,
+    translator: &Translator,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    resolve_active_theme(config_root, workspace, translator).map(|theme| theme.colors)
 }
 
 #[cfg(test)]

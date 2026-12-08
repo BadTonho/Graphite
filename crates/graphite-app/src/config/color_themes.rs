@@ -1,13 +1,9 @@
 //! Color themes the user can pick from the Themes menu: the themes bundled with Graphite plus
 //! every theme imported into the profile (imported settings, extensions and native plugins).
+//! Visual themes, such as Graphite Simple, are listed apart (see `crate::visual_themes`).
 
 use super::*;
 use std::collections::{BTreeMap, HashSet};
-
-/// Source of the bundled Graphite Simple theme (also published as a standalone package).
-const GRAPHITE_SIMPLE: &str = include_str!(
-    "../../../../assets/themes/graphite-simple/themes/graphite-simple-color-theme.json"
-);
 
 /// Source of the bundled Graphite Classic Dark theme (preserves the classic dark palette).
 const GRAPHITE_CLASSIC_DARK: &str = include_str!(
@@ -20,13 +16,16 @@ const GRAPHITE_CLASSIC_LIGHT: &str = include_str!(
 );
 
 const BUNDLED_THEMES: &[(&str, &str)] = &[
-    ("graphite-simple.json", GRAPHITE_SIMPLE),
     ("graphite-classic-dark.json", GRAPHITE_CLASSIC_DARK),
     ("graphite-classic-light.json", GRAPHITE_CLASSIC_LIGHT),
 ];
 
 /// Folder inside `imported/themes` that holds the themes bundled with the application.
 const BUNDLED_DIR: &str = "imported/themes/bundled";
+
+/// Bundled files of earlier versions that are no longer color themes. Graphite Simple became a
+/// visual theme built into the application.
+const RETIRED_BUNDLED_THEMES: &[&str] = &["graphite-simple.json"];
 
 /// A color theme that `workbench.colorTheme` can select by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,9 +35,12 @@ pub(crate) struct ColorTheme {
 }
 
 /// Writes the bundled themes into the profile so they are selectable like imported ones.
-/// Files are rewritten only when their content differs.
+/// Files are rewritten only when their content differs, and retired ones are removed.
 pub(crate) fn install_bundled_themes(config_root: &Path) {
     let dir = config_root.join(BUNDLED_DIR);
+    for filename in RETIRED_BUNDLED_THEMES {
+        let _ = fs::remove_file(dir.join(filename));
+    }
     for (filename, content) in BUNDLED_THEMES {
         let file = dir.join(filename);
         if fs::read_to_string(&file).is_ok_and(|current| current == *content) {
@@ -59,8 +61,17 @@ fn normalized(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// Lists the selectable color themes of the profile, sorted by name without duplicates.
+/// Lists the selectable color themes of the profile, sorted by name without duplicates. A color
+/// theme with the name of a visual theme is left out: that name selects the visual theme.
 pub(crate) fn list_color_themes(config_root: &Path) -> Vec<ColorTheme> {
+    let visual = crate::visual_themes::Registry::load(config_root);
+    list_all_color_themes(config_root)
+        .into_iter()
+        .filter(|theme| visual.find(&theme.name).is_none())
+        .collect()
+}
+
+fn list_all_color_themes(config_root: &Path) -> Vec<ColorTheme> {
     let themes_dir = config_root.join("imported/themes");
     let mut files = Vec::new();
     themes::collect_theme_files(&themes_dir, &mut files);
@@ -154,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn bundled_graphite_simple_is_installed_listed_and_selectable() {
+    fn bundled_themes_are_installed_listed_and_selectable() {
         let temp = crate::test_support::TempDir::new();
         assert!(list_color_themes(temp.path()).is_empty());
         install_bundled_themes(temp.path());
@@ -170,24 +181,14 @@ mod tests {
                     name: "Graphite Classic Light".into(),
                     dark: false
                 },
-                ColorTheme {
-                    name: "Graphite Simple".into(),
-                    dark: true
-                },
             ]
         );
-        set_color_theme(temp.path(), Some("Graphite Simple")).unwrap();
         let translator = Translator::english();
+        set_color_theme(temp.path(), Some("Graphite Classic Light")).unwrap();
         assert_eq!(
             selected_color_theme(temp.path(), temp.path(), &translator).as_deref(),
-            Some("Graphite Simple")
+            Some("Graphite Classic Light")
         );
-        let colors = imported_theme_colors_in(temp.path(), temp.path(), &translator).unwrap();
-        assert_eq!(
-            colors.get("editor.background").map(String::as_str),
-            Some("#1e1e1e")
-        );
-        set_color_theme(temp.path(), Some("Graphite Classic Light")).unwrap();
         let light = imported_theme_colors_in(temp.path(), temp.path(), &translator).unwrap();
         assert_eq!(
             light.get("editor.background").map(String::as_str),
@@ -212,6 +213,85 @@ mod tests {
         assert_eq!(
             selected_color_theme(temp.path(), temp.path(), &translator),
             None
+        );
+    }
+
+    #[test]
+    fn the_retired_graphite_simple_color_theme_is_removed_and_never_listed() {
+        let temp = crate::test_support::TempDir::new();
+        let old = temp.path().join(BUNDLED_DIR).join("graphite-simple.json");
+        write(
+            &old,
+            r##"{"name":"Graphite Simple","colors":{"editor.background":"#1e1e1e"}}"##,
+        );
+        // An extension theme with the same name is hidden too: the name means the visual theme.
+        write(
+            &temp.path().join("imported/themes/vsix/x/theme.json"),
+            r##"{"name":"graphite simple","colors":{"editor.background":"#ff0000"}}"##,
+        );
+        install_bundled_themes(temp.path());
+        assert!(!old.exists());
+        assert!(list_color_themes(temp.path())
+            .iter()
+            .all(|theme| !theme.name.eq_ignore_ascii_case("Graphite Simple")));
+    }
+
+    #[test]
+    fn graphite_simple_is_the_default_and_fixes_its_colors() {
+        let temp = crate::test_support::TempDir::new();
+        let translator = Translator::english();
+        write(
+            &temp.path().join("settings.json"),
+            r##"{"workbench.colorCustomizations":{"editor.background":"#ff0000"}}"##,
+        );
+        // Unset with the dark palette: Graphite Simple, which ignores color customizations.
+        let active = resolve_active_theme(temp.path(), temp.path(), &translator).unwrap();
+        assert!(active.fixed);
+        assert_eq!(active.visual.name, "Graphite Simple");
+        assert_eq!(
+            active.colors.get("editor.background").map(String::as_str),
+            Some("#1e1e1e")
+        );
+        // Selected by name, in any case, even with the light palette saved.
+        save_dark_theme_in(temp.path(), false);
+        write(
+            &temp.path().join("settings.json"),
+            r##"{"workbench.colorTheme":"graphite simple","workbench.colorCustomizations":{"editor.background":"#ff0000"}}"##,
+        );
+        let active = resolve_active_theme(temp.path(), temp.path(), &translator).unwrap();
+        assert!(active.fixed && active.visual.is_dark());
+        assert_eq!(
+            active.colors.get("editor.background").map(String::as_str),
+            Some("#1e1e1e")
+        );
+        // The built-in Light palette is not Graphite Simple; customizations apply to it.
+        write(
+            &temp.path().join("settings.json"),
+            r##"{"workbench.colorCustomizations":{"editor.background":"#ff0000"}}"##,
+        );
+        let active = resolve_active_theme(temp.path(), temp.path(), &translator).unwrap();
+        assert!(!active.fixed);
+        assert_eq!(
+            active.colors.get("editor.background").map(String::as_str),
+            Some("#ff0000")
+        );
+    }
+
+    #[test]
+    fn an_external_visual_theme_is_selected_by_name() {
+        let temp = crate::test_support::TempDir::new();
+        let translator = Translator::english();
+        write(
+            &temp.path().join("visual-themes/ocean.json"),
+            r##"{"name":"Ocean","appearance":"light","colors":{"editor.background":"#eef6ff"}}"##,
+        );
+        set_color_theme(temp.path(), Some("Ocean")).unwrap();
+        let active = resolve_active_theme(temp.path(), temp.path(), &translator).unwrap();
+        assert!(active.fixed && !active.visual.is_dark());
+        assert_eq!(active.visual.name, "Ocean");
+        assert_eq!(
+            active.colors.get("editor.background").map(String::as_str),
+            Some("#eef6ff")
         );
     }
 
