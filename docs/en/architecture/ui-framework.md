@@ -55,6 +55,10 @@ Some workbench views, such as Source Control, have detailed drawing of their own
 
 Views drawn this way today: Source Control, Extensions (with its search as a field), the bottom panel's header and its Problems and Output lists, the debugger, Test Explorer and ports panel (with the debug console input as a field), the Process Explorer, and the chat panel, inline chat and chat connection form (`vitral_chrome/chat.rs`, with the composer, the inline prompt and the connection's text rows as fields whose models Graphite builds in `chat/native_view.rs`). A draw list keeps the clips a view sets (`Paint::set_clip`): rectangles are cut to them and other drawing is shown inside a clipped frame. The bottom panel stays partly on the workbench surface: while terminals show, only the header is native, because the terminal grid keeps Graphite's renderer. Overlays that only take text, such as the find bar and the project search, are built from Vitral widgets directly (`vitral_chrome/search.rs`), and so is the Settings editor (`vitral_chrome/settings.rs`), a modal dialog whose model, `SettingsEditorView`, Graphite builds in `menus/settings_editor.rs`.
 
+### Specialized surfaces
+
+Graphite's own engines keep drawing what needs them: the text editor (`graphite-text` with `graphite-syntax`), with its gutters and minimap, stays on the workbench surface. The native chrome composes the rest around it from a model Graphite builds, `EditorChromeView` (`editing/editor_chrome_view.rs`), shown by `vitral_chrome/editor_chrome.rs`: each group's breadcrumbs as buttons, a vertical scroll bar beside its text, and the suggestion and quick fix lists. These layers sit at the workbench's corner with no size of their own, so the pointer reaches the editor everywhere except over the chrome itself.
+
 ## Checks
 
 The framework has its own build, lint and tests:

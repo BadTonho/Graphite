@@ -55,6 +55,10 @@ Algumas views do workbench, como o Controle de Código-Fonte, têm um desenho pr
 
 Views desenhadas assim hoje: Controle de Código-Fonte, Extensões (com a pesquisa como campo), o cabeçalho do painel inferior com as listas de Problemas e Saída, o painel do depurador, do Test Explorer e das portas (com a entrada do console de depuração como campo) o Explorador de Processos, e o painel do chat, o chat embutido e o formulário de conexão do chat (`vitral_chrome/chat.rs`, com o campo de mensagem, o prompt embutido e as linhas de texto da conexão como campos cujos modelos o Graphite monta em `chat/native_view.rs`). Uma draw list guarda os recortes que a view define (`Paint::set_clip`): retângulos são cortados neles e o resto do desenho aparece dentro de um quadro recortado. O painel inferior fica em parte na superfície do workbench: enquanto há terminais, só o cabeçalho é nativo, porque a grade do terminal continua no renderer do Graphite. Sobreposições que só recebem texto, como a barra de localizar e a pesquisa no projeto, são montadas direto com widgets do Vitral (`vitral_chrome/search.rs`), assim como o editor de Configurações (`vitral_chrome/settings.rs`), um diálogo modal cujo modelo, `SettingsEditorView`, o Graphite monta em `menus/settings_editor.rs`.
 
+### Superfícies especializadas
+
+Os motores próprios do Graphite continuam desenhando o que depende deles: o editor de texto (`graphite-text` com `graphite-syntax`), com gutters e minimapa, fica na superfície do workbench. O chrome nativo compõe o resto ao redor dele a partir de um modelo que o Graphite monta, `EditorChromeView` (`editing/editor_chrome_view.rs`), exibido por `vitral_chrome/editor_chrome.rs`: as trilhas de navegação de cada grupo como botões, uma barra de rolagem vertical ao lado do texto e as listas de sugestões e de correções rápidas. Essas camadas ficam no canto do workbench, sem tamanho próprio, então o ponteiro alcança o editor em todo lugar, exceto sobre o próprio chrome.
+
 ## Verificações
 
 O framework tem build, lint e testes próprios:

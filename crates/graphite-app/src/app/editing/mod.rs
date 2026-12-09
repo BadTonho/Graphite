@@ -14,6 +14,7 @@ pub(crate) mod document_edit;
 pub(crate) mod document_view_tests;
 pub(crate) mod drawing;
 pub(crate) mod drawing_helpers;
+pub(crate) mod editor_chrome_view;
 pub(crate) mod editor_commands;
 #[allow(dead_code)]
 pub(crate) mod editor_groups;

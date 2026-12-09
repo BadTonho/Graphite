@@ -1008,5 +1008,6 @@
   "chat.inline.prompt": "Ask about the selection",
   "chat.panel": "Chat",
   "chat.composer": "Chat message",
-  "chat.connection_form": "Chat connection"
+  "chat.connection_form": "Chat connection",
+  "editor.scrollbar": "Vertical scroll bar"
 }

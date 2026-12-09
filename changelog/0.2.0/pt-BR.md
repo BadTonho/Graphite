@@ -14,6 +14,7 @@
 - O painel de depuração, a lista de portas e o Explorador de Processos agora são nativos: quadros da pilha, variáveis, inspeções, pontos de parada de exceção, portas e processos são alcançáveis com Tab, acionados com Enter e anunciados por leitores de tela, cada coluna da depuração mantém o texto dentro dela, e a entrada do console de depuração é um campo de texto real (Enter avalia, Ctrl+Enter adiciona uma inspeção, Escape sai dela).
 - O editor de Configurações agora é um diálogo nativo: a pesquisa é um campo de texto real, Usuário e Workspace são abas, as categorias formam uma árvore anunciada por leitores de tela, e cada configuração tem uma caixa de seleção, lista ou campo numérico de verdade que grava a configuração assim que ela muda. Tab percorre todos os controles e Escape fecha o editor.
 - O painel do chat, o chat embutido e o formulário de conexão do chat agora são nativos: a mensagem, o prompt embutido e o nome, endpoint, modelo e chave de API da conexão são campos de texto reais, com seleção, área de transferência, desfazer e suporte a métodos de entrada (a chave continua mascarada), e todos os botões, incluindo os da lista de revisão e do histórico, são alcançáveis com Tab, acionados com Enter e anunciados por leitores de tela. Enter envia, as setas percorrem mensagens anteriores e Escape sai ou fecha como antes.
+- Os editores de texto ganham uma barra de rolagem vertical: arraste o indicador ou clique na trilha para percorrer o arquivo. As trilhas de navegação (breadcrumbs) agora são botões: uma pasta ou o arquivo abre a Abertura Rápida naquele caminho, e o símbolo abre a lista de símbolos do editor. Sugestões e correções rápidas podem ser escolhidas com um clique e são anunciadas como listas por leitores de tela, enquanto o editor continua com o teclado.
 
 ## Melhorias
 
@@ -24,6 +25,7 @@
 ## Correções
 
 - O chat embutido não mostra mais texto em inglês em outros idiomas: título, status e botões agora são traduzidos.
+- Com a quebra de linha ativa, a roda do mouse volta a rolar o editor na janela nativa; antes ela não se movia.
 - Menus desenhados com a paleta clara agora usam cores claras em vez de escuras.
 - Temas de cores escuros que definem a cor do texto do editor, como o **Graphite Classic Dark**, não deixam mais o fundo do editor claro. As cores de um tema agora substituem cada papel só na paleta a que pertencem.
 - Com a paleta de comandos ou um seletor de símbolos aberto, as setas movem a seleção da lista em vez de mover o cursor do editor atrás dela.

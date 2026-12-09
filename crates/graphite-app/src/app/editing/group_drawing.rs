@@ -228,7 +228,11 @@ impl App {
                 r.set_clip(None);
                 continue;
             }
-            if self.view_preferences.breadcrumbs_visible && !self.zen_mode {
+            // The native chrome shows the breadcrumbs itself, on the line left for them.
+            if self.view_preferences.breadcrumbs_visible
+                && !self.zen_mode
+                && !self.vitral_chrome_active
+            {
                 let mut breadcrumb = buffer
                     .path()
                     .map(|path| {

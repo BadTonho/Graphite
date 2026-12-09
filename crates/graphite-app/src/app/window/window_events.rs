@@ -564,27 +564,18 @@ impl App {
         if sideways != 0.0 {
             self.scroll_columns_by(sideways.round() as isize);
         }
-        let tab = &self.documents[self.active_document()];
-        let max = if self.word_wrap() {
-            if let Some(gpu) = &self.gpu {
-                let (width, height) = gpu.renderer.size();
-                let cw = gpu.renderer.char_width();
-                let rect = self.focused_group_rect(width, height, gpu.renderer.line_height());
-                let columns = (((rect.width - self.gutter_width(cw)).max(cw)) / cw) as usize;
-                super::visual_lines::document_position(
-                    &tab.buffer,
-                    tab.buffer.len_chars(),
-                    columns,
-                    tab.indentation.tab_size,
-                    self.wrapping_indent,
+        let document = self.active_document();
+        let max = self
+            .viewport_geometry()
+            .map_or(0, |(width, height, line_height, char_width)| {
+                let rect = self.focused_group_rect(width, height, line_height);
+                self.editor_max_scroll(
+                    document,
+                    self.editor_groups.active_view(),
+                    rect.width,
+                    char_width,
                 )
-                .0
-            } else {
-                0
-            }
-        } else {
-            tab.buffer.len_lines().saturating_sub(1)
-        } as f32;
+            }) as f32;
         self.editor_groups.active_view_mut().scroll_line =
             (self.editor_groups.active_view_mut().scroll_line as f32 + lines).clamp(0.0, max)
                 as usize;

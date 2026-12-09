@@ -253,9 +253,6 @@ impl App {
 
         let rects = self.group_rectangles(w, h, lh);
         self.draw_editor_groups(r, &rects, lh, cw);
-        let focused_rect = self.focused_group_rect(w, h, lh);
-        let text_x = self.text_origin_x(focused_rect, cw);
-        let (cur_line, cur_col) = self.editor().cursor_line_col();
         // Status bar
         r.set_clip(None);
         if !self.vitral_chrome_active {
@@ -499,39 +496,19 @@ impl App {
             }
         }
 
-        if !self.completion_items.is_empty() {
-            let visible_items = self
-                .completion_items
-                .iter()
-                .take(7)
-                .enumerate()
-                .collect::<Vec<_>>();
-            let box_height = lh * visible_items.len() as f32;
-            let y = (focused_rect.y
-                + lh * ((cur_line.saturating_sub(self.editor_groups.active_view_mut().scroll_line)
-                    + self.lens_rows_before(cur_line)) as f32
-                    + 1.5)
-                + 2.0)
-                .min(focused_rect.y + focused_rect.height - box_height);
-            let x = (text_x + cur_col as f32 * cw).min(focused_rect.x + focused_rect.width - 300.0);
-            r.draw_rect(
-                x,
-                y,
-                300.0,
-                box_height,
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            for (i, item) in visible_items {
+        // The native chrome shows the suggestion and quick fix lists itself.
+        if let Some([x, y, width, _]) = self
+            .completion_box(w, h, lh, cw)
+            .filter(|_| !self.vitral_chrome_active)
+        {
+            for (i, item) in self.completion_items.iter().take(7).enumerate() {
                 let row_y = y + i as f32 * lh;
-                if i == self.completion_index {
-                    r.draw_rect(
-                        x,
-                        row_y,
-                        300.0,
-                        lh,
-                        rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                    );
-                }
+                let color = if i == self.completion_index {
+                    Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)
+                } else {
+                    Theme::color(Theme::SIDEBAR, 0xf3f3f3)
+                };
+                r.draw_rect(x, row_y, width, lh, rgb(color));
                 r.draw_text(
                     &item.label,
                     x + PAD,
@@ -544,17 +521,16 @@ impl App {
         if !self.vitral_chrome_active {
             self.draw_hover_box(r, w, h, lh, cw);
         }
-        if self.quick_fix_visible {
+        if let Some([x, y, _, box_h]) = self
+            .quick_fix_box(w, h, lh, cw)
+            .filter(|_| !self.vitral_chrome_active)
+        {
             let items = self
                 .quick_fix_actions
                 .iter()
                 .take(6)
                 .enumerate()
                 .collect::<Vec<_>>();
-            let lines = items.len().max(1);
-            let box_h = lh * (lines as f32 + 1.0);
-            let y = (focused_rect.y + lh * 1.6).min(focused_rect.y + focused_rect.height - box_h);
-            let x = (text_x + PAD).min(focused_rect.x + focused_rect.width - 360.0);
             r.draw_rect(
                 x,
                 y,
