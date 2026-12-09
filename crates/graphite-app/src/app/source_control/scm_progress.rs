@@ -1,6 +1,7 @@
 //! Visible feedback for source control work: an animated spinner on the primary button while
 //! an operation runs, and the count of changed files on the activity bar icon.
 use super::*;
+use crate::app::window::paint::Paint;
 use std::time::{Duration, Instant};
 
 /// How long a busy mark is trusted; a lost completion event must not spin forever.
@@ -54,7 +55,7 @@ fn blend(from: u32, to: u32, t: f32) -> u32 {
 
 /// Draws a ring of dots whose brightness trails behind the head dot.
 pub(crate) fn draw_spinner(
-    renderer: &mut Renderer,
+    renderer: &mut impl Paint,
     x: f32,
     y: f32,
     size: f32,

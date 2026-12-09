@@ -6,13 +6,14 @@ use super::scm_ui::{
 };
 use super::*;
 use crate::app::plugins::vsix::ExtensionRow;
+use crate::app::window::paint::Paint;
 
 impl App {
     /// Draws one row of an extension source control. `metrics` is `[row height, line height,
     /// cell width, sidebar width]`.
     pub(super) fn draw_extension_scm_row(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &ScmListRow,
         extension: ExtensionRow,
         metrics: [f32; 4],

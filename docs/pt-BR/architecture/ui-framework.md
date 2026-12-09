@@ -49,6 +49,10 @@ Um commit do Graphite nunca contém arquivos do Vitral, só esse ponteiro.
 
 O Graphite adota o Vitral componente por componente, a partir do estágio 3 do Vitral (componentes básicos; veja o [roadmap do Vitral](https://github.com/BadTonho/vitral/blob/main/docs/pt-BR/roadmap/roadmap.md)). O Graphite é a primeira aplicação real do Vitral, então problemas na API aparecem cedo, enquanto a regra de uso geral do Vitral mantém fora das crates principais o que só um editor precisa. Componentes específicos de editor ficam no Graphite ou em crates opcionais do Vitral.
 
+### Views desenhadas pelo Graphite
+
+Algumas views do workbench, como o Controle de Código-Fonte, têm um desenho próprio detalhado (as faixas do grafo de commits, ícones feitos em uma grade de pixels). Elas são escritas sobre a trait `Paint` (`app/window/paint.rs`) em vez do renderer do Graphite. Com o chrome nativo, elas desenham em uma `DrawList`, que `vitral_chrome/painted.rs` mostra com elementos nativos: retângulos em canvases e textos, ícones e imagens como elementos. A view também marca seus controles com `Paint::region`; cada região vira um elemento que recebe o foco do teclado (Enter ou Espaço clicam nele, Shift+F10 abre o seu menu) e que leitores de tela anunciam pelo papel e pelo nome. O ponteiro, a roda do mouse e as teclas chegam ao Graphite no mesmo ponto do workbench de antes, então a view mantém todo o comportamento, e a entrada de texto passa para campos reais do Vitral, como a mensagem de commit.
+
 ## Verificações
 
 O framework tem build, lint e testes próprios:

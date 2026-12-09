@@ -9,11 +9,13 @@
 - As caixas de hover agora são nativas: o hover do servidor de linguagem e do depurador sob o cursor, os rótulos dos botões do Controle de Código-Fonte e o cartão de commit do Grafo, cujos links **[copy]** e do GitHub são botões de verdade. Caixas que só mostram informação deixam os cliques passarem para o editor embaixo.
 - Temas visuais podem fazer menus, diálogos e outras camadas esmaecerem e deslizarem ao aparecer com a nova configuração `motion`. O Graphite Simple as mantém instantâneas, e as camadas sempre aparecem na hora quando o sistema pede menos movimento.
 - O Explorador e a Estrutura agora são views nativas: as linhas mantêm os tamanhos e ícones de arquivo do Graphite (incluindo glifos de fontes de temas de ícones), leitores de tela as anunciam como árvores com o nível e o estado expandido de cada linha, e o nome de um arquivo novo ou renomeado é digitado em um campo de texto real, com seleção, área de transferência e desfazer. Cliques, arrastar e soltar entre pastas, a roda do mouse, o teclado e o menu do botão direito funcionam como antes.
+- O Controle de Código-Fonte agora é uma view nativa: botões, seções, arquivos e commits do Grafo são alcançados com Tab, acionados com Enter ou Espaço e anunciados por leitores de tela, e a mensagem de commit é um campo de texto real, com seleção, área de transferência, desfazer e suporte a métodos de entrada (Ctrl+Enter faz o commit, as setas percorrem o histórico de mensagens).
 
 ## Melhorias
 
 - O Graphite Simple não é mais um tema de cores separado: o nome agora seleciona o tema visual embutido, e o arquivo antigo do tema de cores é removido do perfil. Com a paleta escura e nenhum tema selecionado, o Graphite Simple fica ativo e `workbench.colorCustomizations` não altera mais as cores dele.
 - Os itens da Barra de Atividades podem ser alcançados com Tab e abertos com Enter ou Espaço, Shift+F10 abre o menu da barra pelo teclado, e leitores de tela anunciam a barra como uma lista de abas, a visão ativa como selecionada e os botões de configurações e de perfil pelo nome.
+- O seletor de branches do Controle de Código-Fonte (checkout, merge, rebase, excluir) agora abre na mesma caixa de entrada rápida da paleta de comandos, com seleção pelo mouse, pela roda e pelo teclado.
 
 ## Correções
 

@@ -15,6 +15,8 @@ pub(crate) enum QuickInputKind {
     Prompt,
     Symbols,
     Files,
+    /// The branches to check out, merge, rebase or delete.
+    Branches,
 }
 
 /// An icon at the start of a row.
@@ -79,6 +81,9 @@ impl App {
         }
         if self.go_picker.is_some() {
             return Some(QuickInputKind::Symbols);
+        }
+        if self.branch_picker {
+            return Some(QuickInputKind::Branches);
         }
         self.quick_open.as_ref().map(|_| QuickInputKind::Files)
     }
@@ -291,5 +296,26 @@ mod tests {
         assert_eq!(app.command_palette.as_ref().unwrap().selected, 0);
         app.quick_input_move_selection(2);
         assert_eq!(app.command_palette.as_ref().unwrap().selected, 2);
+    }
+
+    #[test]
+    fn the_branch_picker_is_a_quick_input_with_the_current_branch_selected() {
+        let (_dir, mut app) = app();
+        app.scm.snapshot.branch = Some("main".into());
+        app.scm.snapshot.branches = vec!["feature".into(), "main".into(), "release".into()];
+        app.open_branch_picker();
+        let view = app
+            .quick_input_view_with(1000.0, 20.0, 9.0)
+            .expect("the picker");
+        assert_eq!(view.kind, QuickInputKind::Branches);
+        let titles: Vec<_> = view.rows.iter().map(|row| row.head.clone()).collect();
+        assert!(titles.contains(&"release".to_owned()));
+        let selected = view.selected.expect("a selected row");
+        assert_eq!(view.rows[selected].head, "main");
+
+        app.quick_input_move_selection(1);
+        assert_eq!(app.branch_selected, selected + 1);
+        app.quick_input_dismiss();
+        assert!(!app.branch_picker && !app.quick_input_open());
     }
 }

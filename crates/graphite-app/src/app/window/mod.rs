@@ -17,6 +17,7 @@ pub(crate) mod input;
 pub(crate) use input::AppKeyEvent;
 pub(crate) mod layout;
 pub(crate) mod mouse;
+pub(crate) mod paint;
 pub(crate) mod sashes;
 mod secondary_sidebar;
 mod secondary_tabs;

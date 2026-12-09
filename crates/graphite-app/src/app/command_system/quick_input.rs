@@ -111,7 +111,10 @@ impl QuickInputModel {
 
 impl App {
     pub(crate) fn quick_input_open(&self) -> bool {
-        self.command_palette.is_some() || self.go_picker.is_some() || self.quick_open.is_some()
+        self.command_palette.is_some()
+            || self.go_picker.is_some()
+            || self.quick_open.is_some()
+            || self.branch_picker
     }
 
     /// The selected item and the number of items of the open picker.
@@ -127,6 +130,9 @@ impl App {
         if let Some(picker) = &self.go_picker {
             return Some((picker.selected, self.go_picker_rows().len()));
         }
+        if self.branch_picker {
+            return Some((self.branch_selected, self.branch_picker_entries().len()));
+        }
         let quick = self.quick_open.as_ref()?;
         Some((quick.index, quick.paths.len()))
     }
@@ -136,6 +142,8 @@ impl App {
             palette.selected = index;
         } else if let Some(picker) = self.go_picker.as_mut() {
             picker.selected = index;
+        } else if self.branch_picker {
+            self.branch_selected = index;
         } else if let Some(quick) = self.quick_open.as_mut() {
             quick.index = index;
         }
@@ -248,6 +256,39 @@ impl App {
                 rows,
             });
         }
+        if self.branch_picker {
+            let entries = self.branch_picker_entries();
+            let start = window_start(self.branch_selected, entries.len());
+            let rows: Vec<_> = entries
+                .iter()
+                .skip(start)
+                .take(MAX_ROWS)
+                .map(|branch| QuickInputRow {
+                    title: branch.clone(),
+                    detail: String::new(),
+                    enabled: true,
+                    icon: None,
+                    accessible: branch.clone(),
+                })
+                .collect();
+            return Some(QuickInputModel {
+                prefix: String::new(),
+                query: String::new(),
+                placeholder: self
+                    .t(self.branch_picker_action.prompt_key())
+                    .trim_end_matches(':')
+                    .to_owned(),
+                masked: false,
+                selected: self
+                    .branch_selected
+                    .checked_sub(start)
+                    .filter(|i| *i < rows.len()),
+                message: rows
+                    .is_empty()
+                    .then(|| self.t("quick_input.no_results").to_owned()),
+                rows,
+            });
+        }
         let quick = self.quick_open.as_ref()?;
         let start = window_start(quick.index, quick.paths.len());
         let rows: Vec<_> = quick
@@ -317,6 +358,8 @@ impl App {
             self.execute_command_palette_selection();
         } else if self.go_picker.is_some() {
             self.accept_go_picker();
+        } else if self.branch_picker {
+            self.confirm_branch_picker();
         } else if self.quick_open.is_some() {
             self.execute_quick_open_command("quickOpen.accept");
         }
@@ -345,6 +388,8 @@ impl App {
             self.cancel_extension_prompt();
         } else if self.go_picker.is_some() {
             self.go_picker = None;
+        } else if self.branch_picker {
+            self.close_branch_picker();
         } else if self.quick_open.is_some() {
             self.execute_quick_open_command("quickOpen.close");
         }

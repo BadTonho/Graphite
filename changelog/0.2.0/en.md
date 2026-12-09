@@ -9,11 +9,13 @@
 - Hover boxes are now native: the language server and debugger hover under the cursor, the labels of the Source Control buttons and the commit card of the Graph, whose **[copy]** and GitHub links are real buttons. Boxes that only show information let clicks through to the editor below.
 - Visual themes can make menus, dialogs and other layers fade and slide in with the new `motion` setting. Graphite Simple keeps them instant, and layers always appear at once when the system asks for less motion.
 - The Explorer and the Outline are now native views: rows keep Graphite's sizes and file icons (icon-theme font glyphs included), screen readers announce them as trees with each row's level and expanded state, and the name of a new or renamed file is typed in a real text field with selection, clipboard and undo. Clicks, drag and drop between folders, the wheel, the keyboard and the right-click menu work as before.
+- Source Control is now a native view: its buttons, sections, files and Graph commits can be reached with Tab, used with Enter or Space and are announced by screen readers, and the commit message is a real text field with selection, clipboard, undo and input method support (Ctrl+Enter commits, the arrows walk the message history).
 
 ## Improvements
 
 - Graphite Simple is no longer a separate color theme: the name now selects the built-in visual theme, and the old color theme file is removed from the profile. With the dark palette and no theme selected, Graphite Simple is active and `workbench.colorCustomizations` no longer changes its colors.
 - The Activity Bar items can be reached with Tab and opened with Enter or Space, Shift+F10 opens the bar's menu from the keyboard, and screen readers announce the bar as a tab list, the active view as selected and the settings and profile buttons by name.
+- The branch picker of Source Control (checkout, merge, rebase, delete) now opens in the same quick-input box as the command palette, with mouse, wheel and keyboard selection.
 
 ## Fixes
 

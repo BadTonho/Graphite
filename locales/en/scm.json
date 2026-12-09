@@ -172,6 +172,7 @@
   "scm.tip.pull_request": "Create Pull Request",
   "scm.tip.more": "More Actions...",
   "scm.tip.refresh": "Refresh",
+  "scm.tip.branch_picker": "Switch branch",
   "scm.tip.commit_options": "More Commit Actions...",
   "scm.tip.history": "View History",
   "scm.tip.stash": "Stash All Changes",

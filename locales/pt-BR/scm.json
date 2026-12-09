@@ -181,6 +181,7 @@
   "scm.tip.pull_request": "Criar Pull Request",
   "scm.tip.more": "Mais Ações...",
   "scm.tip.refresh": "Atualizar",
+  "scm.tip.branch_picker": "Trocar de branch",
   "scm.tip.commit_options": "Mais Ações de Commit...",
   "scm.tip.history": "Ver Histórico",
   "scm.tip.stash": "Guardar Todas as Alterações (Stash)",

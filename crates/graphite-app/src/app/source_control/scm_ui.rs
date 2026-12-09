@@ -1,6 +1,7 @@
 use super::command_execution::{deliver_command_event, CommandError};
 use super::scm_icons::{draw_scm_icon, ScmIcon};
 use super::*;
+use crate::app::window::paint::Paint;
 
 pub(super) fn scm_centered_text_x(x: f32, width: f32, text: &str, cell_width: f32) -> f32 {
     (x + (width - text.chars().count() as f32 * cell_width) * 0.5).max(x)
@@ -557,7 +558,7 @@ pub(super) fn scm_icon_color(color: u32) -> u32 {
 }
 
 /// Hover background of an icon button. Idle buttons draw no frame, only their icon.
-pub(super) fn draw_scm_control_slot(renderer: &mut Renderer, bounds: ScmRect, hovered: bool) {
+pub(super) fn draw_scm_control_slot(renderer: &mut impl Paint, bounds: ScmRect, hovered: bool) {
     if !hovered {
         return;
     }
@@ -1449,9 +1450,32 @@ impl App {
         }
     }
 
+    /// The text of the commit button: what it does, or what is running.
+    pub(crate) fn scm_primary_label(&self) -> String {
+        if let Some((kind, _)) = self.scm_busy_state() {
+            return self.scm_busy_label(kind).to_owned();
+        }
+        match self.scm_primary_action() {
+            ScmPrimaryAction::Commit => self.t("scm.sidebar.commit").to_owned(),
+            ScmPrimaryAction::PublishRepository | ScmPrimaryAction::PublishBranch => {
+                self.t("scm.sidebar.publish").to_owned()
+            }
+            ScmPrimaryAction::Sync { ahead, behind } => {
+                let mut label = self.t("scm.sidebar.sync").to_owned();
+                if behind > 0 {
+                    label.push_str(&format!(" {behind}↓"));
+                }
+                if ahead > 0 {
+                    label.push_str(&format!(" {ahead}↑"));
+                }
+                label
+            }
+        }
+    }
+
     pub(crate) fn draw_scm_sidebar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         height: f32,
         line_height: f32,
         cell_width: f32,
@@ -1679,27 +1703,8 @@ impl App {
                 if commit_enabled { rgb(0xffffff) } else { dim },
             );
         }
-        let commit_label = match primary {
-            ScmPrimaryAction::Commit => self.t("scm.sidebar.commit").to_owned(),
-            ScmPrimaryAction::PublishRepository | ScmPrimaryAction::PublishBranch => {
-                self.t("scm.sidebar.publish").to_owned()
-            }
-            ScmPrimaryAction::Sync { ahead, behind } => {
-                let mut label = self.t("scm.sidebar.sync").to_owned();
-                if behind > 0 {
-                    label.push_str(&format!(" {behind}↓"));
-                }
-                if ahead > 0 {
-                    label.push_str(&format!(" {ahead}↑"));
-                }
-                label
-            }
-        };
         let busy = self.scm_busy_state();
-        let commit_label = match busy {
-            Some((kind, _)) => self.scm_busy_label(kind).to_owned(),
-            None => commit_label,
-        };
+        let commit_label = self.scm_primary_label();
         let commit_color = if commit_enabled || busy.is_some() {
             rgb(0xffffff)
         } else {
@@ -2141,50 +2146,6 @@ impl App {
                     metric,
                     sidebar_width + PAD,
                     line_height * (start + index as f32 + 1.0),
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-        }
-        if self.branch_picker {
-            let box_width = 420.0f32.min(width - PAD * 2.0);
-            let entries = self.branch_picker_entries();
-            let box_height = (entries.len().min(12) as f32 + 1.5) * line_height;
-            let x = (width - box_width) / 2.0;
-            let y = (height - box_height) / 2.0;
-            renderer.draw_rect(
-                x,
-                y,
-                box_width,
-                box_height,
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            renderer.draw_text(
-                self.t(self.branch_picker_action.prompt_key()),
-                x + PAD,
-                y + PAD,
-                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-            );
-            // Show the 12 entries around the selection, so a long list can be scrolled with the
-            // arrow keys.
-            let first = self
-                .branch_selected
-                .saturating_sub(11)
-                .min(entries.len().saturating_sub(12));
-            for (index, branch) in entries.iter().enumerate().skip(first).take(12) {
-                let row_y = y + line_height * ((index - first) as f32 + 1.2);
-                if index == self.branch_selected {
-                    renderer.draw_rect(
-                        x,
-                        row_y,
-                        box_width,
-                        line_height,
-                        rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                    );
-                }
-                renderer.draw_text(
-                    branch,
-                    x + PAD,
-                    row_y,
                     rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
                 );
             }

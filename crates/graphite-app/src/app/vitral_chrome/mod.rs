@@ -13,7 +13,9 @@ pub(crate) mod look;
 pub(crate) mod menus;
 pub(crate) mod notices;
 pub(crate) mod outline;
+pub(crate) mod painted;
 pub(crate) mod quick_input;
+pub(crate) mod scm;
 pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
@@ -26,9 +28,11 @@ use crate::app::menus::menu_bar::TitlebarGeometry;
 use crate::app::menus::workbench_dialog_view::DialogView;
 use crate::app::navigation::explorer_view::ExplorerView;
 use crate::app::phase4_tools::StatusSegment;
+use crate::app::source_control::scm_native::CommitFieldView;
 use crate::app::source_control::scm_tooltips::ScmTipView;
 use crate::app::vitral_bridge::VitralBridge;
 use crate::app::window::activity_bar_view::{ActivityBarView, BarDragGhostView};
+use crate::app::window::paint::PaintedView;
 use crate::app::window::workspace_trust_banner::TrustBannerView;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -104,6 +108,9 @@ pub(crate) struct ChromeState {
     pub explorer: Signal<Option<ExplorerView>>,
     /// The outline, while it is the secondary side bar's view.
     pub outline: Signal<Option<OutlineView>>,
+    /// Source Control, while it is the primary side bar's view, and its commit message.
+    pub scm: Signal<Option<PaintedView>>,
+    pub scm_commit: Signal<Option<CommitFieldView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -140,6 +147,8 @@ impl ChromeState {
             scm_tip: signal(None),
             explorer: signal(None),
             outline: signal(None),
+            scm: signal(None),
+            scm_commit: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -181,6 +190,9 @@ impl ChromeState {
             .vitral_window
             .as_ref()
             .is_some_and(WindowHandle::is_maximized);
+        let (scm, scm_commit) = app
+            .scm_panel_view()
+            .map_or((None, None), |view| (Some(view.painted), view.commit_field));
         let line_height = app
             .viewport_line_height()
             .map_or(app.font_size * 1.4, |height| height / scale);
@@ -222,6 +234,8 @@ impl ChromeState {
             set_if_changed(self.scm_tip, app.scm_tip_view());
             set_if_changed(self.explorer, app.explorer_view());
             set_if_changed(self.outline, app.outline_view());
+            set_if_changed(self.scm, scm);
+            set_if_changed(self.scm_commit, scm_commit);
             set_if_changed(self.scale, scale);
         });
     }
@@ -271,6 +285,7 @@ pub(crate) fn build_workbench_shell(
             content.grow(1.0).into_element(),
             explorer::build_explorer(Rc::clone(&app), chrome.clone(), surface).into_element(),
             outline::build_outline(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            scm::build_scm(Rc::clone(&app), chrome.clone(), surface).into_element(),
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface)
                 .into_element(),
             activity_bar::build_drag_ghost(chrome.clone()).into_element(),

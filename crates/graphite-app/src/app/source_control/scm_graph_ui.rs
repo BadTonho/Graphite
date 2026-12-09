@@ -3,6 +3,7 @@
 use super::scm_icons::{draw_scm_icon, ScmIcon};
 use super::scm_ui::{ScmListRow, ScmRect};
 use super::*;
+use crate::app::window::paint::Paint;
 use crate::vcs::scm_graph::{self, GraphEdge, GraphRef};
 
 const LANE_PALETTE: [u32; 6] = [
@@ -59,13 +60,13 @@ pub(crate) fn disc_rows(radius: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
-fn draw_disc(renderer: &mut Renderer, cx: f32, cy: f32, radius: f32, color: Color) {
+fn draw_disc(renderer: &mut impl Paint, cx: f32, cy: f32, radius: f32, color: Color) {
     for (dy, half) in disc_rows(radius) {
         renderer.draw_rect(cx - half, cy + dy - 0.5, half * 2.0, 1.0, color);
     }
 }
 
-fn draw_stepped_edge(renderer: &mut Renderer, x0: f32, y0: f32, x1: f32, y1: f32, color: Color) {
+fn draw_stepped_edge(renderer: &mut impl Paint, x0: f32, y0: f32, x1: f32, y1: f32, color: Color) {
     let thickness = 1.6;
     if (x0 - x1).abs() < 0.5 {
         renderer.draw_rect(
@@ -113,7 +114,7 @@ fn compact_ref_label(label: &str, max_chars: usize) -> String {
 
 #[allow(clippy::too_many_arguments)]
 fn draw_ref_badge(
-    renderer: &mut Renderer,
+    renderer: &mut impl Paint,
     label: &str,
     right_x: f32,
     row_top: f32,
@@ -385,7 +386,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_scm_graph_header(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &ScmListRow,
         collapsed: bool,
         row_h: f32,
@@ -445,7 +446,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_scm_graph_commit_row(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &ScmListRow,
         index: usize,
         row_h: f32,
@@ -564,7 +565,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_scm_graph_commit_file_row(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &super::scm_ui::ScmListRow,
         commit_index: usize,
         file_index: usize,

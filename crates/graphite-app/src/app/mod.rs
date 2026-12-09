@@ -3,8 +3,8 @@ use super::*;
 // Feature areas. Each group re-exports the modules other code reaches via `app::<name>`.
 mod window;
 pub(crate) use window::{
-    accessibility, activity_bar, bar_drag, clipboard, context_keys, focus_regions, layout, sashes,
-    theme, titlebar_layout_controls, workbench_mode, AppKeyEvent,
+    accessibility, activity_bar, bar_drag, clipboard, context_keys, focus_regions, layout, paint,
+    sashes, theme, titlebar_layout_controls, workbench_mode, AppKeyEvent,
 };
 mod menus;
 pub(crate) use menus::{

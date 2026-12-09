@@ -21,7 +21,7 @@ use vitral::prelude::{
     GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice, View,
 };
 use vitral::view::{
-    Code, CursorIcon, Key, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation,
+    Code, CursorIcon, Key, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation, WheelEvent,
 };
 use vitral::WindowOptions;
 
@@ -394,8 +394,93 @@ impl PlatformExtension for VitralHostExtension {
     }
 }
 
+/// The pointer moved to `(px, py)`, physical pixels of the workbench: hovers, open menus and
+/// drags follow it. Returns the pointer shape Graphite asks for there.
+pub(crate) fn pointer_moved(
+    app: &mut crate::App,
+    (px, py): (f32, f32),
+    surface: GpuSurfaceHandle,
+) -> winit::window::CursorIcon {
+    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+    let shape = app.workbench_cursor(px, py);
+    if let Some((window_width, window_height)) = app.viewport_size() {
+        app.workbench_menu_pointer_moved(px, py);
+        app.activity_bar_menu_pointer_moved(px, py, window_width);
+        app.settings_menu_pointer_moved(px, py, window_width, window_height);
+        app.profile_menu_pointer_moved(px, py);
+        app.terminal_toolbar_menu_pointer_moved(px, py);
+        app.explorer_context_menu_pointer_moved(px, py);
+        app.plugin_context_menu_pointer_moved(px, py);
+        app.scm_graph_menu_pointer_moved(px, py);
+        app.scm_more_menu_pointer_moved(px, py);
+        if app.bar_drag_pointer_moved(px, py) {
+            surface.request_redraw();
+        }
+    }
+    if app.titlebar_pointer_moved(px, py) {
+        surface.request_redraw();
+        return shape;
+    }
+    if app.secondary_resize_dragging {
+        app.resize_secondary_sidebar_from_pointer(px);
+        surface.request_redraw();
+    } else if app.sidebar_resize_dragging {
+        app.resize_sidebar_from_pointer(px);
+        surface.request_redraw();
+    } else if app.panel_resize_dragging {
+        app.resize_terminal_panel_from_pointer(py);
+        surface.request_redraw();
+    } else if app.scm.graph_resize_dragging {
+        app.resize_scm_graph_from_pointer(py);
+        surface.request_redraw();
+    } else if app.selecting {
+        app.drag_select();
+        surface.request_redraw();
+    } else if app.quick_input_open() || app.workbench_menu.is_some() {
+        surface.request_redraw();
+    }
+    shape
+}
+
+/// A button pressed at `(px, py)`, physical pixels of the workbench.
+pub(crate) fn pointer_pressed(
+    app: &mut crate::App,
+    (px, py): (f32, f32),
+    button: Option<MouseButton>,
+) {
+    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+    match button {
+        Some(MouseButton::Left) => app.handle_mouse_left_pressed(),
+        Some(MouseButton::Right) => app.handle_mouse_right_pressed(),
+        _ => {}
+    }
+}
+
+/// A button released at `(px, py)`, physical pixels of the workbench. Returns the pointer
+/// shape Graphite asks for there.
+pub(crate) fn pointer_released(
+    app: &mut crate::App,
+    (px, py): (f32, f32),
+    button: Option<MouseButton>,
+) -> winit::window::CursorIcon {
+    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+    if button == Some(MouseButton::Left) {
+        app.handle_mouse_left_released();
+    }
+    app.workbench_cursor(px, py)
+}
+
+/// The wheel turned over `(px, py)`, physical pixels of the workbench.
+pub(crate) fn wheel_scrolled(app: &mut crate::App, (px, py): (f32, f32), event: &WheelEvent) {
+    let scale = app.sidebar_scale_factor.max(0.5);
+    app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+    let (delta, lines) = vitral_scroll_to_winit(event.delta, scale);
+    app.scroll_workbench_editor(delta, lines);
+}
+
 /// Shows `shape`, Graphite's pointer shape, over the viewport.
-fn update_cursor(cursor: Signal<CursorIcon>, shape: winit::window::CursorIcon) {
+pub(crate) fn update_cursor(cursor: Signal<CursorIcon>, shape: winit::window::CursorIcon) {
     let next = vitral_cursor(shape);
     if cursor.get_untracked() != next {
         cursor.set(next);
@@ -509,96 +594,34 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
                 .on_pointer_move(move |event| {
                     if let Ok(mut app) = move_app.try_borrow_mut() {
                         app.vitral_surface_origin = surface_origin(event);
-                        let scale = f64::from(app.sidebar_scale_factor.max(0.5));
-                        let pos = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.local.x) * scale,
-                            f64::from(event.local.y) * scale,
-                        );
-                        app.mouse = pos;
-                        let (px, py) = (pos.x as f32, pos.y as f32);
-                        update_cursor(cursor, app.workbench_cursor(px, py));
-                        if let Some((window_width, window_height)) = app.viewport_size() {
-                            app.workbench_menu_pointer_moved(px, py);
-                            app.activity_bar_menu_pointer_moved(px, py, window_width);
-                            app.settings_menu_pointer_moved(px, py, window_width, window_height);
-                            app.profile_menu_pointer_moved(px, py);
-                            app.terminal_toolbar_menu_pointer_moved(px, py);
-                            app.explorer_context_menu_pointer_moved(px, py);
-                            app.plugin_context_menu_pointer_moved(px, py);
-                            app.scm_graph_menu_pointer_moved(px, py);
-                            app.scm_more_menu_pointer_moved(px, py);
-                            if app.bar_drag_pointer_moved(px, py) {
-                                view_surface.request_redraw();
-                            }
-                        }
-                        if app.titlebar_pointer_moved(px, py) {
-                            view_surface.request_redraw();
-                            return;
-                        }
-                        if app.secondary_resize_dragging {
-                            app.resize_secondary_sidebar_from_pointer(px);
-                            view_surface.request_redraw();
-                        } else if app.sidebar_resize_dragging {
-                            app.resize_sidebar_from_pointer(px);
-                            view_surface.request_redraw();
-                        } else if app.panel_resize_dragging {
-                            app.resize_terminal_panel_from_pointer(py);
-                            view_surface.request_redraw();
-                        } else if app.scm.graph_resize_dragging {
-                            app.resize_scm_graph_from_pointer(py);
-                            view_surface.request_redraw();
-                        } else if app.selecting {
-                            app.drag_select();
-                            view_surface.request_redraw();
-                        } else if app.quick_input_open() || app.workbench_menu.is_some() {
-                            view_surface.request_redraw();
-                        }
+                        let scale = app.sidebar_scale_factor.max(0.5);
+                        let point = (event.local.x * scale, event.local.y * scale);
+                        update_cursor(cursor, pointer_moved(&mut app, point, view_surface));
                     }
                 })
                 .on_pointer_down(move |event| {
                     focus_handle.focus();
                     if let Ok(mut app) = down_app.try_borrow_mut() {
                         app.vitral_surface_origin = surface_origin(event);
-                        let scale = f64::from(app.sidebar_scale_factor.max(0.5));
-                        app.mouse = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.local.x) * scale,
-                            f64::from(event.local.y) * scale,
-                        );
-                        match event.button {
-                            Some(MouseButton::Left) => app.handle_mouse_left_pressed(),
-                            Some(MouseButton::Right) => app.handle_mouse_right_pressed(),
-                            _ => {}
-                        }
+                        let scale = app.sidebar_scale_factor.max(0.5);
+                        let point = (event.local.x * scale, event.local.y * scale);
+                        pointer_pressed(&mut app, point, event.button);
                         view_surface.request_redraw();
                     }
                 })
                 .on_pointer_up(move |event| {
                     if let Ok(mut app) = up_app.try_borrow_mut() {
-                        let scale = f64::from(app.sidebar_scale_factor.max(0.5));
-                        app.mouse = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.local.x) * scale,
-                            f64::from(event.local.y) * scale,
-                        );
-                        if event.button == Some(MouseButton::Left) {
-                            app.handle_mouse_left_released();
-                            view_surface.request_redraw();
-                        }
-                        update_cursor(
-                            cursor,
-                            app.workbench_cursor(app.mouse.x as f32, app.mouse.y as f32),
-                        );
+                        let scale = app.sidebar_scale_factor.max(0.5);
+                        let point = (event.local.x * scale, event.local.y * scale);
+                        update_cursor(cursor, pointer_released(&mut app, point, event.button));
+                        view_surface.request_redraw();
                     }
                 })
                 .on_wheel(move |event| {
                     if let Ok(mut app) = wheel_app.try_borrow_mut() {
                         let scale = app.sidebar_scale_factor.max(0.5);
-                        app.modifiers = vitral_modifiers_to_winit(event.modifiers);
-                        app.mouse = winit::dpi::PhysicalPosition::new(
-                            f64::from(event.local.x) * f64::from(scale),
-                            f64::from(event.local.y) * f64::from(scale),
-                        );
-                        let (delta, lines) = vitral_scroll_to_winit(event.delta, scale);
-                        app.scroll_workbench_editor(delta, lines);
+                        let point = (event.local.x * scale, event.local.y * scale);
+                        wheel_scrolled(&mut app, point, event);
                         view_surface.request_redraw();
                         return Propagation::Stop;
                     }

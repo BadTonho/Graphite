@@ -2,6 +2,7 @@
 
 use super::scm_ui::{scm_centered_text_x, ScmRect};
 use super::*;
+use crate::app::window::paint::Paint;
 
 #[derive(Clone, Debug)]
 pub(crate) struct ScmWelcomeLayout {
@@ -117,9 +118,9 @@ impl App {
         super::plugins::drawing::open_external_https("https://github.com/new");
     }
 
-    pub(crate) fn draw_scm_welcome_view(
+    pub(crate) fn draw_scm_welcome_view<P: Paint>(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut P,
         sidebar_width: f32,
         height: f32,
         row_h: f32,
@@ -154,12 +155,14 @@ impl App {
             renderer.draw_text(line, left, *y, text);
         }
 
-        let mx = self.gpu.as_ref().map_or(self.mouse.x as f32, |gpu| {
-            self.sidebar_local_x(self.mouse.x as f32, gpu.renderer.size().0)
-        });
+        let mx = self
+            .viewport_geometry()
+            .map_or(self.mouse.x as f32, |(width, ..)| {
+                self.sidebar_local_x(self.mouse.x as f32, width)
+            });
         let my = self.sidebar_local_y(self.mouse.y as f32);
 
-        let draw_button = |renderer: &mut Renderer, rect: ScmRect, label: &str| {
+        let draw_button = |renderer: &mut P, rect: ScmRect, label: &str| {
             let hovered = rect.contains(mx, my);
             renderer.draw_rect(
                 rect.x,

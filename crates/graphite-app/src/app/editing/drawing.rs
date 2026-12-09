@@ -52,7 +52,11 @@ impl App {
         );
         // The native chrome draws the explorer itself, over the side bar's background, leaving
         // the edge the side bar is resized by.
-        if self.vitral_chrome_active && self.explorer_shown() {
+        if self.vitral_chrome_active
+            && !self.zen_mode
+            && self.view_preferences.primary_sidebar_visible
+            && !self.plugins.visible
+        {
             r.draw_rect(
                 ACTIVITY_BAR_WIDTH,
                 0.0,
@@ -65,7 +69,7 @@ impl App {
         if !self.zen_mode
             && self.view_preferences.primary_sidebar_visible
             && !self.plugins.visible
-            && !(self.vitral_chrome_active && self.explorer_shown())
+            && !self.vitral_chrome_active
         {
             r.draw_rect(
                 ACTIVITY_BAR_WIDTH,
@@ -236,7 +240,8 @@ impl App {
             r.draw_rect(0.0, 0.0, w, h, rgb(Theme::color(Theme::BG, 0xffffff)));
         } else {
             self.draw_plugins_sidebar(r, h, sidebar_lh, cw);
-            if self.scm.visible {
+            // The native chrome shows Source Control itself.
+            if self.scm.visible && !(self.vitral_chrome_active && self.scm_shown()) {
                 self.draw_scm_sidebar(r, h, sidebar_lh, cw);
             }
             self.draw_plugin_activity_sidebar(r, h, sidebar_lh, cw);
