@@ -50,3 +50,8 @@
 - With the native chrome, Page Up and Page Down in the Explorer move by the rows that actually fit in the side bar.
 - With the native chrome, clicks in the Extensions view and the extension detail pages work again, the **Install from VSIX** file picker opens, and the terminal toolbar menus stay inside the window.
 - With the native chrome, the mouse wheel scrolls what is under the pointer again (terminal, Source Control, Extensions, the debug panel, the Process Explorer and open pickers) instead of always scrolling the editor.
+- F10 runs Step Over again; before, it opened a hidden menu and took the arrow keys away from the editor.
+- Customize Layout, from the command palette, opens the layout menu under its title bar button again.
+- The Run menu reads the launch configuration each time it opens, so **Start Debugging** follows edits to `launch.json` without restarting Graphite.
+- A click in the editor closes an open picker, such as the command palette, again.
+- A click near the bottom of the editor is no longer taken for a click on the status bar.

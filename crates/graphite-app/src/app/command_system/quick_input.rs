@@ -54,19 +54,6 @@ impl QuickInputLayout {
     pub(crate) fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
     }
-
-    /// The visible row under a pointer position, if it is over the list.
-    pub(crate) fn row_at(&self, x: f32, y: f32, rows: usize) -> Option<usize> {
-        if !self.contains(x, y) {
-            return None;
-        }
-        let offset = y - self.y - self.header;
-        if offset < 0.0 {
-            return None;
-        }
-        let index = (offset / self.row).floor() as usize;
-        (index < rows.min(MAX_ROWS)).then_some(index)
-    }
 }
 
 /// First visible item so that `selected` stays on screen.
@@ -88,7 +75,6 @@ pub(crate) struct QuickInputRow {
 
 pub(crate) struct QuickInputModel {
     pub prefix: String,
-    pub query: String,
     pub placeholder: String,
     pub masked: bool,
     pub rows: Vec<QuickInputRow>,
@@ -150,7 +136,6 @@ impl App {
     }
 
     pub(crate) fn quick_input_model(&self) -> Option<QuickInputModel> {
-        let preedit = self.editor_groups.active_view().ime_preedit.clone();
         if let Some(palette) = &self.command_palette {
             let matching: Vec<_> = palette
                 .items
@@ -184,7 +169,6 @@ impl App {
             };
             return Some(QuickInputModel {
                 prefix,
-                query: format!("{}{preedit}", palette.query),
                 placeholder,
                 masked,
                 selected: palette
@@ -245,7 +229,6 @@ impl App {
             };
             return Some(QuickInputModel {
                 prefix: prefix.to_owned(),
-                query: format!("{}{preedit}", picker.query),
                 placeholder: self.t(prompt_key).trim_end_matches(':').to_owned(),
                 masked: false,
                 selected: picker
@@ -273,7 +256,6 @@ impl App {
                 .collect();
             return Some(QuickInputModel {
                 prefix: String::new(),
-                query: String::new(),
                 placeholder: self
                     .t(self.branch_picker_action.prompt_key())
                     .trim_end_matches(':')
@@ -316,7 +298,6 @@ impl App {
             .collect();
         Some(QuickInputModel {
             prefix: String::new(),
-            query: format!("{}{preedit}", quick.query),
             placeholder: self.t("quick_input.placeholder.files").to_owned(),
             masked: false,
             selected: quick.index.checked_sub(start).filter(|i| *i < rows.len()),
@@ -379,48 +360,6 @@ impl App {
         true
     }
 
-    /// Closes the open picker without running anything.
-    pub(crate) fn quick_input_dismiss(&mut self) {
-        if self.command_center.is_some() {
-            self.close_command_center();
-        } else if self.command_palette.is_some() {
-            self.command_palette = None;
-            self.cancel_extension_prompt();
-        } else if self.go_picker.is_some() {
-            self.go_picker = None;
-        } else if self.branch_picker {
-            self.close_branch_picker();
-        } else if self.quick_open.is_some() {
-            self.execute_quick_open_command("quickOpen.close");
-        }
-    }
-
-    /// A left click while a picker is open. Returns true when the click was inside the box and
-    /// is fully handled; a click outside closes the picker and is left to the rest of the UI.
-    pub(crate) fn quick_input_click(
-        &mut self,
-        x: f32,
-        y: f32,
-        window_width: f32,
-        line_height: f32,
-    ) -> bool {
-        let Some(model) = self.quick_input_model() else {
-            if self.command_center.is_some() {
-                self.quick_input_dismiss();
-            }
-            return false;
-        };
-        let layout = self.quick_input_layout(window_width, line_height, model.layout_rows());
-        if !layout.contains(x, y) {
-            self.quick_input_dismiss();
-            return false;
-        }
-        if let Some(row) = layout.row_at(x, y, model.rows.len()) {
-            self.quick_input_accept_row(row);
-        }
-        true
-    }
-
     /// Mouse wheel over the box moves the selection. Returns true when it consumed the event.
     pub(crate) fn quick_input_scroll(
         &mut self,
@@ -451,6 +390,22 @@ impl App {
 
     /// Replaces the typed text of the open picker, as the native input field reports it after
     /// each edit, and refreshes its items as typing does.
+    /// Closes the open picker without running anything.
+    pub(crate) fn quick_input_dismiss(&mut self) {
+        if self.command_center.is_some() {
+            self.close_command_center();
+        } else if self.command_palette.is_some() {
+            self.command_palette = None;
+            self.cancel_extension_prompt();
+        } else if self.go_picker.is_some() {
+            self.go_picker = None;
+        } else if self.branch_picker {
+            self.close_branch_picker();
+        } else if self.quick_open.is_some() {
+            self.execute_quick_open_command("quickOpen.close");
+        }
+    }
+
     pub(crate) fn quick_input_set_query(&mut self, text: &str) {
         if let Some(palette) = self.command_palette.as_mut() {
             if palette.query != text {
@@ -466,188 +421,6 @@ impl App {
             if quick.query != text {
                 quick.query = text.to_owned();
                 self.request_quick_open();
-            }
-        }
-    }
-
-    pub(crate) fn draw_quick_input(
-        &self,
-        r: &mut Renderer,
-        window_width: f32,
-        line_height: f32,
-        char_width: f32,
-    ) {
-        let Some(model) = self.quick_input_model() else {
-            return;
-        };
-        let lh = line_height;
-        let layout = self.quick_input_layout(window_width, lh, model.layout_rows());
-        let (x, y, width) = (layout.x, layout.y, layout.width);
-        let pad = layout.pad;
-        let text = rgb(Theme::color(Theme::TEXT, 0x1e1e1e));
-        let dim = rgb(Theme::color(Theme::DIM, 0x616161));
-        r.draw_rect(
-            x - 4.0,
-            y,
-            width + 8.0,
-            layout.height + 6.0,
-            [0.0, 0.0, 0.0, 0.18],
-        );
-        r.draw_rect(
-            x - 2.0,
-            y,
-            width + 4.0,
-            layout.height + 3.0,
-            [0.0, 0.0, 0.0, 0.22],
-        );
-        r.draw_rect(
-            x - 1.0,
-            y - 1.0,
-            width + 2.0,
-            layout.height + 2.0,
-            rgb(Theme::color(0x454545, 0xc8c8c8)),
-        );
-        r.draw_rect(
-            x,
-            y,
-            width,
-            layout.height,
-            rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-        );
-
-        // Input box.
-        let (box_x, box_y, box_w, box_h) = (x + pad, y + pad, width - pad * 2.0, lh * 1.5);
-        r.draw_rect(
-            box_x - 1.0,
-            box_y - 1.0,
-            box_w + 2.0,
-            box_h + 2.0,
-            rgb(Theme::color(Theme::STATUS, 0x005a9e)),
-        );
-        r.draw_rect(
-            box_x,
-            box_y,
-            box_w,
-            box_h,
-            rgb(Theme::color(0x3c3c3c, 0xffffff)),
-        );
-        let text_y = box_y + (box_h - lh) * 0.5;
-        let text_x = box_x + pad;
-        let shown = if model.masked {
-            "•".repeat(model.query.chars().count())
-        } else {
-            model.query.clone()
-        };
-        let typed = format!("{}{}", model.prefix, shown);
-        let typed_width = typed.chars().count() as f32 * char_width;
-        let available = (box_w - pad * 2.0).max(char_width);
-        if typed.is_empty() {
-            r.draw_text(
-                &Self::help_menu_visible_label(&model.placeholder, char_width, available),
-                text_x + 2.0,
-                text_y,
-                dim,
-            );
-            r.draw_rect(text_x, text_y + lh * 0.08, 1.5, lh * 0.84, text);
-        } else {
-            r.draw_text(
-                &Self::help_menu_visible_label(&typed, char_width, available),
-                text_x,
-                text_y,
-                text,
-            );
-            if typed_width < available {
-                r.draw_rect(
-                    text_x + typed_width,
-                    text_y + lh * 0.08,
-                    1.5,
-                    lh * 0.84,
-                    text,
-                );
-            }
-        }
-
-        // Rows.
-        let list_y = y + layout.header;
-        if model.rows.is_empty() {
-            if let Some(message) = &model.message {
-                r.draw_text(
-                    &Self::help_menu_visible_label(message, char_width, width - pad * 4.0),
-                    x + pad * 2.0,
-                    list_y + (layout.row - lh) * 0.5,
-                    dim,
-                );
-            }
-            return;
-        }
-        let hovered = layout.row_at(self.mouse.x as f32, self.mouse.y as f32, model.rows.len());
-        let query = self.quick_input_highlight_query().to_lowercase();
-        for (index, row) in model.rows.iter().enumerate() {
-            let row_y = list_y + layout.row * index as f32;
-            if Some(index) == model.selected {
-                r.draw_rect(
-                    x,
-                    row_y,
-                    width,
-                    layout.row,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                );
-            } else if Some(index) == hovered {
-                let [red, green, blue, _] = rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff));
-                r.draw_rect(x, row_y, width, layout.row, [red, green, blue, 0.55]);
-            }
-            let item_y = row_y + (layout.row - lh) * 0.5;
-            let mut left = x + pad * 2.0;
-            if let Some(path) = &row.icon {
-                let icon_size = (lh * 0.85).round();
-                crate::icon_theme::draw(
-                    r,
-                    &crate::icon_theme::for_path(path),
-                    left,
-                    row_y + (layout.row - icon_size) * 0.5,
-                    icon_size,
-                    |color| color,
-                );
-                left += icon_size + pad;
-            }
-            let inner_right = x + width - pad * 2.0;
-            let detail_chars = row.detail.chars().count();
-            let detail_max = ((inner_right - left) * 0.45 / char_width).floor() as usize;
-            let detail = if detail_chars > detail_max {
-                Self::help_menu_visible_label(
-                    &row.detail,
-                    char_width,
-                    detail_max as f32 * char_width,
-                )
-            } else {
-                row.detail.clone()
-            };
-            let detail_width = detail.chars().count() as f32 * char_width;
-            if !detail.is_empty() {
-                r.draw_text(&detail, inner_right - detail_width, item_y, dim);
-            }
-            let title_room = (inner_right - left - detail_width - pad * 2.0).max(char_width);
-            let title = Self::help_menu_visible_label(&row.title, char_width, title_room);
-            let base = if row.enabled { text } else { dim };
-            let (head, matched, tail) = split_match(&title, &query);
-            let mut cursor = left;
-            for (segment, color) in [
-                (head, base),
-                (
-                    matched,
-                    if row.enabled {
-                        rgb(Theme::color(0x2aaaff, 0x0066bf))
-                    } else {
-                        dim
-                    },
-                ),
-                (tail, base),
-            ] {
-                if segment.is_empty() {
-                    continue;
-                }
-                r.draw_text(segment, cursor, item_y, color);
-                cursor += segment.chars().count() as f32 * char_width;
             }
         }
     }
@@ -696,19 +469,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layout_is_centered_and_rows_map_to_pixels() {
-        let layout = QuickInputLayout::new(1000.0, 30.0, 20.0, 1.0, 3);
-        assert_eq!(layout.width, 600.0);
-        assert_eq!(layout.x, 200.0);
-        let first = layout.y + layout.header + 1.0;
-        assert_eq!(layout.row_at(500.0, first, 3), Some(0));
-        assert_eq!(layout.row_at(500.0, first + layout.row, 3), Some(1));
-        assert_eq!(layout.row_at(500.0, first + layout.row * 3.0, 3), None);
-        assert_eq!(layout.row_at(500.0, layout.y + 2.0, 3), None);
-        assert_eq!(layout.row_at(100.0, first, 3), None);
-    }
-
-    #[test]
     fn layout_shrinks_to_narrow_windows_and_caps_rows() {
         let layout = QuickInputLayout::new(300.0, 0.0, 20.0, 1.0, 99);
         assert_eq!(layout.width, 284.0);
@@ -742,54 +502,13 @@ mod tests {
     }
 
     #[test]
-    fn clicking_a_palette_row_runs_that_command() {
-        let (dir, mut app) = app();
-        app.workspace_trust =
-            Some(crate::app::phase5::WorkspaceTrust::open(dir.path().join("trust.json")).unwrap());
-        app.open_command_palette();
-        app.command_palette.as_mut().unwrap().query = "graphite.security.trustWorkspace".into();
-        let model = app.quick_input_model().unwrap();
-        assert_eq!(model.rows.len(), 1);
-        let layout = app.quick_input_layout(1000.0, 20.0, model.layout_rows());
-        let y = layout.y + layout.header + layout.row * 0.5;
-        assert!(app.quick_input_click(500.0, y, 1000.0, 20.0));
-        assert!(app.command_palette.is_none());
-        assert!(app
-            .workspace_trust
-            .as_ref()
-            .unwrap()
-            .is_trusted(app.tree.root()));
-    }
-
-    #[test]
-    fn clicking_outside_closes_the_picker_and_is_not_consumed() {
+    fn a_press_in_the_workbench_closes_the_picker() {
         let (_dir, mut app) = app();
+        app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         app.open_command_palette();
-        assert!(!app.quick_input_click(5.0, 700.0, 1000.0, 20.0));
+        app.mouse = winit::dpi::PhysicalPosition::new(500.0, 400.0);
+        app.click();
         assert!(app.command_palette.is_none());
-    }
-
-    #[test]
-    fn clicking_the_input_area_keeps_the_picker_open() {
-        let (_dir, mut app) = app();
-        app.open_command_palette();
-        let layout = app.quick_input_layout(1000.0, 20.0, MAX_ROWS);
-        assert!(app.quick_input_click(500.0, layout.y + 3.0, 1000.0, 20.0));
-        assert!(app.command_palette.is_some());
-    }
-
-    #[test]
-    fn clicking_a_file_row_opens_it() {
-        let (dir, mut app) = app();
-        std::fs::write(dir.path().join("hello.rs"), "fn main() {}\n").unwrap();
-        app.start_quick_open();
-        app.quick_open.as_mut().unwrap().paths = vec![dir.path().join("hello.rs")];
-        let model = app.quick_input_model().unwrap();
-        assert_eq!(model.rows[0].title, "hello.rs");
-        let layout = app.quick_input_layout(1000.0, 20.0, model.layout_rows());
-        let y = layout.y + layout.header + layout.row * 0.5;
-        assert!(app.quick_input_click(500.0, y, 1000.0, 20.0));
-        assert!(app.quick_open.is_none());
     }
 
     #[test]

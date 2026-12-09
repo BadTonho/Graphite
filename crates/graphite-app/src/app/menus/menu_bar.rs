@@ -1,17 +1,13 @@
 use super::*;
-use winit::keyboard::{Key, NamedKey};
 
 /// A rectangle as `(x, y, width, height)`.
 type RectTuple = (f32, f32, f32, f32);
 
 const MENU_START_X: f32 = 38.0;
 const MENU_HORIZONTAL_PADDING: f32 = 8.0;
-const EMPTY_MENU_WIDTH: f32 = 220.0;
-const EMPTY_MENU_HEIGHT: f32 = 40.0;
 const TITLEBAR_ICON_LEFT: f32 = 9.0;
 const TITLEBAR_ICON_SIZE: f32 = 20.0;
 const TITLEBAR_CONTROL_WIDTH: f32 = 46.0;
-const OVERFLOW_ROW_HEIGHT: f32 = 28.0;
 const COMMAND_CENTER_WIDTH: f32 = 420.0;
 const COMMAND_CENTER_MIN_WIDTH: f32 = 64.0;
 const COMMAND_CENTER_BUTTON_WIDTH: f32 = 32.0;
@@ -27,13 +23,6 @@ pub(crate) enum WorkbenchMenu {
     Terminal,
     Help,
     More,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WindowControl {
-    Minimize,
-    MaximizeRestore,
-    Close,
 }
 
 impl WorkbenchMenu {
@@ -61,20 +50,6 @@ impl WorkbenchMenu {
             Self::More => "menubar.more",
         }
     }
-
-    fn label_len(self) -> usize {
-        match self {
-            Self::File => 7,
-            Self::Edit => 6,
-            Self::Selection => 9,
-            Self::View => 5,
-            Self::Go => 2,
-            Self::Run => 8,
-            Self::Terminal => 8,
-            Self::Help => 5,
-            Self::More => 3,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,53 +73,12 @@ struct CommandCenterRects {
     field: MenuItemRectLike,
 }
 
-impl CommandCenterRects {
-    fn at(self, x: f32, y: f32) -> Option<CommandCenterAction> {
-        if self.back.contains(x, y) {
-            Some(CommandCenterAction::Back)
-        } else if self.forward.contains(x, y) {
-            Some(CommandCenterAction::Forward)
-        } else if self.field.contains(x, y) {
-            Some(CommandCenterAction::Search)
-        } else {
-            None
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CommandCenterAction {
-    Back,
-    Forward,
-    Search,
-}
-
-impl TitlebarControlRects {
-    fn at(self, x: f32, y: f32) -> Option<WindowControl> {
-        if self.minimize.contains(x, y) {
-            Some(WindowControl::Minimize)
-        } else if self.maximize.contains(x, y) {
-            Some(WindowControl::MaximizeRestore)
-        } else if self.close.contains(x, y) {
-            Some(WindowControl::Close)
-        } else {
-            None
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MenuItemRectLike {
     x: f32,
     y: f32,
     width: f32,
     height: f32,
-}
-
-impl MenuItemRectLike {
-    fn contains(self, x: f32, y: f32) -> bool {
-        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -328,117 +262,14 @@ impl TitlebarLayout {
             height,
         }
     }
-
-    fn more_rect(&self) -> Option<MenuItemRect> {
-        self.menus
-            .iter()
-            .copied()
-            .find(|item| item.menu == WorkbenchMenu::More)
-    }
-
-    fn menu_anchor(&self, menu: WorkbenchMenu) -> f32 {
-        self.menus
-            .iter()
-            .find(|item| item.menu == menu)
-            .map(|item| item.x)
-            .or_else(|| self.more_rect().map(|item| item.x))
-            .unwrap_or(MENU_START_X)
-    }
-
-    fn overflow_popup(&self, char_width: f32, window_width: f32) -> MenuItemRectLike {
-        let desired_width = self
-            .overflowed
-            .iter()
-            .map(|menu| menu.label_len() as f32 * char_width + 46.0)
-            .fold(160.0, f32::max);
-        let popup_width = desired_width.min((window_width - 4.0).max(80.0));
-        let x = self
-            .more_rect()
-            .map_or(MENU_START_X, |item| item.x)
-            .clamp(0.0, (window_width - popup_width).max(0.0));
-        MenuItemRectLike {
-            x,
-            y: self.height,
-            width: popup_width,
-            height: self.overflowed.len() as f32 * OVERFLOW_ROW_HEIGHT + 8.0,
-        }
-    }
 }
 
-impl MenuItemRect {
-    fn contains(self, x: f32, y: f32, height: f32) -> bool {
-        x >= self.x && x < self.x + self.width && y >= 0.0 && y < height
-    }
-}
-
-mod drawing;
 mod geometry;
 mod input;
+mod update_button;
 pub(crate) use geometry::{ChromeRect, TitlebarGeometry};
-mod panels;
 #[cfg(test)]
 mod tests;
-
-fn draw_outline_rect(
-    renderer: &mut Renderer,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    color: Color,
-) {
-    renderer.draw_rect(x, y, width, 1.0, color);
-    renderer.draw_rect(x, y + height - 1.0, width, 1.0, color);
-    renderer.draw_rect(x, y, 1.0, height, color);
-    renderer.draw_rect(x + width - 1.0, y, 1.0, height, color);
-}
-
-fn char_width_center(renderer: &Renderer, character: char) -> f32 {
-    let _ = character;
-    renderer.char_width() * 0.5
-}
-
-fn fit_file_menu_label(label: String, max_chars: usize) -> String {
-    let chars = label.chars().collect::<Vec<_>>();
-    if chars.len() <= max_chars {
-        label
-    } else if max_chars <= 1 {
-        "…".into()
-    } else {
-        chars[..max_chars - 1].iter().collect::<String>() + "…"
-    }
-}
-
-fn draw_brand_icon(renderer: &mut Renderer, rect: MenuItemRectLike) {
-    const ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/graphite-icon.rgba"));
-    const SOURCE_SIZE: usize = 256;
-    const GRID: usize = 16;
-    let cell = rect.width / GRID as f32;
-    for gy in 0..GRID {
-        for gx in 0..GRID {
-            let sx = gx * SOURCE_SIZE / GRID + SOURCE_SIZE / (GRID * 2);
-            let sy = gy * SOURCE_SIZE / GRID + SOURCE_SIZE / (GRID * 2);
-            let offset = (sy * SOURCE_SIZE + sx) * 4;
-            let alpha = ICON[offset + 3] as f32 / 255.0;
-            if alpha <= 0.05 {
-                continue;
-            }
-            let color = [
-                ICON[offset] as f32 / 255.0,
-                ICON[offset + 1] as f32 / 255.0,
-                ICON[offset + 2] as f32 / 255.0,
-                alpha,
-            ];
-            renderer.draw_rect(
-                rect.x + gx as f32 * cell,
-                rect.y + gy as f32 * cell,
-                cell + 0.05,
-                cell + 0.05,
-                color,
-            );
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TitlebarUpdateAction {

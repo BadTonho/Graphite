@@ -329,11 +329,7 @@ impl App {
         }
         .unwrap_or_else(|| self.tree.root().to_path_buf());
         self.explorer_select(target.clone());
-        self.workbench_menu = None;
-        self.settings_menu = None;
-        self.profile_menu = None;
         self.terminal_toolbar_menu = None;
-        self.activity_bar_menu = None;
         self.open_explorer_context_menu(target, anchor, (width, height), lh, cw);
     }
 }
@@ -352,7 +348,6 @@ mod tests {
         }
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
         app.tree.refresh();
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 2.0;
         app.viewport_metrics = Some((2000.0, 800.0, 40.0, 18.0));
         app.view_preferences.primary_sidebar_visible = true;

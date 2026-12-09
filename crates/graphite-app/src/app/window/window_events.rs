@@ -156,11 +156,10 @@ impl App {
     /// Where web pages go: over the workbench surface, once the window shows it.
     pub(crate) fn webview_parent(&self) -> Option<crate::webview::WebviewParent> {
         let (width, height, _, _) = self.viewport_metrics?;
-        self.vitral_chrome_active
-            .then_some(crate::webview::WebviewParent {
-                scale: self.sidebar_scale_factor,
-                size: (width, height),
-            })
+        Some(crate::webview::WebviewParent {
+            scale: self.sidebar_scale_factor,
+            size: (width, height),
+        })
     }
 
     /// Whether `(x, y)` is on a border that resizes a side bar from left to right.
@@ -199,24 +198,6 @@ impl App {
         }
     }
 
-    pub(crate) fn window_minimize(&self) {
-        if let Some(window) = &self.vitral_window {
-            window.minimize();
-        }
-    }
-
-    pub(crate) fn window_toggle_maximized(&self) {
-        if let Some(window) = &self.vitral_window {
-            window.toggle_maximized();
-        }
-    }
-
-    pub(crate) fn window_drag(&self) {
-        if let Some(window) = &self.vitral_window {
-            window.drag_window();
-        }
-    }
-
     pub(crate) fn window_close(&self) {
         if let Some(window) = &self.vitral_window {
             window.close();
@@ -244,13 +225,7 @@ impl App {
         // A press that reaches the window was not on a page, so the keyboard belongs to
         // the window again.
         self.return_focus_from_webviews();
-        if self.error_notification_click(self.mouse.x as f32, self.mouse.y as f32) {
-            return;
-        }
         if self.settings_editor_click(self.mouse.x as f32, self.mouse.y as f32) {
-            return;
-        }
-        if self.titlebar_handle_press(self.mouse.x as f32, self.mouse.y as f32) {
             return;
         }
         if self.ai_mode.is_some() {
@@ -334,16 +309,10 @@ impl App {
         self.scm.graph_menu = None;
         self.scm.more_menu = None;
         self.plugins.context_menu = None;
-        let opened = self.activity_bar_right_click(mx, my)
-            || self.explorer_right_click(mx, my)
+        let _ = self.explorer_right_click(mx, my)
             || self.plugin_right_click(mx, my)
             || self.scm_graph_right_click(mx, my)
             || self.scm_file_right_click(mx, my);
-        if opened
-            || self.activity_bar_menu.is_none()
-            || self.explorer_context_menu.is_none()
-            || self.plugins.context_menu.is_none()
-        {}
     }
 
     pub(crate) fn handle_mouse_left_released(&mut self) {
@@ -352,9 +321,7 @@ impl App {
             let row = self.explorer_row_at_mouse();
             self.finish_explorer_drag(row);
         }
-        if self.titlebar_pointer_released() {
-            // The title bar finished what the press started.
-        } else if self.panel_resize_dragging {
+        if self.panel_resize_dragging {
             self.panel_resize_dragging = false;
             self.save_view_preferences_for_command();
         } else if self.scm.graph_resize_dragging {
@@ -813,7 +780,6 @@ mod cursor_tests {
     fn app_without_legacy_window() -> (App, crate::test_support::TempDir) {
         let temp = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.viewport_metrics = Some((1400.0, 800.0, 20.0, 9.0));
         app.sidebar_window_width_px = 1400.0;
         app.view_preferences.primary_sidebar_visible = true;

@@ -77,27 +77,6 @@ impl App {
             padding: PAD / scale,
         })
     }
-
-    pub(crate) fn draw_hover_box(&self, r: &mut Renderer, w: f32, h: f32, lh: f32, cw: f32) {
-        let Some(hover) = self.hover_box(w, h, lh, cw) else {
-            return;
-        };
-        r.draw_rect(
-            hover.x,
-            hover.y,
-            hover.width,
-            hover.height,
-            rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-        );
-        for (i, line) in hover.lines.iter().enumerate() {
-            r.draw_text(
-                line,
-                hover.x + PAD,
-                hover.y + i as f32 * lh + PAD * 0.5,
-                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-            );
-        }
-    }
 }
 
 #[cfg(test)]

@@ -11,109 +11,23 @@ impl App {
             return;
         };
         let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
-        if self.click_unsaved_modal(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.handle_github_dialog_click(mx, my, window_width, window_height, cw) {
-            return;
-        }
-        let _sidebar_width = self.sidebar_layout_width_px();
-
-        if self.help_modal.is_some() {
-            self.help_modal_click(mx, my);
-            return;
-        }
-
-        if (self.command_center.is_some() || self.quick_input_open())
-            && self.quick_input_click(mx, my, window_width, lh)
-        {
-            return;
-        }
-
         if self.chat.provider_dialog.is_some()
             && self.handle_chat_click(mx, my, window_width, window_height, lh)
         {
             return;
         }
 
-        if self.profile_menu.is_some() {
-            if self.profile_menu_contains(mx, my) {
-                self.profile_menu_click(mx, my);
-                return;
-            }
-            if !self.zen_mode && self.activity_bar_contains(mx, my) {
-                self.activity_bar_click_at(mx, my);
-                return;
-            }
-            self.profile_menu = None;
+        // The pickers, dialogs and menus are the native chrome's: a press that reaches the
+        // workbench is outside the open picker or menu, which it closes.
+        if self.command_center.is_some() || self.quick_input_open() {
+            self.quick_input_dismiss();
         }
-
-        let prev_terminal_toolbar_menu = self.terminal_toolbar_menu.as_ref().map(|m| m.kind);
-        if self.terminal_toolbar_menu.is_some() {
-            if self.terminal_toolbar_menu_contains(mx, my) {
-                self.terminal_toolbar_menu_click(mx, my);
-                return;
-            }
-            self.terminal_toolbar_menu = None;
-        }
-
-        if self.settings_menu.is_some() {
-            if self.settings_menu_contains(mx, my, window_width, window_height) {
-                self.settings_menu_click(mx, my, window_width, window_height);
-                return;
-            }
-            if !self.zen_mode && self.activity_bar_contains(mx, my) {
-                self.activity_bar_click_at(mx, my);
-                return;
-            }
-            self.settings_menu = None;
-        }
-
-        if self.workbench_menu_click(mx, my) {
-            return;
-        }
+        let prev_terminal_toolbar_menu = self.terminal_toolbar_menu.take().map(|m| m.kind);
+        self.scm.more_menu = None;
+        self.scm.graph_menu = None;
+        self.explorer_context_menu = None;
+        self.plugins.context_menu = None;
         self.column_selection_anchor = None;
-
-        if self.click_scm_confirm(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.click_scm_publish_modal(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.click_explorer_delete_confirm(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.click_workspace_trust_banner(mx, my) {
-            return;
-        }
-        if self.scm.more_menu.is_some() {
-            self.scm_more_menu_click(mx, my);
-            return;
-        }
-        if self.scm.graph_menu.is_some() {
-            // A click outside only closes the menu; one inside runs its action.
-            self.scm_graph_menu_click(mx, my);
-            return;
-        }
-        if self.explorer_context_menu.is_some() {
-            if self.explorer_context_menu_contains(mx, my) {
-                self.explorer_context_menu_click(mx, my);
-                return;
-            }
-            self.explorer_context_menu = None;
-        }
-        if self.plugins.context_menu.is_some() {
-            if self.plugin_context_menu_contains(mx, my) {
-                self.plugin_context_menu_click(mx, my);
-                return;
-            }
-            self.plugins.context_menu = None;
-        }
-
-        if self.activity_bar_menu.is_some() {
-            self.handle_activity_bar_menu_click(mx, my, window_width);
-            return;
-        }
 
         if self.ai_mode.is_some() {
             let layout = self.ai_layout(window_width, window_height, lh);
@@ -162,10 +76,6 @@ impl App {
             return;
         }
 
-        if self.handle_commit_hover_click(mx, my) {
-            return;
-        }
-
         if self.multi_diff.is_some() {
             self.multi_diff_click(mx, my);
             return;
@@ -177,19 +87,7 @@ impl App {
         if self.click_diff_view(mx, my, window_width, window_height, lh, cw) {
             return;
         }
-        if self.view_preferences.status_bar_visible && !self.zen_mode && my >= window_height - lh {
-            if let Some(segment) = self.status_segment_at(mx, cw) {
-                self.run_status_segment(segment);
-            }
-            return;
-        }
-
         if self.bar_drag_mouse_down(mx, my) {
-            return;
-        }
-
-        if !self.zen_mode && self.activity_bar_contains(mx, my) {
-            self.activity_bar_click_at(mx, my);
             return;
         }
 

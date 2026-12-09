@@ -1,11 +1,6 @@
 use super::*;
 use crate::app::user_data_sync::state::SyncBackend;
 
-const ROW_HEIGHT: f32 = 27.0;
-const SEPARATOR_HEIGHT: f32 = 9.0;
-const PADDING: f32 = 7.0;
-const MIN_WIDTH: f32 = 248.0;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ProfileMenuRow {
     Profile {
@@ -30,44 +25,6 @@ pub(crate) enum ProfileMenuRow {
     SyncTurnOnRepository,
     SyncNow,
     SyncTurnOff,
-}
-
-impl ProfileMenuRow {
-    /// Rows that can be chosen with the keyboard or the pointer's action.
-    fn is_selectable(&self) -> bool {
-        !matches!(
-            self,
-            ProfileMenuRow::Separator
-                | ProfileMenuRow::Unavailable
-                | ProfileMenuRow::GitHubAccount { .. }
-                | ProfileMenuRow::SyncStatus { .. }
-        )
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct ProfileMenu {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub selected: usize,
-    pub rows: Vec<ProfileMenuRow>,
-}
-
-fn row_height(row: &ProfileMenuRow) -> f32 {
-    if matches!(row, ProfileMenuRow::Separator) {
-        SEPARATOR_HEIGHT
-    } else {
-        ROW_HEIGHT
-    }
-}
-
-fn menu_height(rows: &[ProfileMenuRow]) -> f32 {
-    PADDING * 2.0 + rows.iter().map(row_height).sum::<f32>()
-}
-
-fn menu_rect(menu: &ProfileMenu) -> (f32, f32, f32, f32) {
-    (menu.x, menu.y, menu.width, menu_height(&menu.rows))
 }
 
 impl App {
@@ -125,161 +82,14 @@ impl App {
         rows
     }
 
-    pub(crate) fn open_profile_menu(
-        &mut self,
-        button: (f32, f32, f32, f32),
-        window_width: f32,
-        window_height: f32,
-    ) {
-        self.activity_bar_menu = None;
-        self.settings_menu = None;
-        self.workbench_menu = None;
-
-        let rows = self.profile_menu_rows();
-
-        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
-        let width = rows
-            .iter()
-            .map(|row| {
-                let label = match row {
-                    ProfileMenuRow::Profile { name, .. } => name.clone(),
-                    ProfileMenuRow::Create => self.t("profile_menu.create").to_owned(),
-                    ProfileMenuRow::Unavailable => self.t("profile_menu.unavailable").to_owned(),
-                    ProfileMenuRow::Separator => String::new(),
-                    ProfileMenuRow::GitHubSignIn => self.t("github.sign_in").to_owned(),
-                    ProfileMenuRow::GitHubSignOut => self.t("github.sign_out").to_owned(),
-                    ProfileMenuRow::GitHubAccount { login } => {
-                        self.tf("github.signed_in_as", &[("login", login)])
-                    }
-                    ProfileMenuRow::SyncStatus { text } => text.clone(),
-                    ProfileMenuRow::SyncTurnOn => self.t("sync_menu.turn_on").to_owned(),
-                    ProfileMenuRow::SyncTurnOnRepository => {
-                        self.t("sync_menu.turn_on_repository").to_owned()
-                    }
-                    ProfileMenuRow::SyncNow => self.t("sync_menu.sync_now").to_owned(),
-                    ProfileMenuRow::SyncTurnOff => self.t("sync_menu.turn_off").to_owned(),
-                };
-                48.0 + label.chars().count() as f32 * char_width
-            })
-            .fold(MIN_WIDTH, f32::max)
-            .min(window_width);
-        let selected = rows
-            .iter()
-            .position(|row| matches!(row, ProfileMenuRow::Profile { active: true, .. }))
-            .unwrap_or(0);
-        let height = menu_height(&rows);
-        let status_height = self.viewport_line_height().unwrap_or(20.0);
-        let (x, y) = super::popup_placement::beside_button(
-            button,
-            (width, height),
-            (window_width, window_height),
-            status_height,
-        );
-        self.profile_menu = Some(ProfileMenu {
-            x,
-            y,
-            width,
-            selected,
-            rows,
-        });
-    }
-
-    pub(crate) fn profile_menu_contains(&self, x: f32, y: f32) -> bool {
-        self.profile_menu.as_ref().is_some_and(|menu| {
-            let (mx, my, width, height) = menu_rect(menu);
-            x >= mx && x < mx + width && y >= my && y < my + height
-        })
-    }
-
-    pub(crate) fn profile_menu_pointer_moved(&mut self, x: f32, y: f32) {
-        let Some(menu) = self.profile_menu.as_mut() else {
-            return;
-        };
-        let mut top = menu.y + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let height = row_height(row);
-            if y >= top && y < top + height && !matches!(row, ProfileMenuRow::Separator) {
-                if x >= menu.x && x < menu.x + menu.width {
-                    menu.selected = index;
-                }
-                return;
-            }
-            top += height;
-        }
-    }
-
-    pub(crate) fn profile_menu_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(menu) = self.profile_menu.clone() else {
-            return false;
-        };
-        if !self.profile_menu_contains(x, y) {
-            self.profile_menu = None;
-            return true;
-        }
-        let mut top = menu.y + PADDING;
-        for row in &menu.rows {
-            let height = row_height(row);
-            if y >= top && y < top + height {
-                self.execute_profile_menu_row(row.clone());
-                return true;
-            }
-            top += height;
-        }
-        true
-    }
-
-    pub(crate) fn profile_menu_key(&mut self, key: &winit::keyboard::Key) -> bool {
-        use winit::keyboard::{Key, NamedKey};
-        let Some(snapshot) = self.profile_menu.clone() else {
-            return false;
-        };
-        let selectable = snapshot
-            .rows
-            .iter()
-            .enumerate()
-            .filter_map(|(index, row)| row.is_selectable().then_some(index))
-            .collect::<Vec<_>>();
-        let position = selectable
-            .iter()
-            .position(|index| *index == snapshot.selected)
-            .unwrap_or(0);
-        match key {
-            Key::Named(NamedKey::Escape | NamedKey::ArrowLeft) => self.profile_menu = None,
-            Key::Named(NamedKey::ArrowDown) => {
-                if let Some(menu) = self.profile_menu.as_mut() {
-                    if !selectable.is_empty() {
-                        menu.selected = selectable[(position + 1) % selectable.len()];
-                    }
-                }
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                if let Some(menu) = self.profile_menu.as_mut() {
-                    if !selectable.is_empty() {
-                        menu.selected =
-                            selectable[(position + selectable.len() - 1) % selectable.len()];
-                    }
-                }
-            }
-            Key::Named(NamedKey::Enter | NamedKey::Space) => {
-                if let Some(row) = snapshot.rows.get(snapshot.selected) {
-                    self.execute_profile_menu_row(row.clone());
-                }
-            }
-            _ => return false,
-        }
-        true
-    }
-
     pub(crate) fn execute_profile_menu_row(&mut self, row: ProfileMenuRow) {
         match row {
             ProfileMenuRow::Profile { name, .. } => {
-                self.profile_menu = None;
                 if let Err(error) = self.switch_user_profile(&name) {
                     self.status = error;
                 }
             }
             ProfileMenuRow::Create => {
-                self.profile_menu = None;
                 if let Some(path) = rfd::FileDialog::new()
                     .set_directory(&self.profile_root)
                     .save_file()
@@ -292,23 +102,18 @@ impl App {
                 }
             }
             ProfileMenuRow::GitHubSignIn => {
-                self.profile_menu = None;
                 self.start_github_sign_in();
             }
             ProfileMenuRow::GitHubSignOut => {
-                self.profile_menu = None;
                 self.sign_out_github();
             }
             ProfileMenuRow::SyncTurnOn => {
-                self.profile_menu = None;
                 self.turn_on_sync_with(SyncBackend::Gist);
             }
             ProfileMenuRow::SyncTurnOnRepository => {
-                self.profile_menu = None;
                 self.turn_on_sync_with(SyncBackend::Repository);
             }
             ProfileMenuRow::SyncNow => {
-                self.profile_menu = None;
                 if self.github_session.is_some() {
                     self.sync_now();
                 } else {
@@ -316,125 +121,12 @@ impl App {
                 }
             }
             ProfileMenuRow::SyncTurnOff => {
-                self.profile_menu = None;
                 self.turn_off_sync();
             }
             ProfileMenuRow::Separator
             | ProfileMenuRow::Unavailable
             | ProfileMenuRow::GitHubAccount { .. }
             | ProfileMenuRow::SyncStatus { .. } => {}
-        }
-    }
-
-    pub(crate) fn draw_profile_menu(
-        &self,
-        renderer: &mut Renderer,
-        _window_width: f32,
-        _window_height: f32,
-    ) {
-        let Some(menu) = &self.profile_menu else {
-            return;
-        };
-        let (x, y, width, height) = menu_rect(menu);
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        renderer.draw_rect(x, y, width, height, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, width - 2.0, height - 2.0, bg);
-        let mut top = y + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let row_h = row_height(row);
-            match row {
-                ProfileMenuRow::Separator => {
-                    renderer.draw_rect(x + 1.0, top + 4.0, width - 2.0, 1.0, border);
-                }
-                ProfileMenuRow::Profile { name, active } => {
-                    if menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    if *active {
-                        renderer.draw_text("✓", x + 10.0, top + 5.0, text);
-                    }
-                    renderer.draw_text(name, x + 32.0, top + 5.0, text);
-                }
-                ProfileMenuRow::Create => {
-                    if menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    renderer.draw_text(self.t("profile_menu.create"), x + 32.0, top + 5.0, text);
-                }
-                ProfileMenuRow::Unavailable => {
-                    renderer.draw_text(
-                        self.t("profile_menu.unavailable"),
-                        x + 14.0,
-                        top + 5.0,
-                        dim,
-                    );
-                }
-                ProfileMenuRow::GitHubSignIn | ProfileMenuRow::GitHubSignOut => {
-                    if menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    let label = if matches!(row, ProfileMenuRow::GitHubSignIn) {
-                        self.t("github.sign_in")
-                    } else {
-                        self.t("github.sign_out")
-                    };
-                    renderer.draw_text(label, x + 32.0, top + 5.0, text);
-                }
-                ProfileMenuRow::GitHubAccount { login } => {
-                    renderer.draw_text(
-                        &self.tf("github.signed_in_as", &[("login", login)]),
-                        x + 14.0,
-                        top + 5.0,
-                        dim,
-                    );
-                }
-                ProfileMenuRow::SyncStatus { text } => {
-                    renderer.draw_text(text, x + 14.0, top + 5.0, dim);
-                }
-                ProfileMenuRow::SyncTurnOn
-                | ProfileMenuRow::SyncTurnOnRepository
-                | ProfileMenuRow::SyncNow
-                | ProfileMenuRow::SyncTurnOff => {
-                    if menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    let key = match row {
-                        ProfileMenuRow::SyncTurnOn => "sync_menu.turn_on",
-                        ProfileMenuRow::SyncTurnOnRepository => "sync_menu.turn_on_repository",
-                        ProfileMenuRow::SyncNow => "sync_menu.sync_now",
-                        _ => "sync_menu.turn_off",
-                    };
-                    renderer.draw_text(self.t(key), x + 32.0, top + 5.0, text);
-                }
-            }
-            top += row_h;
         }
     }
 }
@@ -452,23 +144,20 @@ mod tests {
         app.profile_root = profiles.path(profiles.active()).unwrap();
         app.profiles = Some(profiles);
 
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        let menu = app.profile_menu.as_ref().unwrap();
-        assert!(menu.rows.contains(&ProfileMenuRow::Profile {
+        let rows = app.profile_menu_rows();
+        assert!(rows.contains(&ProfileMenuRow::Profile {
             name: "Default".into(),
             active: true,
         }));
-        assert!(menu.rows.contains(&ProfileMenuRow::Profile {
+        assert!(rows.contains(&ProfileMenuRow::Profile {
             name: "Work".into(),
             active: false,
         }));
-        assert!(menu.rows.contains(&ProfileMenuRow::Create));
+        assert!(rows.contains(&ProfileMenuRow::Create));
     }
 
     #[test]
-    fn keyboard_switches_to_selected_local_profile_and_escape_closes_menu() {
-        use winit::keyboard::{Key, NamedKey};
-
+    fn choosing_a_local_profile_switches_to_it() {
         let dir = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
         let profiles = crate::app::phase5::Profiles::open(dir.path()).unwrap();
@@ -476,15 +165,11 @@ mod tests {
         app.profile_root = profiles.path(profiles.active()).unwrap();
         app.profiles = Some(profiles);
 
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        app.profile_menu_key(&Key::Named(NamedKey::ArrowDown));
-        app.profile_menu_key(&Key::Named(NamedKey::Enter));
+        app.execute_profile_menu_row(ProfileMenuRow::Profile {
+            name: "Work".into(),
+            active: false,
+        });
         assert_eq!(app.profiles.as_ref().unwrap().active(), "Work");
-        assert!(app.profile_menu.is_none());
-
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        app.profile_menu_key(&Key::Named(NamedKey::Escape));
-        assert!(app.profile_menu.is_none());
     }
 
     #[test]
@@ -495,8 +180,7 @@ mod tests {
         app.profile_root = profiles.path(profiles.active()).unwrap();
         app.profiles = Some(profiles);
 
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        let rows = app.profile_menu.as_ref().unwrap().rows.clone();
+        let rows = app.profile_menu_rows();
         assert!(rows.contains(&ProfileMenuRow::GitHubSignIn));
         assert!(!rows
             .iter()
@@ -507,8 +191,7 @@ mod tests {
             login: "octocat".into(),
             ..Default::default()
         });
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        let rows = app.profile_menu.as_ref().unwrap().rows.clone();
+        let rows = app.profile_menu_rows();
         assert!(rows.contains(&ProfileMenuRow::GitHubAccount {
             login: "octocat".into(),
         }));
@@ -521,42 +204,13 @@ mod tests {
     }
 
     #[test]
-    fn pointer_switches_profiles_and_profiles_unavailable_is_inert() {
-        let dir = crate::test_support::TempDir::new();
-        let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
-        let profiles = crate::app::phase5::Profiles::open(dir.path()).unwrap();
-        profiles.create("Work").unwrap();
-        app.profile_root = profiles.path(profiles.active()).unwrap();
-        app.profiles = Some(profiles);
-
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        let menu = app.profile_menu.as_ref().unwrap().clone();
-        let work_row = menu
-            .rows
-            .iter()
-            .position(|row| matches!(row, ProfileMenuRow::Profile { name, .. } if name == "Work"))
-            .unwrap();
-        let row_y =
-            menu.y + PADDING + menu.rows.iter().take(work_row).map(row_height).sum::<f32>() + 3.0;
-        app.profile_menu_click(menu.x + 12.0, row_y);
-        assert_eq!(app.profiles.as_ref().unwrap().active(), "Work");
-        assert!(app.profile_menu.is_none());
-
+    fn without_profiles_the_menu_only_says_they_are_unavailable() {
         let isolated = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(isolated.path().to_path_buf(), None, true);
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        assert_eq!(
-            app.profile_menu.as_ref().unwrap().rows,
-            [ProfileMenuRow::Unavailable]
-        );
-        app.profile_menu_key(&winit::keyboard::Key::Named(
-            winit::keyboard::NamedKey::Enter,
-        ));
-        assert!(app.profile_menu.is_some());
-        app.profile_menu_key(&winit::keyboard::Key::Named(
-            winit::keyboard::NamedKey::Escape,
-        ));
-        assert!(app.profile_menu.is_none());
+        assert_eq!(app.profile_menu_rows(), [ProfileMenuRow::Unavailable]);
+        // Choosing it does nothing.
+        app.execute_profile_menu_row(ProfileMenuRow::Unavailable);
+        assert!(app.profiles.is_none());
     }
 
     fn signed_in_app(dir: &crate::test_support::TempDir, scope: &str) -> App {
@@ -574,8 +228,7 @@ mod tests {
     }
 
     pub(crate) fn menu_rows(app: &mut App) -> Vec<ProfileMenuRow> {
-        app.open_profile_menu((0.0, 700.0, 48.0, 48.0), 900.0, 800.0);
-        app.profile_menu.as_ref().unwrap().rows.clone()
+        app.profile_menu_rows()
     }
 
     #[test]
@@ -600,13 +253,9 @@ mod tests {
         assert!(rows.contains(&ProfileMenuRow::SyncNow));
         assert!(rows.contains(&ProfileMenuRow::SyncTurnOff));
         assert!(!rows.contains(&ProfileMenuRow::SyncTurnOn));
-        let status = rows
+        assert!(rows
             .iter()
-            .position(|row| matches!(row, ProfileMenuRow::SyncStatus { .. }))
-            .expect("a status line");
-        // The status line is information only: the keyboard never lands on it.
-        assert!(!rows[status].is_selectable());
-        assert!(rows[status + 1].is_selectable());
+            .any(|row| matches!(row, ProfileMenuRow::SyncStatus { .. })));
     }
 
     #[test]
@@ -617,7 +266,6 @@ mod tests {
         menu_rows(&mut app);
         app.execute_profile_menu_row(ProfileMenuRow::SyncTurnOff);
         assert!(!app.sync.persisted.enabled);
-        assert!(app.profile_menu.is_none());
     }
 
     #[test]
@@ -627,7 +275,6 @@ mod tests {
         menu_rows(&mut app);
         app.execute_profile_menu_row(ProfileMenuRow::SyncTurnOn);
         assert!(app.sync.persisted.enabled);
-        assert!(app.profile_menu.is_none());
     }
 
     #[test]
@@ -658,7 +305,6 @@ mod tests {
         app.execute_profile_menu_row(ProfileMenuRow::SyncTurnOnRepository);
         assert!(app.sync.persisted.enabled);
         assert_eq!(app.sync.persisted.backend, SyncBackend::Repository);
-        assert!(app.profile_menu.is_none());
     }
 
     #[test]

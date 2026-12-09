@@ -50,3 +50,8 @@
 - Com o chrome nativo, Page Up e Page Down no Explorador avançam pelas linhas que realmente cabem na barra lateral.
 - Com o chrome nativo, os cliques na visualização de Extensões e nas páginas de detalhes das extensões voltam a funcionar, o seletor de arquivo de **Instalar a partir de VSIX** abre, e os menus da barra de ferramentas do terminal ficam dentro da janela.
 - Com o chrome nativo, a roda do mouse volta a rolar o que está sob o ponteiro (terminal, Controle de Código-Fonte, Extensões, painel de depuração, Explorador de Processos e seletores abertos) em vez de rolar sempre o editor.
+- F10 volta a executar Depurar Próximo (Step Over); antes, abria um menu escondido e tirava as setas do editor.
+- Personalizar Layout, pela paleta de comandos, volta a abrir o menu de layout sob seu botão na barra de título.
+- O menu Executar lê a configuração de inicialização sempre que abre, então **Iniciar Depuração** acompanha edições no `launch.json` sem reiniciar o Graphite.
+- Um clique no editor volta a fechar um seletor aberto, como a paleta de comandos.
+- Um clique perto da base do editor não é mais tomado como clique na barra de status.

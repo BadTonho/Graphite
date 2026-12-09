@@ -228,46 +228,6 @@ impl App {
                 r.set_clip(None);
                 continue;
             }
-            // The native chrome shows the breadcrumbs itself, on the line left for them.
-            if self.view_preferences.breadcrumbs_visible
-                && !self.zen_mode
-                && !self.vitral_chrome_active
-            {
-                let mut breadcrumb = buffer
-                    .path()
-                    .map(|path| {
-                        path.strip_prefix(self.tree.root_for(path))
-                            .unwrap_or(path)
-                            .to_string_lossy()
-                            .replace('\\', " / ")
-                    })
-                    .unwrap_or_else(|| self.t("common.untitled").to_owned());
-                if tab.language.is_some() {
-                    let cursor = view
-                        .selection_state
-                        .selections()
-                        .first()
-                        .map(|selection| selection.head)
-                        .unwrap_or_default()
-                        .min(buffer.len_chars());
-                    let line = buffer.rope().char_to_line(cursor);
-                    // The tree the highlighter keeps is current: this frame refreshed it above.
-                    let scopes = tab
-                        .highlighter
-                        .enclosing_scopes(buffer.rope(), line)
-                        .unwrap_or_default();
-                    if let Some(symbol) = scopes.last() {
-                        breadcrumb.push_str("  ›  ");
-                        breadcrumb.push_str(&symbol.text);
-                    }
-                }
-                r.draw_text(
-                    &breadcrumb,
-                    rect.x + PAD,
-                    rect.y + tab_height,
-                    rgb(Theme::color(Theme::DIM, 0x858585)),
-                );
-            }
             let primary = view
                 .selection_state
                 .selections()

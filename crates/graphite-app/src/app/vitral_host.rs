@@ -3,7 +3,7 @@
 
 use crate::app::error_log::ErrorNotificationItem;
 use crate::app::vitral_bridge::{configure_app_error_hook, VitralBridge};
-use crate::app::vitral_chrome::{build_workbench_shell, vitral_chrome_enabled, ChromeState};
+use crate::app::vitral_chrome::{build_workbench_shell, ChromeState};
 use crate::app::vitral_theme_adapter::{
     vitral_theme_choice, GraphiteThemePalette, GraphiteVitralThemeMode, ThemeSyncKey,
 };
@@ -301,7 +301,7 @@ struct VitralHostExtension {
     app: Rc<RefCell<crate::App>>,
     bridge: VitralBridge,
     surface_handle: GpuSurfaceHandle,
-    chrome: Option<ChromeState>,
+    chrome: ChromeState,
     /// Where background threads send events; connected when the loop starts.
     events: crate::app::event_proxy::VitralEvents,
 }
@@ -334,9 +334,7 @@ impl PlatformExtension for VitralHostExtension {
                     app.handle_user_event(*event);
                     app.refresh_command_context();
                     app.reap_commands();
-                    if let Some(chrome) = &self.chrome {
-                        chrome.sync_from_app(&app);
-                    }
+                    self.chrome.sync_from_app(&app);
                 }
                 self.surface_handle.request_redraw();
             }
@@ -370,9 +368,7 @@ impl PlatformExtension for VitralHostExtension {
         }
         let tick = app.background_tick(now);
         needs_redraw |= tick.redraw;
-        if let Some(chrome) = &self.chrome {
-            chrome.sync_from_app(&app);
-        }
+        self.chrome.sync_from_app(&app);
         if app.exit_requested && !app.drafts_busy() {
             app.stop_background_work();
             app.window_close();
@@ -395,23 +391,8 @@ pub(crate) fn pointer_moved(
 ) -> winit::window::CursorIcon {
     app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
     let shape = app.workbench_cursor(px, py);
-    if let Some((window_width, window_height)) = app.viewport_size() {
-        app.workbench_menu_pointer_moved(px, py);
-        app.activity_bar_menu_pointer_moved(px, py, window_width);
-        app.settings_menu_pointer_moved(px, py, window_width, window_height);
-        app.profile_menu_pointer_moved(px, py);
-        app.terminal_toolbar_menu_pointer_moved(px, py);
-        app.explorer_context_menu_pointer_moved(px, py);
-        app.plugin_context_menu_pointer_moved(px, py);
-        app.scm_graph_menu_pointer_moved(px, py);
-        app.scm_more_menu_pointer_moved(px, py);
-        if app.bar_drag_pointer_moved(px, py) {
-            surface.request_redraw();
-        }
-    }
-    if app.titlebar_pointer_moved(px, py) {
+    if app.bar_drag_pointer_moved(px, py) {
         surface.request_redraw();
-        return shape;
     }
     if app.secondary_resize_dragging {
         app.resize_secondary_sidebar_from_pointer(px);
@@ -428,7 +409,7 @@ pub(crate) fn pointer_moved(
     } else if app.selecting {
         app.drag_select();
         surface.request_redraw();
-    } else if app.quick_input_open() || app.workbench_menu.is_some() {
+    } else if app.quick_input_open() {
         surface.request_redraw();
     }
     shape
@@ -503,13 +484,11 @@ fn surface_origin(event: &PointerEvent) -> (f32, f32) {
 /// Runs Graphite inside the Vitral platform runtime with the existing renderer embedded in a
 /// `gpu_surface`.
 pub(crate) fn run_vitral_host(
-    mut app: crate::App,
+    app: crate::App,
     events: crate::app::event_proxy::VitralEvents,
 ) -> vitral::Result {
     let language = app.translator.language();
     let theme_mode = GraphiteVitralThemeMode::from_env();
-    let chrome_enabled = vitral_chrome_enabled();
-    app.vitral_chrome_active = chrome_enabled;
     let initial_palette = GraphiteThemePalette::current();
     let initial_theme = vitral_theme_choice(
         theme_mode,
@@ -521,9 +500,9 @@ pub(crate) fn run_vitral_host(
     let bridge = VitralBridge::new(language, "Graphite", "Default");
     let app = Rc::new(RefCell::new(app));
     let surface_handle = GpuSurfaceHandle::new();
-    let chrome_state = chrome_enabled.then(ChromeState::new);
-    if let (Some(chrome), Ok(app_ref)) = (&chrome_state, app.try_borrow()) {
-        chrome.sync_from_app(&app_ref);
+    let chrome_state = ChromeState::new();
+    if let Ok(app_ref) = app.try_borrow() {
+        chrome_state.sync_from_app(&app_ref);
     }
 
     let extension = VitralHostExtension {
@@ -663,33 +642,29 @@ pub(crate) fn run_vitral_host(
                     if let Ok(mut app) = blur_app.try_borrow_mut() {
                         // The native chrome's pickers, menus and dialogs taking the focus is
                         // not the window losing it.
-                        if app.vitral_chrome_active && app.native_overlay_open() {
+                        if app.native_overlay_open() {
                             return;
                         }
                         app.autosave_window_lost_focus();
                     }
                 });
 
-            if let Some(chrome) = view_chrome {
-                let surface_el = crate::app::vitral_chrome::editor_text::describe_editor_text(
-                    surface_el,
-                    Rc::clone(&view_app),
-                    chrome.clone(),
-                    view_surface,
-                );
-                build_workbench_shell(
-                    Rc::clone(&view_app),
-                    chrome,
-                    view_bridge,
-                    window,
-                    view_surface,
-                    focus_handle,
-                    surface_el,
-                )
-                .into_element()
-            } else {
-                surface_el
-            }
+            let surface_el = crate::app::vitral_chrome::editor_text::describe_editor_text(
+                surface_el,
+                Rc::clone(&view_app),
+                view_chrome.clone(),
+                view_surface,
+            );
+            build_workbench_shell(
+                Rc::clone(&view_app),
+                view_chrome.clone(),
+                view_bridge.clone(),
+                window,
+                view_surface,
+                focus_handle,
+                surface_el,
+            )
+            .into_element()
         });
 
     vitral_app.run()

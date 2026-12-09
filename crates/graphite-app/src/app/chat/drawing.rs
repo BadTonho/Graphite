@@ -7,28 +7,6 @@ use crate::app::window::paint::{Paint, PaintRegion, RegionRole};
 use graphite_chat::TurnStatus;
 
 impl App {
-    pub(crate) fn draw_chat_overlays(&self, r: &mut Renderer, w: f32, h: f32, lh: f32) {
-        // The native chrome shows the chat panel, inline chat and connection form itself.
-        if self.vitral_chrome_active {
-            return;
-        }
-        let cw = r.char_width();
-        if self.chat.visible {
-            self.draw_chat_panel(r, w, h, lh, cw);
-        }
-        if let Some(inline) = self
-            .chat
-            .inline_chat
-            .as_ref()
-            .filter(|_| self.ai_mode.is_none())
-        {
-            self.draw_inline_chat(r, w, h, lh, cw, inline);
-        }
-        if let Some(dialog) = &self.chat.provider_dialog {
-            self.draw_provider_dialog(r, w, h, lh, cw, dialog);
-        }
-    }
-
     pub(super) fn draw_chat_panel(&self, r: &mut impl Paint, w: f32, h: f32, lh: f32, cw: f32) {
         let layout = self.chat_panel_layout(w, h, lh);
         let bounds = layout.bounds;

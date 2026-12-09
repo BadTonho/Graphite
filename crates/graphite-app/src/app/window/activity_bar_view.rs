@@ -108,12 +108,7 @@ impl App {
             self.top_menu_height(),
         )?;
         let origin = (layout.x, layout.y);
-        let gear = settings_gear_rect(
-            layout,
-            width,
-            height,
-            self.activity_bar_bottom_reserve(line_height),
-        );
+        let gear = settings_gear_rect(layout, width, height, 0.0);
         let profile = profile_button_rect(layout, gear);
         let active = self.active_activity();
         let entries = self.previewed_activity_items();
@@ -348,7 +343,6 @@ mod tests {
     fn app() -> (TempDir, App) {
         let temp = TempDir::new();
         let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 21.0, 9.0));
         (temp, app)

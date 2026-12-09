@@ -13,7 +13,7 @@ use crate::app::menus::run_menu::RunMenuRow;
 use crate::app::menus::selection_menu::SelectionMenuRow;
 use crate::app::menus::settings_menu::{SettingsMenuRow, SettingsSubmenu, SettingsSubmenuRow};
 use crate::app::menus::terminal_menu::TerminalMenuRow;
-use crate::app::menus::view_menu::{ViewMenuState, ViewPage};
+use crate::app::menus::view_menu::{ViewMenuRows, ViewPage};
 use std::cell::RefCell;
 use std::rc::Rc;
 use vitral::prelude::{signal, GpuSurfaceHandle, Menu, MenuItem};
@@ -309,7 +309,7 @@ fn build_view_page(
                 .into_iter()
                 .map(|entry| entry.title)
                 .collect();
-            (ViewMenuState::rows_for(page, &a), titles)
+            (ViewMenuRows::rows_for(page, &a), titles)
         })
         .unwrap_or_default();
 
@@ -510,8 +510,11 @@ pub(crate) fn build_run_menu(
     surface: GpuSurfaceHandle,
 ) -> Menu {
     let rows = app
-        .try_borrow()
-        .map(|a| a.run_menu_rows())
+        .try_borrow_mut()
+        .map(|mut a| {
+            a.refresh_run_menu_configs();
+            a.run_menu_rows()
+        })
         .unwrap_or_default();
     build_run_rows(app, chrome, surface, rows)
 }
@@ -817,5 +820,33 @@ mod tests {
         let _ = build_help_menu(Rc::clone(&app), chrome.clone(), surface);
         let _ = build_settings_menu(Rc::clone(&app), chrome.clone(), surface);
         let _ = build_profile_menu(Rc::clone(&app), chrome.clone(), surface);
+    }
+
+    #[test]
+    fn the_run_menu_reads_a_launch_configuration_written_after_startup() {
+        let temp = crate::test_support::TempDir::new();
+        let app = Rc::new(RefCell::new(crate::App::new_with_options(
+            temp.path().to_path_buf(),
+            None,
+            true,
+        )));
+        assert!(app.borrow().debug.launch_config().is_none());
+        let launch = temp.path().join(".vscode/launch.json");
+        std::fs::create_dir_all(launch.parent().unwrap()).unwrap();
+        std::fs::write(
+            &launch,
+            r#"{"configurations":[{"name":"Debug","type":"fixture","request":"launch"}]}"#,
+        )
+        .unwrap();
+
+        let _ = build_run_menu(Rc::clone(&app), ChromeState::new(), GpuSurfaceHandle::new());
+
+        assert_eq!(
+            app.borrow()
+                .debug
+                .launch_config()
+                .map(|config| config.name.as_str()),
+            Some("Debug")
+        );
     }
 }

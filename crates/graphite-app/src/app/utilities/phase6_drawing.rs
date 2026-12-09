@@ -215,19 +215,6 @@ impl App {
         })
     }
 
-    pub(crate) fn draw_phase6_overlays(
-        &self,
-        r: &mut Renderer,
-        width: f32,
-        height: f32,
-        line_height: f32,
-    ) {
-        // The native chrome shows the panel itself.
-        if !self.vitral_chrome_active {
-            self.draw_phase6_panel(r, width, height, line_height);
-        }
-    }
-
     fn draw_phase6_panel(&self, r: &mut impl Paint, width: f32, height: f32, line_height: f32) {
         if !self.view_preferences.panel_visible || !self.phase6_panel_visible() {
             return;
@@ -368,7 +355,6 @@ mod tests {
     fn the_test_explorer_lists_each_test_as_a_row_and_hides_the_panel_header() {
         let dir = TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 2.0;
         app.viewport_metrics = Some((2000.0, 1200.0, 40.0, 18.0));
         app.view_preferences.panel_visible = true;
@@ -420,7 +406,6 @@ mod tests {
     fn the_process_explorer_lists_processes_and_the_wheel_scrolls_it_without_the_old_window() {
         let dir = TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         assert!(app.process_explorer_view().is_none());

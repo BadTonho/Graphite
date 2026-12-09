@@ -255,7 +255,6 @@ mod tests {
     ) {
         let dir = crate::test_support::TempDir::new();
         let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         let app = Rc::new(RefCell::new(app));
@@ -384,10 +383,6 @@ mod tests {
         ui.click(copy);
         assert_eq!(presses.get(), 0, "the card takes its own presses");
         assert!(app.borrow().status.contains("cdc385e"));
-        assert!(
-            !app.borrow_mut().handle_commit_hover_click(150.0, 150.0),
-            "Graphite leaves the card to the native chrome"
-        );
 
         app.borrow_mut().scm.graph_resize_dragging = true;
         sync(&app, &chrome);

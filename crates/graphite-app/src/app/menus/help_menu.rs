@@ -1,14 +1,6 @@
 use super::*;
 use winit::keyboard::{Key, NamedKey};
 
-const ROW_HEIGHT: f32 = 28.0;
-const MENU_MIN_WIDTH: f32 = 280.0;
-const MENU_LEFT_PADDING: f32 = 30.0;
-const MENU_RIGHT_PADDING: f32 = 14.0;
-const LABEL_SHORTCUT_GAP: f32 = 14.0;
-const MODAL_WIDTH: f32 = 720.0;
-const MODAL_HEIGHT: f32 = 520.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HelpCommand {
     Welcome,
@@ -126,32 +118,6 @@ impl App {
         ]
     }
 
-    pub(crate) fn help_menu_width(&self, char_width: f32, available_width: f32) -> f32 {
-        let rows = self.help_menu_rows();
-        let required = rows
-            .iter()
-            .filter_map(|row| match row {
-                HelpRow::Item {
-                    label, shortcut, ..
-                } => {
-                    let label_width = self.t(label).chars().count() as f32 * char_width;
-                    let shortcut_width = shortcut.chars().count() as f32 * char_width;
-                    Some(
-                        MENU_LEFT_PADDING
-                            + label_width
-                            + if shortcut.is_empty() {
-                                MENU_RIGHT_PADDING
-                            } else {
-                                LABEL_SHORTCUT_GAP + shortcut_width + MENU_RIGHT_PADDING
-                            },
-                    )
-                }
-                HelpRow::Separator => None,
-            })
-            .fold(MENU_MIN_WIDTH, f32::max);
-        required.min(available_width.max(0.0))
-    }
-
     pub(crate) fn help_menu_visible_label(
         label: &str,
         char_width: f32,
@@ -170,50 +136,6 @@ impl App {
             .take(max_chars.saturating_sub(1))
             .chain(std::iter::once('…'))
             .collect()
-    }
-
-    pub(crate) fn help_menu_command_at(
-        &self,
-        x: f32,
-        y: f32,
-        popup_x: f32,
-        popup_y: f32,
-        popup_width: f32,
-    ) -> Option<(HelpCommand, bool)> {
-        if x < popup_x || x >= popup_x + popup_width || y < popup_y + 4.0 {
-            return None;
-        }
-        let mut top = popup_y + 4.0;
-        for row in self.help_menu_rows() {
-            match row {
-                HelpRow::Separator => top += 9.0,
-                HelpRow::Item {
-                    command, enabled, ..
-                } => {
-                    if y >= top && y < top + ROW_HEIGHT {
-                        return Some((command, enabled));
-                    }
-                    top += ROW_HEIGHT;
-                }
-            }
-        }
-        None
-    }
-
-    pub(crate) fn activate_help_menu_accessibility_item(&mut self, index: usize) {
-        if let Some((command, true)) = self
-            .help_menu_rows()
-            .into_iter()
-            .filter_map(|row| match row {
-                HelpRow::Item {
-                    command, enabled, ..
-                } => Some((command, enabled)),
-                _ => None,
-            })
-            .nth(index)
-        {
-            self.execute_help_command(command);
-        }
     }
 
     pub(crate) fn execute_help_command(&mut self, command: HelpCommand) {
@@ -369,317 +291,6 @@ impl App {
         true
     }
 
-    pub(crate) fn help_modal_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(modal) = self.help_modal.clone() else {
-            return false;
-        };
-        let (width, height) = self.viewport_size().unwrap_or((1200.0, 760.0));
-        let rect = help_modal_rect(width, height);
-        if x < rect.0 || x >= rect.0 + rect.2 || y < rect.1 || y >= rect.1 + rect.3 {
-            self.help_modal = None;
-            return true;
-        }
-        let local_y = y - rect.1;
-        if local_y < 54.0 && x >= rect.0 + rect.2 - 126.0 {
-            self.help_modal = None;
-            return true;
-        }
-        match modal.page {
-            HelpPage::Welcome
-                if (128.0..168.0).contains(&local_y)
-                    && x >= rect.0 + 28.0
-                    && x < rect.0 + rect.2 - 28.0 =>
-            {
-                let slot = ((x - rect.0 - 28.0) / ((rect.2 - 56.0) / 3.0)).floor() as usize;
-                match slot {
-                    0 => self.new_untitled_document(),
-                    1 => self.open_file_dialog(),
-                    _ => self.open_folder_dialog(),
-                }
-                self.help_modal = None;
-            }
-            HelpPage::Welcome if local_y >= 214.0 => {
-                let index = ((local_y - 214.0) / ROW_HEIGHT) as usize;
-                if index < self.recent_workspaces.len() {
-                    self.open_recent_workspace(index);
-                    self.help_modal = None;
-                }
-            }
-            HelpPage::Playground if (134.0..198.0).contains(&local_y) => {
-                self.load_playground_sample(x >= rect.0 + rect.2 * 0.5);
-                self.help_modal = None;
-            }
-            HelpPage::Walkthrough
-                if local_y >= rect.3 - 62.0
-                    && x >= rect.0 + rect.2 - 340.0
-                    && x < rect.0 + rect.2 - 30.0 =>
-            {
-                if x < rect.0 + rect.2 - 200.0 {
-                    if let Some(m) = self.help_modal.as_mut() {
-                        m.walkthrough_step = m.walkthrough_step.saturating_sub(1);
-                    }
-                } else if let Some(m) = self.help_modal.as_mut() {
-                    if m.walkthrough_step >= 3 {
-                        self.help_modal = None;
-                    } else {
-                        m.walkthrough_step += 1;
-                    }
-                }
-            }
-            _ => {}
-        }
-        true
-    }
-
-    pub(crate) fn draw_help_modal(&self, renderer: &mut Renderer) {
-        let Some(modal) = &self.help_modal else {
-            return;
-        };
-        let (width, height) = renderer.size();
-        let rect = help_modal_rect(width, height);
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let text = rgb(Theme::color(Theme::TEXT, 0xd4d4d4));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let accent = rgb(Theme::color(Theme::STATUS, 0x007acc));
-        renderer.draw_rect(0.0, 0.0, width, height, rgb(0x111111));
-        renderer.draw_rect(rect.0, rect.1, rect.2, rect.3, border);
-        renderer.draw_rect(rect.0 + 1.0, rect.1 + 1.0, rect.2 - 2.0, rect.3 - 2.0, bg);
-        let title = self.help_page_title(modal.page);
-        renderer.draw_text(&title, rect.0 + 28.0, rect.1 + 24.0, text);
-        renderer.draw_text(
-            self.t("help.close_button"),
-            rect.0 + rect.2 - 96.0,
-            rect.1 + 24.0,
-            dim,
-        );
-        match modal.page {
-            HelpPage::Welcome => {
-                renderer.draw_text(
-                    self.t("help.welcome_title"),
-                    rect.0 + 28.0,
-                    rect.1 + 68.0,
-                    text,
-                );
-                renderer.draw_text(
-                    self.t("help.welcome_body"),
-                    rect.0 + 28.0,
-                    rect.1 + 98.0,
-                    dim,
-                );
-                for (i, key) in ["help.new_file", "help.open_file", "help.open_folder"]
-                    .iter()
-                    .enumerate()
-                {
-                    let slot_width = (rect.2 - 56.0) / 3.0;
-                    let x = rect.0 + 28.0 + i as f32 * slot_width;
-                    renderer.draw_rect(x, rect.1 + 128.0, slot_width - 8.0, 40.0, accent);
-                    renderer.draw_text(self.t(key), x + 12.0, rect.1 + 139.0, text);
-                }
-                renderer.draw_text(
-                    self.t("help.recent_workspaces"),
-                    rect.0 + 28.0,
-                    rect.1 + 190.0,
-                    text,
-                );
-                if self.recent_workspaces.is_empty() {
-                    renderer.draw_text(
-                        self.t("help.no_recent_workspaces"),
-                        rect.0 + 28.0,
-                        rect.1 + 220.0,
-                        dim,
-                    );
-                } else {
-                    for (i, path) in self.recent_workspaces.iter().take(8).enumerate() {
-                        renderer.draw_text(
-                            &path.display().to_string(),
-                            rect.0 + 36.0,
-                            rect.1 + 214.0 + i as f32 * ROW_HEIGHT,
-                            text,
-                        );
-                    }
-                }
-            }
-            HelpPage::Playground => {
-                renderer.draw_text(
-                    self.t("help.playground_body"),
-                    rect.0 + 28.0,
-                    rect.1 + 76.0,
-                    dim,
-                );
-                for (i, key) in ["help.playground_rust", "help.playground_javascript"]
-                    .iter()
-                    .enumerate()
-                {
-                    let x = rect.0 + 28.0 + i as f32 * (rect.2 * 0.5);
-                    renderer.draw_rect(x, rect.1 + 132.0, rect.2 * 0.5 - 40.0, 52.0, accent);
-                    renderer.draw_text(self.t(key), x + 12.0, rect.1 + 150.0, text);
-                }
-                renderer.draw_text(
-                    self.t("help.playground_note"),
-                    rect.0 + 28.0,
-                    rect.1 + 214.0,
-                    dim,
-                );
-            }
-            HelpPage::Walkthrough => {
-                let titles = [
-                    "help.walkthrough.0.title",
-                    "help.walkthrough.1.title",
-                    "help.walkthrough.2.title",
-                    "help.walkthrough.3.title",
-                ];
-                let bodies = [
-                    "help.walkthrough.0.body",
-                    "help.walkthrough.1.body",
-                    "help.walkthrough.2.body",
-                    "help.walkthrough.3.body",
-                ];
-                renderer.draw_text(
-                    self.t(titles[modal.walkthrough_step]),
-                    rect.0 + 28.0,
-                    rect.1 + 90.0,
-                    text,
-                );
-                renderer.draw_text(
-                    self.t(bodies[modal.walkthrough_step]),
-                    rect.0 + 28.0,
-                    rect.1 + 128.0,
-                    dim,
-                );
-                renderer.draw_text(
-                    &format!("{} / 4", modal.walkthrough_step + 1),
-                    rect.0 + 28.0,
-                    rect.1 + rect.3 - 54.0,
-                    dim,
-                );
-                renderer.draw_rect(
-                    rect.0 + rect.2 - 340.0,
-                    rect.1 + rect.3 - 62.0,
-                    130.0,
-                    36.0,
-                    border,
-                );
-                renderer.draw_text(
-                    self.t("help.back"),
-                    rect.0 + rect.2 - 326.0,
-                    rect.1 + rect.3 - 52.0,
-                    text,
-                );
-                renderer.draw_rect(
-                    rect.0 + rect.2 - 180.0,
-                    rect.1 + rect.3 - 62.0,
-                    150.0,
-                    36.0,
-                    accent,
-                );
-                renderer.draw_text(
-                    if modal.walkthrough_step == 3 {
-                        self.t("help.finish")
-                    } else {
-                        self.t("help.next")
-                    },
-                    rect.0 + rect.2 - 166.0,
-                    rect.1 + rect.3 - 52.0,
-                    text,
-                );
-            }
-            HelpPage::ReleaseNotes => {
-                renderer.draw_text(
-                    &format!(
-                        "{} {}",
-                        self.t("help.release_version"),
-                        env!("CARGO_PKG_VERSION")
-                    ),
-                    rect.0 + 28.0,
-                    rect.1 + 72.0,
-                    text,
-                );
-                for (i, key) in [
-                    "help.release.0",
-                    "help.release.1",
-                    "help.release.2",
-                    "help.release.3",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    renderer.draw_text(
-                        self.t(key),
-                        rect.0 + 36.0,
-                        rect.1 + 112.0 + i as f32 * 36.0,
-                        dim,
-                    );
-                }
-            }
-            HelpPage::KeyboardShortcuts => {
-                renderer.draw_text(
-                    self.t("help.shortcuts_search"),
-                    rect.0 + 28.0,
-                    rect.1 + 70.0,
-                    text,
-                );
-                renderer.draw_rect(rect.0 + 28.0, rect.1 + 88.0, rect.2 - 56.0, 30.0, border);
-                renderer.draw_text(&modal.query, rect.0 + 36.0, rect.1 + 95.0, text);
-                let query = modal.query.to_lowercase();
-                let entries = self
-                    .shortcut_reference()
-                    .into_iter()
-                    .filter(|(name, shortcut)| {
-                        query.is_empty()
-                            || name.to_lowercase().contains(&query)
-                            || shortcut.to_lowercase().contains(&query)
-                    })
-                    .collect::<Vec<_>>();
-                for (i, (name, shortcut)) in entries.iter().skip(modal.scroll).take(11).enumerate()
-                {
-                    if i + modal.scroll == modal.selected {
-                        renderer.draw_rect(
-                            rect.0 + 28.0,
-                            rect.1 + 126.0 + i as f32 * 27.0,
-                            rect.2 - 56.0,
-                            25.0,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x3f3f46)),
-                        );
-                    }
-                    renderer.draw_text(name, rect.0 + 36.0, rect.1 + 132.0 + i as f32 * 27.0, text);
-                    renderer.draw_text(
-                        shortcut,
-                        rect.0 + rect.2 - 180.0,
-                        rect.1 + 132.0 + i as f32 * 27.0,
-                        dim,
-                    );
-                }
-            }
-            HelpPage::DeveloperTools => {
-                let details = self.developer_diagnostics(width as u32, height as u32);
-                for (i, line) in details.iter().enumerate() {
-                    renderer.draw_text(
-                        line,
-                        rect.0 + 28.0,
-                        rect.1 + 72.0 + i as f32 * 28.0,
-                        if i == 0 { text } else { dim },
-                    );
-                }
-            }
-            HelpPage::About => {
-                renderer.draw_text("Graphite", rect.0 + 28.0, rect.1 + 86.0, text);
-                renderer.draw_text(
-                    &format!("{} {}", self.t("help.version"), env!("CARGO_PKG_VERSION")),
-                    rect.0 + 28.0,
-                    rect.1 + 124.0,
-                    dim,
-                );
-                renderer.draw_text(
-                    self.t("help.license_mit"),
-                    rect.0 + 28.0,
-                    rect.1 + 160.0,
-                    dim,
-                );
-            }
-        }
-    }
-
     pub(crate) fn help_page_title(&self, page: HelpPage) -> String {
         let key = match page {
             HelpPage::Welcome => "help.welcome",
@@ -823,12 +434,6 @@ impl App {
     }
 }
 
-fn help_modal_rect(width: f32, height: f32) -> (f32, f32, f32, f32) {
-    let w = MODAL_WIDTH.min((width - 32.0).max(320.0));
-    let h = MODAL_HEIGHT.min((height - 32.0).max(240.0));
-    ((width - w) * 0.5, (height - h) * 0.5, w, h)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -901,14 +506,13 @@ mod tests {
         let (_temp, mut app) = app();
         let initial_documents = app.documents.len();
         app.open_help_modal(HelpPage::Welcome);
-        let welcome = help_modal_rect(1200.0, 760.0);
-        app.help_modal_click(welcome.0 + 60.0, welcome.1 + 145.0);
+        // New File, the first action after Close.
+        app.activate_help_modal_accessibility_action(1);
         assert!(app.help_modal.is_none());
         assert_eq!(app.documents.len(), initial_documents + 1);
 
         app.open_help_modal(HelpPage::Playground);
-        let playground = help_modal_rect(1200.0, 760.0);
-        app.help_modal_click(playground.0 + 120.0, playground.1 + 150.0);
+        app.activate_help_modal_accessibility_action(1);
         let document = app.active_document();
         assert!(app.documents[document]
             .buffer
@@ -931,37 +535,6 @@ mod tests {
         let document = app.active_document();
         assert!(app.documents[document].buffer.text().contains("fn main()"));
         assert!(app.help_modal.is_none());
-    }
-
-    #[test]
-    fn help_popup_hit_testing_respects_separators_and_disabled_items() {
-        let (_temp, app) = app();
-        let x = 24.0;
-        let y = 32.0 + 4.0 + 5.0 * ROW_HEIGHT + 10.0;
-        assert_eq!(
-            app.help_menu_command_at(x, y, 0.0, 32.0, app.help_menu_width(8.0, 800.0)),
-            Some((HelpCommand::KeyboardShortcutsReference, true))
-        );
-        let disabled_y =
-            32.0 + 4.0 + 5.0 * ROW_HEIGHT + 9.0 + ROW_HEIGHT + 9.0 + 2.0 * ROW_HEIGHT + 9.0 + 2.0;
-        assert_eq!(
-            app.help_menu_command_at(x, disabled_y, 0.0, 32.0, app.help_menu_width(8.0, 800.0)),
-            Some((HelpCommand::RestartToUpdate, false))
-        );
-    }
-
-    #[test]
-    fn help_menu_width_reserves_shortcuts_and_clamps_to_narrow_windows() {
-        let (_temp, app) = app();
-        let width = app.help_menu_width(8.0, 1200.0);
-        assert!(width >= MENU_MIN_WIDTH);
-        assert!(width > MENU_MIN_WIDTH);
-        assert_eq!(app.help_menu_width(8.0, 190.0), 190.0);
-
-        let label = app.t("help.show_all_commands");
-        let clipped = App::help_menu_visible_label(label, 8.0, 80.0);
-        assert!(clipped.ends_with('…'));
-        assert!(clipped.chars().count() <= 10);
     }
 
     #[test]

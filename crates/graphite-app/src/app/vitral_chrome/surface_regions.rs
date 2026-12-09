@@ -201,7 +201,6 @@ mod tests {
     fn an_editor_tab_is_reached_with_the_keyboard_and_enter_selects_it() {
         let dir = crate::test_support::TempDir::new();
         let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         let first = dir.path().join("first.rs");

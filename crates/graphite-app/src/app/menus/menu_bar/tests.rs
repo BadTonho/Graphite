@@ -50,27 +50,6 @@ fn titlebar_geometry_keeps_icon_menus_and_controls_separate_at_common_scales() {
 }
 
 #[test]
-fn one_mode_button_toggles_from_both_edges_and_stays_centered() {
-    let temp = crate::test_support::TempDir::new();
-    let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-    for (width, scale) in [(900.0, 1.0), (1200.0, 1.5), (480.0, 1.25)] {
-        app.sidebar_scale_factor = scale;
-        let layout = app.titlebar_layout(width, 9.0 * scale);
-        let button = app.mode_button_rect(layout.mode_button);
-        let (_, (x, _, w, _)) = layout.layout_controls.last().unwrap();
-        assert!(x + w < button.x);
-        assert!(button.x + button.width < layout.controls.minimize.x);
-        assert!((button.y * 2.0 + button.height - layout.height).abs() < 0.01);
-        let y = button.y + button.height * 0.5;
-        assert!(!app.click_mode_button(layout.mode_button, button.x + button.width, y));
-        assert!(app.click_mode_button(layout.mode_button, button.x + 1.0, y));
-        assert!(app.ai_mode.is_some());
-        assert!(app.click_mode_button(layout.mode_button, button.x + button.width - 1.0, y));
-        assert!(app.ai_mode.is_none());
-    }
-}
-
-#[test]
 fn review_return_fits_between_layout_controls_and_mode_button() {
     for (width, scale) in [(640.0, 1.0), (900.0, 1.5), (1400.0, 1.0)] {
         let layout = TitlebarLayout::new(
@@ -94,120 +73,19 @@ fn review_return_fits_between_layout_controls_and_mode_button() {
 }
 
 #[test]
-fn narrow_titlebar_moves_remaining_menus_into_a_bounded_overflow_menu() {
-    let layout_600 = layout(600.0, 1.0);
-    let more = layout_600
-        .more_rect()
-        .expect("narrow layout should expose More");
-    assert!(!layout_600.overflowed.is_empty());
-    assert_eq!(
-        layout_600.overflowed.len() + layout_600.menus.len() - 1,
-        WorkbenchMenu::ALL.len()
-    );
-    assert!(more.x + more.width <= layout_600.command_center.back.x);
-    let popup = layout_600.overflow_popup(8.0, 600.0);
-    assert!(popup.x >= 0.0);
-    assert!(popup.x + popup.width <= 600.0);
-    for width in [320.0, 280.0] {
-        let layout = layout(width, 1.0);
-        if let Some(more) = layout.more_rect() {
-            assert!(more.x + more.width <= layout.command_center.back.x);
-        }
-        assert!(
-            layout.command_center.back.x + layout.command_center.back.width
-                <= layout.command_center.forward.x
-        );
-        assert!(
-            layout.command_center.forward.x + layout.command_center.forward.width
-                <= layout.command_center.field.x
-        );
-        assert!(
-            layout.command_center.field.x + layout.command_center.field.width
-                <= layout.controls.minimize.x
-        );
-    }
-}
-
-#[test]
-fn titlebar_control_hit_regions_are_distinct() {
-    let layout = layout(1000.0, 1.0);
-    let controls = layout.controls;
-    assert_eq!(
-        controls.at(controls.minimize.x + 2.0, 10.0),
-        Some(WindowControl::Minimize)
-    );
-    assert_eq!(
-        controls.at(controls.maximize.x + 2.0, 10.0),
-        Some(WindowControl::MaximizeRestore)
-    );
-    assert_eq!(
-        controls.at(controls.close.x + 2.0, 10.0),
-        Some(WindowControl::Close)
-    );
-    assert_eq!(
-        controls.at(controls.close.x, 10.0),
-        Some(WindowControl::Close)
-    );
-}
-
-#[test]
 fn menu_bar_contains_all_eight_top_level_menus_and_height_tracks_font_scale() {
     assert_eq!(WorkbenchMenu::ALL.len(), 8);
     let temp = crate::test_support::TempDir::new();
     let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
     app.sidebar_scale_factor = 2.0;
-    assert_eq!(app.top_menu_height(), app.font_size * 4.2);
-}
-
-#[test]
-fn keyboard_opens_and_switches_top_level_menus() {
-    let temp = crate::test_support::TempDir::new();
-    let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-    assert!(app.workbench_menu_key(&Key::Named(NamedKey::F10)));
-    assert_eq!(app.workbench_menu, Some(WorkbenchMenu::File));
-    assert!(app.workbench_menu_key(&Key::Named(NamedKey::ArrowRight)));
-    assert_eq!(app.workbench_menu, Some(WorkbenchMenu::Edit));
-    assert!(app.workbench_menu_key(&Key::Named(NamedKey::Escape)));
-    assert!(app.workbench_menu.is_none());
-}
-
-#[test]
-fn view_menu_is_separate_from_the_activity_context_menu_and_has_appearance_controls() {
-    let temp = crate::test_support::TempDir::new();
-    let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-    app.activity_bar_preferences.position = crate::config::ActivityBarPosition::Hidden;
-    app.workbench_menu = Some(WorkbenchMenu::View);
-    app.view_menu_open_at(0.0, 800.0, 600.0);
-    assert!(app.activity_bar_menu.is_none());
-    assert_eq!(
-        app.view_menu_open_page(),
-        Some(super::super::view_menu::ViewPage::Root)
-    );
-    let (x, y) = app.view_menu_row_point(0, 3).unwrap();
-    app.view_menu_click(x, y);
-    assert_eq!(
-        app.view_menu_open_page(),
-        Some(super::super::view_menu::ViewPage::Appearance)
-    );
-    let (x, y) = app.view_menu_row_point(1, 11).unwrap();
-    app.view_menu_click(x, y);
-    assert_eq!(
-        app.view_menu_open_page(),
-        Some(super::super::view_menu::ViewPage::ActivityPosition)
-    );
-    let (x, y) = app.view_menu_row_point(2, 0).unwrap();
-    app.view_menu_click(x, y);
-    assert_eq!(
-        app.activity_bar_preferences.position,
-        crate::config::ActivityBarPosition::Default
-    );
+    assert_eq!(app.full_titlebar_height(), app.font_size * 4.2);
 }
 
 #[test]
 fn titlebar_update_button_appears_only_when_update_exists_and_stays_left_of_layout_controls() {
     let dir = crate::test_support::TempDir::new();
     let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
-    let idle = app.titlebar_layout(1280.0, 8.0);
+    let idle = app.titlebar_layout_with_height(1280.0, 8.0, app.full_titlebar_height());
     assert!(idle.update_button.is_none());
 
     app.updates.status = crate::app::updates::state::UpdateStatus::Available(
@@ -220,7 +98,7 @@ fn titlebar_update_button_appears_only_when_update_exists_and_stays_left_of_layo
             asset: None,
         },
     );
-    let with_update = app.titlebar_layout(1280.0, 8.0);
+    let with_update = app.titlebar_layout_with_height(1280.0, 8.0, app.full_titlebar_height());
     let btn = with_update.update_button.expect("update button visible");
     assert!(btn.x + btn.width <= with_update.layout_controls[0].1 .0);
     assert!(with_update.command_center.field.x + with_update.command_center.field.width <= btn.x);

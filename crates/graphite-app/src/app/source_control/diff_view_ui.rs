@@ -778,9 +778,11 @@ mod tests {
         let dir = TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
         app.diff_view = Some(view("a", "b"));
-        // The menu bar (top) and the status bar (bottom) belong to the rest of the window.
-        assert!(!app.click_diff_view(300.0, 2.0, 1200.0, 800.0, 20.0, 8.0));
-        assert!(!app.click_diff_view(300.0, 795.0, 1200.0, 800.0, 20.0, 8.0));
+        // The activity bar and the primary side bar, left of the area, belong to the rest of
+        // the window.
+        let (x, y, _, h) = app.diff_area(1200.0, 800.0, 20.0);
+        assert!(x > 2.0);
+        assert!(!app.click_diff_view(2.0, y + h * 0.5, 1200.0, 800.0, 20.0, 8.0));
         assert!(app.diff_view.is_some());
     }
 

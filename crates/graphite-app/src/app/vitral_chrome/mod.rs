@@ -61,18 +61,6 @@ use vitral::prelude::{
     WindowHandle,
 };
 
-/// Returns `true` unless `GRAPHITE_VITRAL_CHROME` is explicitly set to `"0"` or `"false"`.
-pub(crate) fn vitral_chrome_enabled() -> bool {
-    parse_vitral_chrome_flag(std::env::var("GRAPHITE_VITRAL_CHROME").ok().as_deref())
-}
-
-pub(crate) fn parse_vitral_chrome_flag(raw: Option<&str>) -> bool {
-    !matches!(
-        raw.map(str::trim),
-        Some(value) if value == "0" || value.eq_ignore_ascii_case("false")
-    )
-}
-
 /// The title bar's update button, while an update is available, downloading or ready.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UpdateButtonView {
@@ -166,6 +154,8 @@ pub(crate) struct ChromeState {
     pub scale: Signal<f32>,
     #[allow(dead_code)]
     pub dock_layout: Signal<DockLayout>,
+    /// Open while the title bar's layout menu is shown for Customize Layout.
+    pub customize_menu: Signal<bool>,
 }
 
 impl ChromeState {
@@ -221,12 +211,16 @@ impl ChromeState {
             connection_fields: signal(Vec::new()),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
+            customize_menu: signal(false),
         }
     }
 
     /// Synchronizes chrome signals from `app`, writing only fields that actually changed.
     pub(crate) fn sync_from_app(&self, app: &crate::App) {
         let scale = app.sidebar_scale_factor.max(0.5);
+        if app.customize_menu_requested.take() {
+            self.customize_menu.set(true);
+        }
         let titlebar = app.chrome_titlebar_geometry();
         let command_center = match app.command_center.as_ref() {
             Some(center) if !center.query.is_empty() => CommandCenterView {
@@ -442,19 +436,4 @@ pub(crate) fn build_workbench_shell(
     .height(Length::Percent(1.0))
     .background(look::palette::sidebar)
     .text_style(move || theme.get().typography.body)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_vitral_chrome_env_flag() {
-        assert!(parse_vitral_chrome_flag(None));
-        assert!(parse_vitral_chrome_flag(Some("1")));
-        assert!(parse_vitral_chrome_flag(Some("true")));
-        assert!(!parse_vitral_chrome_flag(Some("0")));
-        assert!(!parse_vitral_chrome_flag(Some("false")));
-        assert!(!parse_vitral_chrome_flag(Some(" FALSE ")));
-    }
 }

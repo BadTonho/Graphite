@@ -1,9 +1,5 @@
 use super::*;
 
-const ROW_HEIGHT: f32 = 26.0;
-const SEPARATOR_HEIGHT: f32 = 9.0;
-pub(crate) const EDIT_MENU_WIDTH: f32 = 340.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EditMenuCommand {
     Undo,
@@ -85,78 +81,6 @@ impl App {
         ]
     }
 
-    pub(crate) fn edit_menu_command_at(
-        &self,
-        x: f32,
-        y: f32,
-        popup_x: f32,
-        popup_y: f32,
-    ) -> Option<(EditMenuCommand, bool)> {
-        if x < popup_x || x >= popup_x + EDIT_MENU_WIDTH || y < popup_y + 4.0 {
-            return None;
-        }
-        let mut row_y = popup_y + 4.0;
-        for row in self.edit_menu_rows() {
-            let height = Self::edit_menu_row_height(row);
-            if y >= row_y && y < row_y + height {
-                return match row {
-                    EditMenuRow::Separator => None,
-                    EditMenuRow::Item {
-                        command, enabled, ..
-                    } => Some((command, enabled)),
-                };
-            }
-            row_y += height;
-        }
-        None
-    }
-
-    pub(crate) fn edit_menu_move_selection(&mut self, delta: isize) {
-        let rows = self.edit_menu_rows();
-        let count = rows
-            .iter()
-            .filter(|row| matches!(row, EditMenuRow::Item { .. }))
-            .count();
-        if count == 0 {
-            self.edit_menu_selection = 0;
-            return;
-        }
-        self.edit_menu_selection = self
-            .edit_menu_selection
-            .saturating_add_signed(delta)
-            .min(count - 1);
-    }
-
-    pub(crate) fn edit_menu_selected(&self) -> Option<(EditMenuCommand, bool)> {
-        self.edit_menu_rows()
-            .into_iter()
-            .filter_map(|row| match row {
-                EditMenuRow::Item {
-                    command, enabled, ..
-                } => Some((command, enabled)),
-                EditMenuRow::Separator => None,
-            })
-            .nth(self.edit_menu_selection)
-    }
-
-    pub(crate) fn edit_menu_pointer_selection(&mut self, y: f32, popup_y: f32) {
-        let mut row_y = popup_y + 4.0;
-        let mut index = 0;
-        for row in self.edit_menu_rows() {
-            let height = Self::edit_menu_row_height(row);
-            if y >= row_y && y < row_y + height {
-                if matches!(row, EditMenuRow::Item { .. }) {
-                    self.edit_menu_selection = index;
-                }
-                return;
-            }
-            row_y += height;
-            if matches!(row, EditMenuRow::Item { .. }) {
-                index += 1;
-            }
-        }
-    }
-
     pub(crate) fn execute_edit_menu_command(&mut self, command: EditMenuCommand) {
         use EditMenuCommand as C;
         match command {
@@ -172,17 +96,6 @@ impl App {
             C::ToggleLineComment => self.toggle_line_comment(),
             C::ToggleBlockComment => self.toggle_block_comment(),
             C::EmmetExpand => self.run_ui_command("editor.emmet.action.expandAbbreviation"),
-        }
-    }
-
-    pub(crate) fn edit_menu_label(&self, key: &'static str) -> String {
-        self.t(key).to_owned()
-    }
-
-    pub(crate) fn edit_menu_row_height(row: EditMenuRow) -> f32 {
-        match row {
-            EditMenuRow::Separator => SEPARATOR_HEIGHT,
-            EditMenuRow::Item { .. } => ROW_HEIGHT,
         }
     }
 }
@@ -230,17 +143,5 @@ mod tests {
                 .count()
                 >= 4
         );
-    }
-
-    #[test]
-    fn edit_menu_hit_testing_uses_the_drawn_row_layout() {
-        let temp = crate::test_support::TempDir::new();
-        let app = App::new_with_options(temp.path().to_path_buf(), None, true);
-        assert_eq!(
-            app.edit_menu_command_at(140.0, 40.0, 100.0, 30.0),
-            Some((EditMenuCommand::Undo, false))
-        );
-        assert_eq!(app.edit_menu_command_at(99.0, 40.0, 100.0, 30.0), None);
-        assert_eq!(app.edit_menu_command_at(140.0, 90.0, 100.0, 30.0), None);
     }
 }

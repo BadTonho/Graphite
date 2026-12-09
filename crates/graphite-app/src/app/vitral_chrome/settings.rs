@@ -446,7 +446,6 @@ mod tests {
         let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
         app.profile_root = dir.path().join("profile");
         std::fs::create_dir_all(&app.profile_root).unwrap();
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1200.0, 800.0, 20.0, 9.0));
         let app = Rc::new(RefCell::new(app));

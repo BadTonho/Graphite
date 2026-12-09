@@ -103,15 +103,6 @@ impl App {
         .collect()
     }
 
-    pub(crate) fn status_segment_at(&self, x: f32, char_width: f32) -> Option<StatusSegment> {
-        status_segment_at(
-            self.status_bar_prefix().chars().count(),
-            &self.status_bar_segments(),
-            x,
-            char_width,
-        )
-    }
-
     pub(crate) fn toggle_zen_mode(&mut self) {
         self.zen_mode = !self.zen_mode;
         self.status = if self.zen_mode {
@@ -246,44 +237,9 @@ fn format_screencast_shortcut(modifiers: ModifiersState, key: &Key) -> Option<St
     Some(parts.join("+"))
 }
 
-fn status_segment_at(
-    prefix_chars: usize,
-    segments: &[(StatusSegment, String)],
-    x: f32,
-    char_width: f32,
-) -> Option<StatusSegment> {
-    let mut left = prefix_chars as f32 * char_width;
-    for (segment, label) in segments {
-        left += 3.0 * char_width;
-        let right = left + label.chars().count() as f32 * char_width;
-        if (left..right).contains(&x) {
-            return Some(*segment);
-        }
-        left = right;
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn status_segment_hit_testing_matches_rendered_segment_positions() {
-        let segments = vec![
-            (StatusSegment::Branch, "main".to_owned()),
-            (StatusSegment::Encoding, "UTF-8".to_owned()),
-        ];
-        assert_eq!(
-            status_segment_at(4, &segments, 7.0, 1.0),
-            Some(StatusSegment::Branch)
-        );
-        assert_eq!(
-            status_segment_at(4, &segments, 18.0, 1.0),
-            Some(StatusSegment::Encoding)
-        );
-        assert_eq!(status_segment_at(4, &segments, 12.0, 1.0), None);
-    }
 
     #[test]
     fn screencast_shortcut_formats_modifier_chords() {

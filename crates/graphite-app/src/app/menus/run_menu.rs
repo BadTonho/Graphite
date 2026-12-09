@@ -1,11 +1,6 @@
 use super::*;
 use crate::debugger::DebugState;
 
-const ROW_HEIGHT: f32 = 28.0;
-const SEPARATOR_HEIGHT: f32 = 9.0;
-pub(crate) const RUN_MENU_WIDTH: f32 = 380.0;
-pub(crate) const BREAKPOINT_SUBMENU_WIDTH: f32 = 250.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RunMenuCommand {
     StartDebugging,
@@ -61,12 +56,11 @@ pub(crate) struct BreakpointPrompt {
 }
 
 impl App {
-    pub(crate) fn open_run_menu(&mut self) {
+    /// Reads the launch configurations again, as the Run menu does each time it opens, so its
+    /// rows follow edits to the configuration file.
+    pub(crate) fn refresh_run_menu_configs(&mut self) {
         self.debug.launch_configs.clear();
         let _ = self.debug.refresh_configs(self.tree.root());
-        self.run_menu_selection = 0;
-        self.run_breakpoint_submenu = false;
-        self.run_breakpoint_selection = 0;
     }
 
     pub(crate) fn run_menu_rows(&self) -> Vec<RunMenuRow> {
@@ -241,97 +235,6 @@ impl App {
         ]
     }
 
-    pub(crate) fn run_menu_width(&self, char_width: f32, available_width: f32) -> f32 {
-        self.measure_run_rows(
-            &self.run_menu_rows(),
-            char_width,
-            available_width,
-            RUN_MENU_WIDTH,
-        )
-    }
-
-    pub(crate) fn run_breakpoint_menu_width(&self, char_width: f32, available_width: f32) -> f32 {
-        self.measure_run_rows(
-            &self.run_breakpoint_rows(),
-            char_width,
-            available_width,
-            BREAKPOINT_SUBMENU_WIDTH,
-        )
-    }
-
-    fn measure_run_rows(
-        &self,
-        rows: &[RunMenuRow],
-        char_width: f32,
-        available_width: f32,
-        minimum: f32,
-    ) -> f32 {
-        rows.iter()
-            .filter_map(|row| match row {
-                RunMenuRow::Item {
-                    label,
-                    shortcut,
-                    submenu,
-                    ..
-                } => Some(
-                    30.0 + self.t(label).chars().count() as f32 * char_width
-                        + if shortcut.is_empty() {
-                            14.0 + if *submenu { 18.0 } else { 0.0 }
-                        } else {
-                            14.0 + shortcut.chars().count() as f32 * char_width
-                                + 12.0
-                                + if *submenu { 18.0 } else { 0.0 }
-                        },
-                ),
-                RunMenuRow::Separator => None,
-            })
-            .fold(minimum, f32::max)
-            .min(available_width.max(0.0))
-    }
-
-    /// Top edge of the breakpoint submenu: level with the row that opens it and kept inside
-    /// the window.
-    pub(crate) fn run_breakpoint_submenu_top(&self, menu_top: f32, window_height: f32) -> f32 {
-        let mut row_top = menu_top + 4.0;
-        let mut anchor = menu_top;
-        for row in self.run_menu_rows() {
-            match row {
-                RunMenuRow::Separator => row_top += SEPARATOR_HEIGHT,
-                RunMenuRow::Item { submenu, .. } => {
-                    if submenu {
-                        anchor = row_top - 4.0;
-                        break;
-                    }
-                    row_top += ROW_HEIGHT;
-                }
-            }
-        }
-        let height = self
-            .run_breakpoint_rows()
-            .iter()
-            .map(|row| match row {
-                RunMenuRow::Separator => SEPARATOR_HEIGHT,
-                RunMenuRow::Item { .. } => ROW_HEIGHT,
-            })
-            .sum::<f32>()
-            + 8.0;
-        anchor.min(window_height - height).max(menu_top)
-    }
-
-    pub(crate) fn run_breakpoint_submenu_position(
-        &self,
-        main_x: f32,
-        main_width: f32,
-        window_width: f32,
-        submenu_width: f32,
-    ) -> f32 {
-        if main_x + main_width + submenu_width <= window_width {
-            main_x + main_width
-        } else {
-            (main_x - submenu_width).max(0.0)
-        }
-    }
-
     pub(crate) fn run_breakpoint_rows(&self) -> Vec<RunMenuRow> {
         use RunMenuCommand as C;
         use RunMenuRow::Item as I;
@@ -408,126 +311,6 @@ impl App {
                 Some("run.reason.not_supported"),
             ),
         ]
-    }
-
-    pub(crate) fn run_menu_command_at(
-        &self,
-        x: f32,
-        y: f32,
-        popup_x: f32,
-        popup_y: f32,
-        width: f32,
-    ) -> Option<(RunMenuCommand, bool, bool)> {
-        if x < popup_x || x >= popup_x + width || y < popup_y + 4.0 {
-            return None;
-        }
-        row_at(&self.run_menu_rows(), y - popup_y - 4.0)
-    }
-
-    pub(crate) fn run_breakpoint_command_at(
-        &self,
-        x: f32,
-        y: f32,
-        popup_x: f32,
-        popup_y: f32,
-        width: f32,
-    ) -> Option<(RunMenuCommand, bool)> {
-        if x < popup_x || x >= popup_x + width || y < popup_y + 4.0 {
-            return None;
-        }
-        row_at(&self.run_breakpoint_rows(), y - popup_y - 4.0)
-            .map(|(command, enabled, _)| (command, enabled))
-    }
-
-    pub(crate) fn run_menu_pointer_selection(&mut self, y: f32, popup_y: f32, submenu: bool) {
-        let rows = if submenu {
-            self.run_breakpoint_rows()
-        } else {
-            self.run_menu_rows()
-        };
-        if let Some((index, command)) = selectable_row_at(&rows, y - popup_y - 4.0) {
-            if submenu {
-                self.run_breakpoint_selection = index;
-            } else {
-                self.run_menu_selection = index;
-                self.run_breakpoint_submenu = command == RunMenuCommand::NewBreakpoint;
-                if self.run_breakpoint_submenu {
-                    self.run_breakpoint_selection = 0;
-                }
-            }
-        }
-    }
-
-    pub(crate) fn run_menu_move_selection(&mut self, delta: isize, submenu: bool) {
-        let rows = if submenu {
-            self.run_breakpoint_rows()
-        } else {
-            self.run_menu_rows()
-        };
-        let count = rows
-            .iter()
-            .filter(|row| matches!(row, RunMenuRow::Item { .. }))
-            .count();
-        let selected = if submenu {
-            &mut self.run_breakpoint_selection
-        } else {
-            &mut self.run_menu_selection
-        };
-        *selected = if count == 0 {
-            0
-        } else {
-            selected.saturating_add_signed(delta).min(count - 1)
-        };
-    }
-
-    pub(crate) fn run_menu_selected(&self, submenu: bool) -> Option<(RunMenuCommand, bool, bool)> {
-        let index = if submenu {
-            self.run_breakpoint_selection
-        } else {
-            self.run_menu_selection
-        };
-        self.run_menu_items_for(submenu).get(index).copied()
-    }
-
-    fn run_menu_items_for(&self, submenu: bool) -> Vec<(RunMenuCommand, bool, bool)> {
-        if submenu {
-            self.run_breakpoint_rows()
-        } else {
-            self.run_menu_rows()
-        }
-        .into_iter()
-        .filter_map(|row| match row {
-            RunMenuRow::Item {
-                command,
-                enabled,
-                submenu,
-                ..
-            } => Some((command, enabled, submenu)),
-            RunMenuRow::Separator => None,
-        })
-        .collect()
-    }
-
-    pub(crate) fn show_run_menu_unavailable_reason(
-        &mut self,
-        command: RunMenuCommand,
-        submenu: bool,
-    ) {
-        let rows = if submenu {
-            self.run_breakpoint_rows()
-        } else {
-            self.run_menu_rows()
-        };
-        if let Some(reason) = rows.into_iter().find_map(|row| match row {
-            RunMenuRow::Item {
-                command: row_command,
-                unavailable_reason,
-                ..
-            } if row_command == command => unavailable_reason,
-            _ => None,
-        }) {
-            self.status = self.t(reason).into();
-        }
     }
 
     pub(crate) fn execute_run_menu_command(&mut self, command: RunMenuCommand) {
@@ -703,53 +486,6 @@ impl App {
     }
 }
 
-fn row_at(rows: &[RunMenuRow], y: f32) -> Option<(RunMenuCommand, bool, bool)> {
-    let mut top = 0.0;
-    for row in rows {
-        let height = if matches!(row, RunMenuRow::Separator) {
-            SEPARATOR_HEIGHT
-        } else {
-            ROW_HEIGHT
-        };
-        if y >= top && y < top + height {
-            return match row {
-                RunMenuRow::Item {
-                    command,
-                    enabled,
-                    submenu,
-                    ..
-                } => Some((*command, *enabled, *submenu)),
-                RunMenuRow::Separator => None,
-            };
-        }
-        top += height;
-    }
-    None
-}
-
-fn selectable_row_at(rows: &[RunMenuRow], y: f32) -> Option<(usize, RunMenuCommand)> {
-    let mut top = 0.0;
-    let mut index = 0;
-    for row in rows {
-        let height = if matches!(row, RunMenuRow::Separator) {
-            SEPARATOR_HEIGHT
-        } else {
-            ROW_HEIGHT
-        };
-        if y >= top && y < top + height {
-            return match row {
-                RunMenuRow::Item { command, .. } => Some((index, *command)),
-                RunMenuRow::Separator => None,
-            };
-        }
-        top += height;
-        if matches!(row, RunMenuRow::Item { .. }) {
-            index += 1;
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -816,54 +552,6 @@ mod tests {
     }
 
     #[test]
-    fn run_menu_width_clamps_to_window_and_submenu_flips_when_space_is_tight() {
-        let (_temp, app) = app();
-        assert!(app.run_menu_width(8.0, 1000.0) >= RUN_MENU_WIDTH);
-        assert_eq!(app.run_menu_width(8.0, 190.0), 190.0);
-        assert_eq!(
-            app.run_breakpoint_submenu_position(600.0, 380.0, 900.0, 250.0),
-            350.0
-        );
-        assert_eq!(
-            app.run_breakpoint_submenu_position(30.0, 380.0, 1000.0, 250.0),
-            410.0
-        );
-    }
-
-    #[test]
-    fn menu_hit_testing_uses_row_geometry_and_reports_disabled_items() {
-        let (_temp, mut app) = app();
-        let rows = app.run_menu_rows();
-        let first_item_y = 4.0 + ROW_HEIGHT * 0.5;
-        assert_eq!(
-            app.run_menu_command_at(24.0, first_item_y, 20.0, 0.0, 400.0),
-            Some((RunMenuCommand::StartDebugging, false, false))
-        );
-
-        // The second item is explicitly visible but disabled until a no-debug
-        // execution path is implemented.
-        assert_eq!(
-            app.run_menu_command_at(24.0, first_item_y + ROW_HEIGHT, 20.0, 0.0, 400.0),
-            Some((RunMenuCommand::RunWithoutDebugging, false, false))
-        );
-
-        let separator_y = 4.0 + ROW_HEIGHT * 4.0 + SEPARATOR_HEIGHT * 0.5;
-        assert!(app
-            .run_menu_command_at(24.0, separator_y, 20.0, 0.0, 400.0)
-            .is_none());
-        assert!(!rows.is_empty());
-
-        let submenu_y = 4.0 + ROW_HEIGHT * 11.0 + SEPARATOR_HEIGHT * 3.0 + ROW_HEIGHT * 0.5;
-        assert_eq!(
-            app.run_menu_command_at(24.0, submenu_y, 20.0, 0.0, 400.0),
-            Some((RunMenuCommand::NewBreakpoint, true, true))
-        );
-
-        app.show_run_menu_unavailable_reason(RunMenuCommand::RunWithoutDebugging, false);
-        assert!(!app.status.is_empty());
-    }
-
-    #[test]
     fn adding_and_opening_debug_configuration_creates_a_starter_profile() {
         let (temp, mut app) = app();
         app.open_debug_configuration(true);
@@ -885,7 +573,7 @@ mod tests {
     #[test]
     fn start_requires_trust_and_configuration() {
         let (temp, mut app) = app();
-        app.open_run_menu();
+        app.refresh_run_menu_configs();
         assert!(!row(&app, RunMenuCommand::StartDebugging).unwrap().0);
         let launch_path = temp.path().join(".vscode/launch.json");
         std::fs::create_dir_all(launch_path.parent().unwrap()).unwrap();
@@ -894,12 +582,12 @@ mod tests {
             r#"{"configurations":[{"name":"Debug","type":"fixture","request":"launch","adapter":{"command":"adapter"}}]}"#,
         )
         .unwrap();
-        app.open_run_menu();
+        app.refresh_run_menu_configs();
         assert!(!row(&app, RunMenuCommand::StartDebugging).unwrap().0);
         app.workspace_trust = Some(crate::app::phase5::WorkspaceTrust::restricted(
             temp.path().join("trust.json"),
         ));
-        app.open_run_menu();
+        app.refresh_run_menu_configs();
         assert_eq!(
             row(&app, RunMenuCommand::StartDebugging),
             Some((false, Some("run.reason.workspace_untrusted")))
@@ -909,7 +597,7 @@ mod tests {
             .unwrap()
             .trust(temp.path())
             .unwrap();
-        app.open_run_menu();
+        app.refresh_run_menu_configs();
         assert!(row(&app, RunMenuCommand::StartDebugging).unwrap().0);
         assert!(!row(&app, RunMenuCommand::Continue).unwrap().0);
     }
@@ -938,24 +626,5 @@ mod tests {
         assert!(!app.debug.breakpoints_disabled);
         app.remove_all_breakpoints();
         assert!(app.debug.breakpoints.is_empty());
-    }
-
-    #[test]
-    fn breakpoint_submenu_is_level_with_its_parent_row() {
-        let (_temp, app) = app();
-        let above: f32 = app
-            .run_menu_rows()
-            .iter()
-            .take_while(|row| !matches!(row, RunMenuRow::Item { submenu: true, .. }))
-            .map(|row| match row {
-                RunMenuRow::Separator => SEPARATOR_HEIGHT,
-                RunMenuRow::Item { .. } => ROW_HEIGHT,
-            })
-            .sum();
-        assert!(above > 0.0);
-        assert_eq!(app.run_breakpoint_submenu_top(30.0, 900.0), 30.0 + above);
-        // A short window pushes the submenu up, but never above the menu itself.
-        let top = app.run_breakpoint_submenu_top(30.0, 60.0);
-        assert_eq!(top, 30.0);
     }
 }

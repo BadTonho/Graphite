@@ -10,10 +10,10 @@ use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::titlebar_layout_controls::{LayoutControl, LAYOUT_CONTROLS};
 use std::cell::RefCell;
 use std::rc::Rc;
-use vitral::core::{Bitmap, Border, Color, Edges};
+use vitral::core::{Bitmap, Border, Color, Edges, Point};
 use vitral::layout::{Align, Inset, Justify, Length};
 use vitral::prelude::{
-    bitmap, container, dynamic, menu_button, row, signal, text, CursorIcon, Element,
+    bitmap, container, dynamic, menu_button, menu_popup, row, signal, text, CursorIcon, Element,
     GpuSurfaceHandle, Menu, MenuItem, Signal, View, WindowHandle,
 };
 use vitral::reactive::on_cleanup;
@@ -434,6 +434,40 @@ pub(crate) fn build_titlebar(
         ));
     }
 
+    // The layout menu Customize Layout opens under the Customize button.
+    {
+        let (app, chrome) = (Rc::clone(&app), chrome.clone());
+        let open = chrome.customize_menu;
+        let below_customize = move || {
+            geometry.with(|geometry| {
+                geometry
+                    .layout_controls
+                    .iter()
+                    .find(|(control, _)| *control == LayoutControl::Customize)
+                    .map_or(Point::new(0.0, 0.0), |(_, rect)| {
+                        Point::new(rect.x, rect.y + rect.height)
+                    })
+            })
+        };
+        parts.push(
+            container(
+                menu_popup(open, vitral::view::empty(), move || {
+                    menus::build_view_menu(Rc::clone(&app), chrome.clone(), surface)
+                })
+                .at_point(below_customize),
+            )
+            .absolute(|| Inset {
+                top: Some(0.0),
+                left: Some(0.0),
+                right: None,
+                bottom: None,
+            })
+            .width(Length::Px(0.0))
+            .height(Length::Px(0.0))
+            .into_element(),
+        );
+    }
+
     // The update button, while an update is available, downloading or ready.
     {
         let hovered = signal(false);
@@ -576,4 +610,45 @@ pub(crate) fn build_titlebar(
         .height(move || Length::Px(geometry.with(|geometry| geometry.height)))
         .shrink(0.0)
         .background(palette::sidebar)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vitral::view::Role;
+    use vitral_testing::TestHarness;
+
+    #[test]
+    fn customize_layout_opens_the_layout_menu_under_its_button() {
+        let dir = crate::test_support::TempDir::new();
+        let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
+        app.sidebar_scale_factor = 1.0;
+        app.viewport_metrics = Some((1200.0, 760.0, 20.0, 9.0));
+        let app = Rc::new(RefCell::new(app));
+        let chrome = ChromeState::new();
+        chrome.sync_from_app(&app.borrow());
+        let (view_app, view_chrome) = (Rc::clone(&app), chrome.clone());
+        let mut ui = TestHarness::new(1200.0, 760.0, move || {
+            vitral::prelude::provide_look(super::super::look::graphite_look());
+            build_titlebar(
+                Rc::clone(&view_app),
+                view_chrome.clone(),
+                VitralBridge::new(graphite_i18n::Language::fallback(), "Graphite", "Dark+"),
+                vitral::prelude::use_window(),
+                GpuSurfaceHandle::new(),
+            )
+        });
+        assert!(ui.all_by_role(Role::Menu).is_empty());
+
+        app.borrow_mut()
+            .run_ui_command("workbench.action.customizeLayout");
+        chrome.sync_from_app(&app.borrow());
+
+        assert!(
+            !ui.all_by_role(Role::Menu).is_empty(),
+            "the layout menu opened"
+        );
+        let appearance = app.borrow().t("view.appearance").to_owned();
+        assert!(ui.has_text(&appearance));
+    }
 }

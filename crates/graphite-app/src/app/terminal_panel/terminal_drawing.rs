@@ -475,18 +475,15 @@ impl App {
             return;
         }
         let bounds = self.panel_bounds(width, height, line_height);
-        if self.vitral_chrome_active {
-            // The native chrome shows the header and the lists; the terminals stay here.
-            renderer.draw_rect(
-                bounds.x,
-                bounds.y,
-                bounds.width,
-                bounds.height,
-                rgb(0x181818),
-            );
-        } else {
-            self.draw_panel_chrome(renderer, &bounds, line_height, cell_width);
-        }
+        // The native chrome shows the header and the lists; the terminals stay here.
+        renderer.draw_rect(
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
+            rgb(0x181818),
+        );
+
         if self.panel_body() == PanelBody::Terminals {
             self.draw_terminal_sessions(renderer, &bounds, line_height, cell_width);
         }

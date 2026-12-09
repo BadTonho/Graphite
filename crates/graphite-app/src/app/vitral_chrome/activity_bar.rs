@@ -552,7 +552,6 @@ mod tests {
     ) {
         let dir = crate::test_support::TempDir::new();
         let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         let app = Rc::new(RefCell::new(app));
@@ -621,10 +620,6 @@ mod tests {
             "the settings menu opened"
         );
         assert!(ui.has_text(&palette));
-        assert!(
-            app.borrow().settings_menu.is_none(),
-            "Graphite's own menu stays closed"
-        );
         ui.press("Escape");
         assert!(ui.all_by_role(Role::Menu).is_empty());
 
@@ -634,7 +629,6 @@ mod tests {
             !ui.all_by_role(Role::Menu).is_empty(),
             "the profile menu opened"
         );
-        assert!(app.borrow().profile_menu.is_none());
     }
 
     #[test]

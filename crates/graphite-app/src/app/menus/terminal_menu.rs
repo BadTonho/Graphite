@@ -1,9 +1,5 @@
 use super::*;
 
-const ROW_HEIGHT: f32 = 26.0;
-const SEPARATOR_HEIGHT: f32 = 9.0;
-pub(crate) const TERMINAL_MENU_WIDTH: f32 = 420.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TerminalMenuCommand {
     NewTerminal,
@@ -117,81 +113,6 @@ impl App {
         ]
     }
 
-    /// Enabled-state list of the selectable rows, in display order.
-    fn terminal_menu_items(&self) -> Vec<(TerminalMenuCommand, bool)> {
-        self.terminal_menu_rows()
-            .into_iter()
-            .filter_map(|row| match row {
-                TerminalMenuRow::Item {
-                    command, enabled, ..
-                } => Some((command, enabled)),
-                TerminalMenuRow::Separator => None,
-            })
-            .collect()
-    }
-
-    pub(crate) fn terminal_menu_command_at(
-        &self,
-        x: f32,
-        y: f32,
-        popup_x: f32,
-        popup_y: f32,
-    ) -> Option<(TerminalMenuCommand, bool)> {
-        if x < popup_x || x >= popup_x + TERMINAL_MENU_WIDTH || y < popup_y + 4.0 {
-            return None;
-        }
-        let mut row_y = popup_y + 4.0;
-        for row in self.terminal_menu_rows() {
-            let height = Self::terminal_menu_row_height(row);
-            if y >= row_y && y < row_y + height {
-                return match row {
-                    TerminalMenuRow::Separator => None,
-                    TerminalMenuRow::Item {
-                        command, enabled, ..
-                    } => Some((command, enabled)),
-                };
-            }
-            row_y += height;
-        }
-        None
-    }
-
-    pub(crate) fn terminal_menu_move_selection(&mut self, delta: isize) {
-        let count = self.terminal_menu_items().len();
-        if count == 0 {
-            self.terminal_menu_selection = 0;
-            return;
-        }
-        self.terminal_menu_selection = self
-            .terminal_menu_selection
-            .saturating_add_signed(delta)
-            .min(count - 1);
-    }
-
-    pub(crate) fn terminal_menu_selected(&self) -> Option<(TerminalMenuCommand, bool)> {
-        self.terminal_menu_items()
-            .get(self.terminal_menu_selection)
-            .copied()
-    }
-
-    pub(crate) fn terminal_menu_pointer_selection(&mut self, y: f32, popup_y: f32) {
-        let mut row_y = popup_y + 4.0;
-        let mut index = 0;
-        for row in self.terminal_menu_rows() {
-            let height = Self::terminal_menu_row_height(row);
-            if y >= row_y && y < row_y + height {
-                if matches!(row, TerminalMenuRow::Item { .. }) {
-                    self.terminal_menu_selection = index;
-                }
-                return;
-            }
-            row_y += height;
-            if matches!(row, TerminalMenuRow::Item { .. }) {
-                index += 1;
-            }
-        }
-    }
-
     pub(crate) fn execute_terminal_menu_command(&mut self, command: TerminalMenuCommand) {
         use TerminalMenuCommand as C;
         match command {
@@ -211,13 +132,6 @@ impl App {
             C::ConfigureDefaultBuildTask => {
                 self.run_ui_command("graphite.tasks.configureDefaultBuild")
             }
-        }
-    }
-
-    pub(crate) fn terminal_menu_row_height(row: TerminalMenuRow) -> f32 {
-        match row {
-            TerminalMenuRow::Separator => SEPARATOR_HEIGHT,
-            TerminalMenuRow::Item { .. } => ROW_HEIGHT,
         }
     }
 
@@ -313,7 +227,18 @@ pub(crate) fn terminal_selection_text(lines: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use winit::keyboard::{Key, NamedKey};
+
+    fn items(app: &App) -> Vec<(TerminalMenuCommand, bool)> {
+        app.terminal_menu_rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                TerminalMenuRow::Item {
+                    command, enabled, ..
+                } => Some((command, enabled)),
+                TerminalMenuRow::Separator => None,
+            })
+            .collect()
+    }
 
     fn temp_app() -> (crate::test_support::TempDir, App) {
         let temp = crate::test_support::TempDir::new();
@@ -361,7 +286,7 @@ mod tests {
     fn idle_terminal_menu_disables_split_selection_and_task_control_rows() {
         let (_temp, app) = temp_app();
         assert_eq!(
-            app.terminal_menu_items(),
+            items(&app),
             [
                 (TerminalMenuCommand::NewTerminal, true),
                 (TerminalMenuCommand::SplitTerminal, false),
@@ -385,7 +310,7 @@ mod tests {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         app.task_cancel = Some(cancel);
         app.task_running_label = Some("build".into());
-        let items = app.terminal_menu_items();
+        let items = items(&app);
         assert!(items.contains(&(TerminalMenuCommand::ShowRunningTasks, true)));
         assert!(items.contains(&(TerminalMenuCommand::RestartRunningTask, true)));
         assert!(items.contains(&(TerminalMenuCommand::TerminateTask, true)));
@@ -415,36 +340,6 @@ mod tests {
         let (_temp, mut app) = temp_app();
         assert!(app.terminal_run_selected_text().is_err());
         assert!(app.terminal_run_active_file().is_err());
-    }
-
-    #[test]
-    fn hit_testing_uses_the_drawn_row_layout() {
-        let (_temp, app) = temp_app();
-        assert_eq!(
-            app.terminal_menu_command_at(120.0, 100.0 + 13.0, 100.0, 100.0),
-            Some((TerminalMenuCommand::NewTerminal, true))
-        );
-        // The first separator sits after three 26px rows plus the 4px top padding.
-        assert_eq!(
-            app.terminal_menu_command_at(120.0, 100.0 + 86.0, 100.0, 100.0),
-            None
-        );
-        assert_eq!(
-            app.terminal_menu_command_at(99.0, 100.0 + 13.0, 100.0, 100.0),
-            None
-        );
-    }
-
-    #[test]
-    fn keyboard_moves_the_terminal_selection() {
-        let (_temp, mut app) = temp_app();
-        app.workbench_menu = Some(crate::app::menu_bar::WorkbenchMenu::Terminal);
-        assert!(app.workbench_menu_key(&Key::Named(NamedKey::ArrowDown)));
-        assert_eq!(app.terminal_menu_selection, 1);
-        assert!(app.workbench_menu_key(&Key::Named(NamedKey::ArrowUp)));
-        assert_eq!(app.terminal_menu_selection, 0);
-        assert!(app.workbench_menu_key(&Key::Named(NamedKey::Escape)));
-        assert!(app.workbench_menu.is_none());
     }
 
     #[test]

@@ -124,7 +124,6 @@ mod tests {
     #[test]
     fn geometry_matches_the_drawn_title_bar_at_full_height() {
         let (_temp, mut app) = app();
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         let geometry = app.titlebar_geometry(1600.0, 9.0);
         assert!((geometry.height - app.font_size * 2.1).abs() < 0.01);
@@ -143,7 +142,6 @@ mod tests {
     #[test]
     fn narrow_windows_move_menus_into_more_and_logical_pixels_follow_the_scale() {
         let (_temp, mut app) = app();
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 2.0;
         let geometry = app.titlebar_geometry(1400.0, 18.0);
         assert!(!geometry.overflowed.is_empty());

@@ -36,8 +36,6 @@ impl App {
             return;
         }
         self.close_workbench_menu();
-        self.profile_menu = None;
-        self.settings_menu = None;
         self.go_picker = None;
         self.command_palette = None;
         self.quick_open = None;

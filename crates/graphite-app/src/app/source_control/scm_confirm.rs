@@ -20,30 +20,6 @@ pub(crate) struct ScmConfirm {
     pub confirm_key: &'static str,
 }
 
-type Rect = (f32, f32, f32, f32);
-
-fn modal_rects(width: f32, height: f32) -> (Rect, Rect, Rect) {
-    let panel_width = (width * 0.6)
-        .clamp(340.0, 560.0)
-        .min((width - 24.0).max(0.0));
-    let panel_height = 128.0;
-    let x = ((width - panel_width) * 0.5).max(12.0);
-    let y = ((height - panel_height) * 0.5).max(12.0);
-    let (button_width, button_height) = (104.0, 28.0);
-    let button_y = y + panel_height - button_height - 16.0;
-    let cancel_x = x + panel_width - button_width - 16.0;
-    let confirm_x = cancel_x - button_width - 10.0;
-    (
-        (x, y, panel_width, panel_height),
-        (confirm_x, button_y, button_width, button_height),
-        (cancel_x, button_y, button_width, button_height),
-    )
-}
-
-fn inside(rect: Rect, x: f32, y: f32) -> bool {
-    x >= rect.0 && x < rect.0 + rect.2 && y >= rect.1 && y < rect.1 + rect.3
-}
-
 impl App {
     /// Asks before discarding the working tree changes of `targets`.
     pub(crate) fn confirm_discard(&mut self, targets: Vec<DiscardTarget>) {
@@ -135,64 +111,6 @@ impl App {
             _ => {}
         }
         true
-    }
-
-    /// A click while the dialog is open. Always swallowed; clicking outside cancels.
-    pub(crate) fn click_scm_confirm(&mut self, x: f32, y: f32, width: f32, height: f32) -> bool {
-        if self.scm.confirm.is_none() {
-            return false;
-        }
-        let (panel, confirm, cancel) = modal_rects(width, height);
-        if inside(confirm, x, y) {
-            self.accept_scm_confirm();
-        } else if inside(cancel, x, y) || !inside(panel, x, y) {
-            self.scm.confirm = None;
-        }
-        true
-    }
-
-    pub(crate) fn draw_scm_confirm(&self, renderer: &mut Renderer) {
-        let Some(confirm) = &self.scm.confirm else {
-            return;
-        };
-        let (width, height) = renderer.size();
-        let cw = renderer.char_width();
-        let ((x, y, panel_width, panel_height), accept, cancel) = modal_rects(width, height);
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let text = rgb(Theme::color(Theme::TEXT, 0xd4d4d4));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        renderer.draw_rect(x, y, panel_width, panel_height, border);
-        renderer.draw_rect(
-            x + 1.0,
-            y + 1.0,
-            (panel_width - 2.0).max(0.0),
-            (panel_height - 2.0).max(0.0),
-            bg,
-        );
-        renderer.draw_text(self.t(confirm.title_key), x + 16.0, y + 14.0, text);
-        let clipped =
-            Self::help_menu_visible_label(&confirm.message, cw, (panel_width - 32.0).max(0.0));
-        renderer.draw_text(&clipped, x + 16.0, y + 44.0, dim);
-        let button = |renderer: &mut Renderer, rect: Rect, fill: Color, label: &str, fg: Color| {
-            renderer.draw_rect(rect.0, rect.1, rect.2, rect.3, fill);
-            let label_x = rect.0 + (rect.2 - label.chars().count() as f32 * cw).max(0.0) * 0.5;
-            renderer.draw_text(label, label_x, rect.1 + 5.0, fg);
-        };
-        button(
-            renderer,
-            accept,
-            rgb(0xb42318),
-            self.t(confirm.confirm_key),
-            rgb(0xffffff),
-        );
-        button(
-            renderer,
-            cancel,
-            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-            self.t("scm.confirm.cancel"),
-            text,
-        );
     }
 }
 
@@ -289,24 +207,23 @@ mod tests {
     }
 
     #[test]
-    fn escape_and_outside_clicks_cancel_and_enter_or_the_button_confirm() {
+    fn escape_and_dismissing_cancel_and_enter_or_the_button_confirm() {
+        use crate::app::menus::workbench_dialog_view::DialogSource;
         let dir = TempDir::new();
         let mut app = app(&dir);
         assert!(!app.handle_scm_confirm_key(&Key::Named(NamedKey::Escape)));
-        assert!(!app.click_scm_confirm(1.0, 1.0, 1200.0, 760.0));
 
         app.confirm_discard(app.discard_all_targets());
         assert!(app.handle_scm_confirm_key(&Key::Named(NamedKey::Escape)));
         assert!(app.scm.confirm.is_none());
 
         app.confirm_discard(app.discard_all_targets());
-        assert!(app.click_scm_confirm(1.0, 1.0, 1200.0, 760.0), "swallowed");
-        assert!(app.scm.confirm.is_none(), "an outside click cancels");
+        app.dialog_dismiss(DialogSource::ScmConfirm);
+        assert!(app.scm.confirm.is_none(), "dismissing cancels");
 
         app.confirm_discard(app.discard_all_targets());
-        let (_, (x, y, w, h), _) = modal_rects(1200.0, 760.0);
         app.status.clear();
-        assert!(app.click_scm_confirm(x + w * 0.5, y + h * 0.5, 1200.0, 760.0));
+        app.dialog_activate(DialogSource::ScmConfirm, 0);
         assert!(app.scm.confirm.is_none());
         // Without an event loop the operation stops at this message, which shows it was started.
         assert_eq!(app.status, app.t("scm.error.actions_need_loop"));

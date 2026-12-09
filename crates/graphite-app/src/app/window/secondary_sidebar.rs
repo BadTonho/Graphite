@@ -413,7 +413,7 @@ impl App {
             })
             .map(|d| d.source_key.as_str());
 
-        let bottom = h - self.status_bar_height_px(lh);
+        let bottom = h;
         r.draw_rect(x, top, width, (bottom - top).max(0.0), bg);
         // A thin border on the edge that faces the editor, like the other blocks have.
         let edge = if self.activity_bar_preferences.primary_sidebar_right {
@@ -636,7 +636,7 @@ impl App {
         let width = self.secondary_sidebar_width();
         let top = self.activity_bar_vertical_offset();
         let body = self.secondary_sidebar_top(lh);
-        let bottom = h - self.status_bar_height_px(lh);
+        let bottom = h;
         if width <= 0.0 || x < left || x >= left + width || y < top || y >= bottom {
             return false;
         }

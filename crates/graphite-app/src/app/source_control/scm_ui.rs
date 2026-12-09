@@ -2087,81 +2087,8 @@ impl App {
         height: f32,
         line_height: f32,
     ) {
-        // The native chrome draws the outline itself.
-        if self.outline_shown() && !self.vitral_chrome_active {
-            let outline_width = self.secondary_sidebar_width();
-            let x = self.secondary_sidebar_x(width);
-            let top = self.secondary_sidebar_top(line_height);
-            renderer.draw_rect(
-                x,
-                top,
-                outline_width,
-                (height - top - line_height).max(0.0),
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            renderer.draw_text(
-                self.t("scm.outline.title"),
-                x + PAD,
-                top + PAD,
-                rgb(Theme::color(Theme::DIM, 0x616161)),
-            );
-            let char_width = renderer.char_width();
-            if self.outline.filter_on_type {
-                renderer.draw_text(
-                    &format!("\u{2315} {}\u{258f}", self.outline.filter),
-                    x + PAD,
-                    top + line_height * 1.5,
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-            let first_row = if self.outline.filter_on_type {
-                2.5
-            } else {
-                1.5
-            };
-            let chars = ((outline_width - PAD * 2.0) / char_width.max(1.0)).max(0.0) as usize;
-            for (i, row) in self.outline_rows().iter().enumerate() {
-                let y = top + line_height * (i as f32 + first_row);
-                if y + line_height > height - line_height {
-                    break;
-                }
-                if row.current {
-                    renderer.draw_rect(
-                        x,
-                        y,
-                        outline_width,
-                        line_height,
-                        rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                    );
-                }
-                let chevron = if !row.expandable {
-                    "  "
-                } else if row.collapsed {
-                    "\u{25b8} "
-                } else {
-                    "\u{25be} "
-                };
-                let label = format!(
-                    "{}{}{}  {}",
-                    "  ".repeat(row.depth),
-                    chevron,
-                    row.line + 1,
-                    row.text
-                );
-                renderer.draw_text(
-                    &label.chars().take(chars).collect::<String>(),
-                    x + PAD,
-                    y,
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-        }
         if !self.chat_review_open() {
             self.draw_diff_view(renderer, width, height, line_height);
-        }
-        // The native chrome shows the Process Explorer itself.
-        if self.process_panel_visible && !self.vitral_chrome_active {
-            self.draw_process_explorer(renderer, width, height, line_height);
         }
         if let Some(conflict) = &self.conflict_view {
             renderer.draw_rect(

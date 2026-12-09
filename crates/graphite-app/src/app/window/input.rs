@@ -182,30 +182,6 @@ impl App {
         ) {
             return;
         }
-        if self.workbench_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.profile_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.terminal_toolbar_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.explorer_context_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.plugin_context_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.scm_graph_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.scm_more_menu_key(&event.logical_key) {
-            return;
-        }
-        if self.settings_menu_key(&event.logical_key) {
-            return;
-        }
         if self.handle_command_center_key(&event.logical_key, event.text.as_deref()) {
             return;
         }
@@ -239,9 +215,6 @@ impl App {
             return;
         }
         if self.ai_mode.is_some() && self.handle_ai_focus_key(event) {
-            return;
-        }
-        if self.activity_bar_menu_key(&event.logical_key) {
             return;
         }
         if self.graphite_detail_key(event) {

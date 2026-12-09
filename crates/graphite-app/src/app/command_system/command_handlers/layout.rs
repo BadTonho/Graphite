@@ -161,16 +161,7 @@ pub(super) fn register(registry: &mut CommandRegistry) {
 }
 
 fn customize_layout(app: &mut App, _invocation: &CommandInvocation) -> Result<(), CommandError> {
-    let Some((width, _, _, char_width)) = app.viewport_geometry() else {
-        return Ok(());
-    };
-    let anchor = app
-        .titlebar_layout(width, char_width)
-        .layout_controls
-        .iter()
-        .find(|(control, _)| *control == LayoutControl::Customize)
-        .map_or(0.0, |(_, rect)| rect.0);
-    app.run_layout_control(LayoutControl::Customize, anchor);
+    app.run_layout_control(LayoutControl::Customize);
     Ok(())
 }
 

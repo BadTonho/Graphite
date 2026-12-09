@@ -141,7 +141,6 @@ mod tests {
     fn app() -> (App, TempDir) {
         let dir = TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 2.0;
         app.viewport_metrics = Some((2000.0, 1200.0, 40.0, 18.0));
         app.view_preferences.panel_visible = true;

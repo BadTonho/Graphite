@@ -18,14 +18,6 @@ pub(crate) fn ruler_positions(
 }
 
 impl App {
-    pub(crate) fn status_bar_height_px(&self, line_height: f32) -> f32 {
-        if self.vitral_chrome_active || self.zen_mode || !self.view_preferences.status_bar_visible {
-            0.0
-        } else {
-            line_height
-        }
-    }
-
     pub(crate) fn activity_bar_width_px(&self) -> f32 {
         match self.activity_bar_preferences.position {
             config::ActivityBarPosition::Top

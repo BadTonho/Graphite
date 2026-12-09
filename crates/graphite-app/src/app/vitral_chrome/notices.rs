@@ -232,7 +232,6 @@ mod tests {
     ) {
         let dir = crate::test_support::TempDir::new();
         let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         let app = Rc::new(RefCell::new(app));
@@ -341,17 +340,6 @@ mod tests {
         ui.click_text(&t(&app, "workspace_trust.banner.trust"));
         assert!(app.borrow().vsix_workspace_trusted());
         assert!(!ui.has_text(&title));
-    }
-
-    #[test]
-    fn graphite_leaves_clicks_on_its_notices_to_the_native_chrome() {
-        let (dir, app, _chrome, _ui) = harness();
-        untrusted(&app, &dir);
-        let mut app = app.borrow_mut();
-        app.push_error_notification(item("lsp", "stopped"));
-        assert!(!app.click_workspace_trust_banner(500.0, 60.0));
-        assert!(!app.error_notification_click(900.0, 600.0));
-        assert!(app.error_notifications.active.is_some());
     }
 
     /// Renders the notices to `GRAPHITE_SNAPSHOT_DIR`: `GRAPHITE_SNAPSHOT_DIR=<dir> cargo

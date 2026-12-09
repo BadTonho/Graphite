@@ -150,13 +150,9 @@ pub(crate) struct CommitCardView {
 
 /// What a commit hover card shows, how big it is and where, in the surface's physical pixels.
 struct CommitCardLayout {
-    pad_x: f32,
-    pad_y: f32,
-    avatar_w: f32,
     header_author: String,
     header_when: String,
     subject_lines: Vec<String>,
-    stats: Option<scm_graph::CommitDiffStats>,
     files_text: Option<String>,
     ins_text: Option<String>,
     del_text: Option<String>,
@@ -165,10 +161,6 @@ struct CommitCardLayout {
     copy_label: String,
     box_width: f32,
     box_height: f32,
-    inner_w: f32,
-    pill_h: f32,
-    pill_gap: f32,
-    pill_rows: usize,
     x: f32,
     y: f32,
 }
@@ -290,29 +282,6 @@ impl App {
                     .open_github_rect
                     .is_some_and(|rect| rect.contains(x, y))
         })
-    }
-
-    /// Handles a left click on the active commit hover card's footer actions.
-    pub(crate) fn handle_commit_hover_click(&mut self, x: f32, y: f32) -> bool {
-        // The native chrome shows the card, and its links, itself.
-        if self.vitral_chrome_active {
-            return false;
-        }
-        let Some(card) = self.scm.hover_card.borrow().clone() else {
-            return false;
-        };
-        if card.copy_sha_rect.contains(x, y) {
-            self.copy_hovered_commit_sha();
-            return true;
-        }
-        if card
-            .open_github_rect
-            .is_some_and(|rect| rect.contains(x, y))
-        {
-            self.open_hovered_commit_on_github();
-            return true;
-        }
-        card.bounds.contains(x, y)
     }
 
     /// Copies the full hash of the commit whose hover card is shown.
@@ -473,52 +442,6 @@ impl App {
         resolved
     }
 
-    /// The hover card under the pointer.
-    pub(crate) fn draw_scm_tooltip(&self, renderer: &mut Renderer) {
-        if self.scm_tips_suppressed() {
-            *self.scm.hover_card.borrow_mut() = None;
-            return;
-        }
-        let (width, height) = renderer.size();
-        let (cw, lh) = (renderer.char_width().max(4.0), renderer.line_height());
-        let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
-        match self.scm_tip_at(mx, my, (width, height), lh, cw) {
-            Some(Tip::Button(key)) => {
-                *self.scm.hover_card.borrow_mut() = None;
-                let line = self.t(key);
-                let box_width =
-                    ((line.chars().count() as f32 * cw) + 20.0).min((width - 16.0).max(60.0));
-                let box_height = lh + 12.0;
-                let (x, y) =
-                    Self::button_tip_origin((mx, my), (box_width, box_height), (width, height));
-                let border = rgb(Theme::color(Theme::DIM, 0x454545));
-                let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-                let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-                renderer.draw_rect(x, y, box_width, box_height, border);
-                renderer.draw_rect(x + 1.0, y + 1.0, box_width - 2.0, box_height - 2.0, bg);
-                let clipped = Self::help_menu_visible_label(line, cw, (box_width - 20.0).max(0.0));
-                renderer.draw_text(&clipped, x + 10.0, y + 6.0, text);
-            }
-            Some(Tip::Commit(index)) => {
-                let Some(row) = self.scm.graph_rows.get(index) else {
-                    *self.scm.hover_card.borrow_mut() = None;
-                    return;
-                };
-                self.draw_commit_hover_card(
-                    renderer,
-                    index,
-                    &row.commit,
-                    (width, height),
-                    (lh, cw),
-                    (mx, my),
-                );
-            }
-            None => {
-                *self.scm.hover_card.borrow_mut() = None;
-            }
-        }
-    }
-
     /// What the hover card of `commit` shows, its size and where it goes, for the pointer at
     /// `(mx, my)` in a `win_w` by `win_h` surface.
     fn commit_card_layout(
@@ -548,7 +471,6 @@ impl App {
         } else {
             format!(", {when}")
         };
-        let avatar_w = 20.0;
         let header_chars = 3 + header_author.chars().count() + header_when.chars().count();
 
         let subject_lines = wrap_text(&commit.subject, max_inner_chars, 3);
@@ -686,13 +608,9 @@ impl App {
             (x, y)
         });
         CommitCardLayout {
-            pad_x,
-            pad_y,
-            avatar_w,
             header_author,
             header_when,
             subject_lines,
-            stats,
             files_text,
             ins_text,
             del_text,
@@ -701,188 +619,9 @@ impl App {
             copy_label,
             box_width,
             box_height,
-            inner_w,
-            pill_h,
-            pill_gap,
-            pill_rows,
             x,
             y,
         }
-    }
-
-    fn draw_commit_hover_card(
-        &self,
-        renderer: &mut Renderer,
-        commit_index: usize,
-        commit: &scm_graph::GraphCommit,
-        (win_w, win_h): (f32, f32),
-        (lh, cw): (f32, f32),
-        (mx, my): (f32, f32),
-    ) {
-        let CommitCardLayout {
-            pad_x,
-            pad_y,
-            avatar_w,
-            header_author,
-            header_when,
-            subject_lines,
-            stats,
-            files_text,
-            ins_text,
-            del_text,
-            github_url,
-            open_github_label,
-            copy_label,
-            box_width,
-            box_height,
-            inner_w,
-            pill_h,
-            pill_gap,
-            pill_rows,
-            x,
-            y,
-        } = self.commit_card_layout(commit_index, commit, (win_w, win_h), (lh, cw), (mx, my));
-
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x1f1f1f));
-        let divider = rgb(Theme::color(Theme::DIM, 0x383838));
-        let text = rgb(Theme::color(Theme::TEXT, 0xd4d4d4));
-        let dim = rgb(Theme::color(Theme::DIM, 0x9e9e9e));
-        let link = rgb(0x4ea1ff);
-        let green = rgb(0x73c991);
-        let red = rgb(0xf48771);
-
-        renderer.draw_rect(x, y, box_width, box_height, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, box_width - 2.0, box_height - 2.0, bg);
-
-        let mut cy = y + pad_y;
-        let cx = x + pad_x;
-
-        // 1. Header: initials badge + author + relative time + date
-        let badge_bg = rgb(author_badge_color(&header_author));
-        let badge_y = cy + ((lh - avatar_w) * 0.5).max(0.0);
-        renderer.draw_rect(cx, badge_y, avatar_w, avatar_w.min(lh), badge_bg);
-        let initials = author_initials(&header_author);
-        let init_x = cx + ((avatar_w - initials.chars().count() as f32 * cw) * 0.5).max(1.0);
-        renderer.draw_text(&initials, init_x, cy, rgb(0xffffff));
-
-        let author_x = cx + avatar_w + 6.0;
-        let author_clipped =
-            Self::help_menu_visible_label(&header_author, cw, (inner_w - avatar_w - 6.0).max(0.0));
-        renderer.draw_text(&author_clipped, author_x, cy, link);
-        let when_x = author_x + author_clipped.chars().count() as f32 * cw;
-        let when_avail = (x + box_width - pad_x - when_x).max(0.0);
-        if !header_when.is_empty() && when_avail > cw * 2.0 {
-            let when_clipped = Self::help_menu_visible_label(&header_when, cw, when_avail);
-            renderer.draw_text(&when_clipped, when_x, cy, dim);
-        }
-        cy += lh + 4.0;
-
-        // 2. Commit subject
-        for line in &subject_lines {
-            let clipped = Self::help_menu_visible_label(line, cw, inner_w);
-            renderer.draw_text(&clipped, cx, cy, text);
-            cy += lh;
-        }
-
-        // 3. Divider + Stats + Ref pills
-        if stats.is_some() || pill_rows > 0 {
-            cy += 5.0;
-            renderer.draw_rect(x + 1.0, cy, box_width - 2.0, 1.0, divider);
-            cy += 6.0;
-
-            if let Some(files) = &files_text {
-                let mut sx = cx;
-                renderer.draw_text(files, sx, cy, text);
-                sx += files.chars().count() as f32 * cw;
-                for (part, color) in [(ins_text.as_deref(), green), (del_text.as_deref(), red)] {
-                    let Some(part) = part else { continue };
-                    let part_w = part.chars().count() as f32 * cw;
-                    if sx > cx && sx + 2.0 * cw + part_w > cx + inner_w {
-                        cy += lh;
-                        sx = cx;
-                    } else {
-                        renderer.draw_text(", ", sx, cy, dim);
-                        sx += 2.0 * cw;
-                    }
-                    let clipped =
-                        Self::help_menu_visible_label(part, cw, (cx + inner_w - sx).max(0.0));
-                    renderer.draw_text(&clipped, sx, cy, color);
-                    sx += clipped.chars().count() as f32 * cw;
-                }
-                cy += lh + 4.0;
-            }
-
-            if !commit.refs.is_empty() {
-                let mut px = cx;
-                for reference in &commit.refs {
-                    let (label, bg_hex, fg_hex) = ref_pill_style(reference);
-                    let pw = label.chars().count() as f32 * cw + 14.0;
-                    if px > cx && px + pw > cx + inner_w {
-                        px = cx;
-                        cy += pill_h + 4.0;
-                    }
-                    renderer.draw_rect(px, cy, pw, pill_h, rgb(bg_hex));
-                    renderer.draw_text(label, px + 7.0, cy + (pill_h - lh) * 0.5, rgb(fg_hex));
-                    px += pw + pill_gap;
-                }
-                cy += pill_h + 6.0;
-            }
-        }
-
-        // 4. Footer divider + interactive actions
-        cy += 5.0;
-        renderer.draw_rect(x + 1.0, cy, box_width - 2.0, 1.0, divider);
-        cy += 6.0;
-
-        let copy_w = copy_label.chars().count() as f32 * cw;
-        let copy_sha_rect = CardRect {
-            x: cx,
-            y: cy,
-            width: copy_w,
-            height: lh,
-        };
-        let copy_color = if copy_sha_rect.contains(mx, my) {
-            rgb(0x7cc0ff)
-        } else {
-            link
-        };
-        renderer.draw_text(&copy_label, cx, cy, copy_color);
-
-        let open_github_rect = github_url.as_ref().map(|_| {
-            let sep_x = cx + copy_w;
-            renderer.draw_text(" | ", sep_x, cy, dim);
-            let gh_x = sep_x + 3.0 * cw;
-            let gh_w = open_github_label.chars().count() as f32 * cw;
-            let rect = CardRect {
-                x: gh_x,
-                y: cy,
-                width: gh_w,
-                height: lh,
-            };
-            let gh_color = if rect.contains(mx, my) {
-                rgb(0x7cc0ff)
-            } else {
-                link
-            };
-            renderer.draw_text(&open_github_label, gh_x, cy, gh_color);
-            rect
-        });
-
-        *self.scm.hover_card.borrow_mut() = Some(CommitHoverCard {
-            commit_index,
-            hash: commit.hash.clone(),
-            short_hash: commit.short_hash.clone(),
-            github_url,
-            bounds: CardRect {
-                x,
-                y,
-                width: box_width,
-                height: box_height,
-            },
-            copy_sha_rect,
-            open_github_rect,
-        });
     }
 }
 
@@ -1159,7 +898,5 @@ mod tests {
             app.scm_tip_at(150.0, 150.0, (1280.0, 720.0), 20.0, 9.0),
             Some(Tip::Commit(0))
         );
-        assert!(app.handle_commit_hover_click(120.0, 200.0));
-        assert!(app.status.contains("cdc385e"));
     }
 }

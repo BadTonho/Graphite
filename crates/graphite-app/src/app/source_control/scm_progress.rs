@@ -109,39 +109,6 @@ impl App {
             self.scm.snapshot.files.len()
         }
     }
-
-    /// Draws the count over the bottom-right corner of the activity bar item.
-    pub(crate) fn draw_scm_activity_badge(
-        &self,
-        renderer: &mut Renderer,
-        item: (f32, f32, f32, f32),
-    ) {
-        let count = self.scm_badge_count();
-        if count == 0 {
-            return;
-        }
-        let text = badge_text(count);
-        let cw = renderer.char_width();
-        let lh = renderer.line_height();
-        let height = (lh * 0.78).round().max(12.0);
-        let width = (text.chars().count() as f32 * cw + 6.0).max(height);
-        let right = item.0 + item.2 - 3.0;
-        let x = (right - width).max(item.0);
-        let y = item.1 + item.3 - height - 5.0;
-        renderer.draw_rect(
-            x,
-            y,
-            width,
-            height,
-            rgb(Theme::color(Theme::STATUS, 0x007acc)),
-        );
-        renderer.draw_text(
-            &text,
-            x + (width - text.chars().count() as f32 * cw) * 0.5,
-            y + (height - lh) * 0.5,
-            rgb(0xffffff),
-        );
-    }
 }
 
 #[cfg(test)]

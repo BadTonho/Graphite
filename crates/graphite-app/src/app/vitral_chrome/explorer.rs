@@ -439,7 +439,6 @@ mod tests {
         std::fs::write(dir.path().join("readme.md"), "# readme\n").unwrap();
         let mut app = crate::App::new_with_options(dir.path().to_path_buf(), None, true);
         app.tree.refresh();
-        app.vitral_chrome_active = true;
         app.sidebar_scale_factor = 1.0;
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         app.view_preferences.primary_sidebar_visible = true;

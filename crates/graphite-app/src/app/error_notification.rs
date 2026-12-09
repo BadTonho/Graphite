@@ -1,9 +1,7 @@
 //! Bottom-right error notification card with View Full Error and Report Error actions.
 
 use super::error_log::{ErrorNotificationItem, ErrorSeverity};
-use super::theme::Theme;
 use crate::App;
-use graphite_render::{rgb, Renderer};
 use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Copy)]
@@ -12,12 +10,6 @@ pub(crate) struct ToastRect {
     pub y: f32,
     pub w: f32,
     pub h: f32,
-}
-
-impl ToastRect {
-    pub(crate) fn contains(self, px: f32, py: f32) -> bool {
-        px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
-    }
 }
 
 #[derive(Debug, Default)]
@@ -29,11 +21,6 @@ pub(crate) struct ErrorNotificationState {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ErrorNotificationLayout {
     pub card_rect: ToastRect,
-    pub close_rect: ToastRect,
-    pub view_full_rect: ToastRect,
-    pub report_issue_rect: ToastRect,
-    pub message_x: f32,
-    pub message_y: f32,
     pub max_chars_per_line: usize,
 }
 
@@ -59,7 +46,6 @@ fn severity_label(app: &App, severity: ErrorSeverity) -> &str {
 pub(crate) fn error_notification_layout(
     window_w: f32,
     window_h: f32,
-    status_bar_visible: bool,
     line_height: f32,
     char_width: f32,
 ) -> ErrorNotificationLayout {
@@ -67,37 +53,8 @@ pub(crate) fn error_notification_layout(
     let lh = line_height.max(16.0);
     let card_w = (window_w - 32.0).clamp(260.0, 410.0);
     let card_h = (lh * 6.2).clamp(112.0, 148.0);
-    let status_h = if status_bar_visible { lh } else { 0.0 };
     let card_x = (window_w - card_w - 16.0).max(8.0);
-    let card_y = (window_h - status_h - card_h - 14.0).max(8.0);
-
-    let close_size = 20.0;
-    let close_rect = ToastRect {
-        x: card_x + card_w - close_size - 8.0,
-        y: card_y + 8.0,
-        w: close_size,
-        h: close_size,
-    };
-
-    let btn_h = (lh + 8.0).max(24.0);
-    let btn_y = card_y + card_h - btn_h - 10.0;
-    let btn_gap = 8.0;
-    let inner_w = card_w - 24.0;
-    let btn_w = ((inner_w - btn_gap) * 0.5).max(96.0);
-
-    let view_full_rect = ToastRect {
-        x: card_x + 12.0,
-        y: btn_y,
-        w: btn_w,
-        h: btn_h,
-    };
-    let report_issue_rect = ToastRect {
-        x: view_full_rect.x + btn_w + btn_gap,
-        y: btn_y,
-        w: btn_w,
-        h: btn_h,
-    };
-
+    let card_y = (window_h - card_h - 14.0).max(8.0);
     ErrorNotificationLayout {
         card_rect: ToastRect {
             x: card_x,
@@ -105,11 +62,6 @@ pub(crate) fn error_notification_layout(
             w: card_w,
             h: card_h,
         },
-        close_rect,
-        view_full_rect,
-        report_issue_rect,
-        message_x: card_x + 12.0,
-        message_y: card_y + lh + 12.0,
         max_chars_per_line: ((card_w - 24.0) / cw).floor().max(24.0) as usize,
     }
 }
@@ -197,21 +149,12 @@ pub(crate) enum ErrorNoticeAction {
 }
 
 impl App {
-    /// The card of the visible error notification, in the surface's physical pixels. With the
-    /// native chrome the status bar sits outside the surface, so the card does not leave room
-    /// for it.
+    /// The card of the visible error notification, in the surface's physical pixels. The status
+    /// bar sits outside the surface, so the card does not leave room for it.
     fn error_notification_card(&self) -> Option<ErrorNotificationLayout> {
         self.error_notifications.active.as_ref()?;
         let (width, height, lh, cw) = self.viewport_geometry()?;
-        Some(error_notification_layout(
-            width,
-            height,
-            self.view_preferences.status_bar_visible
-                && !self.zen_mode
-                && !self.vitral_chrome_active,
-            lh,
-            cw,
-        ))
+        Some(error_notification_layout(width, height, lh, cw))
     }
 
     /// `bounds` made to leave room for the visible error notification, if any.
@@ -289,96 +232,6 @@ impl App {
         crate::tooling::webview::open_external_https(&draft.github_url);
         self.status = self.t("error_notification.opened_issue_page").to_owned();
     }
-
-    pub(crate) fn error_notification_click(&mut self, x: f32, y: f32) -> bool {
-        // The native chrome shows the notification, and its buttons, itself.
-        if self.vitral_chrome_active || self.error_notifications.active.is_none() {
-            return false;
-        }
-        let Some((w, h, lh, cw)) = self.viewport_geometry() else {
-            return false;
-        };
-        let layout = error_notification_layout(
-            w,
-            h,
-            self.view_preferences.status_bar_visible && !self.zen_mode,
-            lh,
-            cw,
-        );
-        if !layout.card_rect.contains(x, y) {
-            return false;
-        }
-        if layout.close_rect.contains(x, y) {
-            self.error_notice_activate(ErrorNoticeAction::Close);
-        } else if layout.view_full_rect.contains(x, y) {
-            self.error_notice_activate(ErrorNoticeAction::ViewFull);
-        } else if layout.report_issue_rect.contains(x, y) {
-            self.error_notice_activate(ErrorNoticeAction::Report);
-        }
-        true
-    }
-
-    pub(crate) fn draw_error_notification(&self, renderer: &mut Renderer) {
-        let Some(item) = self.error_notifications.active.as_ref() else {
-            return;
-        };
-        let (w, h) = renderer.size();
-        let lh = renderer.line_height();
-        let cw = renderer.char_width();
-        let layout = error_notification_layout(
-            w,
-            h,
-            self.view_preferences.status_bar_visible && !self.zen_mode,
-            lh,
-            cw,
-        );
-
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3));
-        let border = rgb(Theme::color(Theme::ACTIVE_ROW, 0xd0d0d0));
-        let fg = rgb(Theme::color(Theme::TEXT, 0x1e1e1e));
-        let fg_muted = rgb(Theme::color(Theme::DIM, 0x616161));
-        let accent = rgb(severity_accent(item.severity));
-
-        let c = layout.card_rect;
-        renderer.draw_rect(c.x, c.y, c.w, c.h, border);
-        renderer.draw_rect(c.x + 1.0, c.y + 1.0, c.w - 2.0, c.h - 2.0, bg);
-        renderer.draw_rect(c.x + 1.0, c.y + 1.0, 4.0, c.h - 2.0, accent);
-
-        let badge = format!("{} · {}", severity_label(self, item.severity), item.source);
-        renderer.draw_text(&badge, c.x + 12.0, c.y + 8.0, accent);
-        renderer.draw_text(
-            "x",
-            layout.close_rect.x + 6.0,
-            layout.close_rect.y + 2.0,
-            fg_muted,
-        );
-
-        for (idx, line) in wrap_preview_lines(&item.message, layout.max_chars_per_line, 2)
-            .into_iter()
-            .enumerate()
-        {
-            renderer.draw_text(
-                &line,
-                layout.message_x,
-                layout.message_y + idx as f32 * lh,
-                fg,
-            );
-        }
-
-        let btn_bg = rgb(Theme::color(Theme::ACTIVE_ROW, 0xe4e6f1));
-        let primary_bg = rgb(Theme::color(Theme::STATUS, 0x005a9e));
-        let btn_fg = rgb(0xffffff);
-
-        let v = layout.view_full_rect;
-        renderer.draw_rect(v.x, v.y, v.w, v.h, btn_bg);
-        let view_label = self.t("error_notification.view_full");
-        renderer.draw_text(view_label, v.x + 8.0, v.y + (v.h - lh) * 0.5, fg);
-
-        let r = layout.report_issue_rect;
-        renderer.draw_rect(r.x, r.y, r.w, r.h, primary_bg);
-        let report_label = self.t("error_notification.report_issue");
-        renderer.draw_text(report_label, r.x + 8.0, r.y + (r.h - lh) * 0.5, btn_fg);
-    }
 }
 
 #[cfg(test)]
@@ -397,12 +250,12 @@ mod tests {
     }
 
     #[test]
-    fn layout_anchors_bottom_right_above_status_bar_without_overlapping_buttons() {
-        let layout = error_notification_layout(1280.0, 720.0, true, 18.0, 8.0);
+    fn layout_anchors_the_card_bottom_right_inside_the_surface() {
+        let layout = error_notification_layout(1280.0, 720.0, 18.0, 8.0);
         assert!(layout.card_rect.x + layout.card_rect.w <= 1280.0);
-        assert!(layout.card_rect.y + layout.card_rect.h <= 720.0 - 18.0);
-        assert!(layout.view_full_rect.x + layout.view_full_rect.w < layout.report_issue_rect.x);
-        assert!(layout.close_rect.y < layout.view_full_rect.y);
+        assert!(layout.card_rect.y + layout.card_rect.h <= 720.0);
+        assert!(layout.card_rect.x > 640.0 && layout.card_rect.y > 360.0);
+        assert!(layout.max_chars_per_line >= 24);
     }
 
     #[test]
