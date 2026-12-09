@@ -16,7 +16,7 @@
 - O painel do chat, o chat embutido e o formulário de conexão do chat agora são nativos: a mensagem, o prompt embutido e o nome, endpoint, modelo e chave de API da conexão são campos de texto reais, com seleção, área de transferência, desfazer e suporte a métodos de entrada (a chave continua mascarada), e todos os botões, incluindo os da lista de revisão e do histórico, são alcançáveis com Tab, acionados com Enter e anunciados por leitores de tela. Enter envia, as setas percorrem mensagens anteriores e Escape sai ou fecha como antes.
 - Os editores de texto ganham uma barra de rolagem vertical: arraste o indicador ou clique na trilha para percorrer o arquivo. As trilhas de navegação (breadcrumbs) agora são botões: uma pasta ou o arquivo abre a Abertura Rápida naquele caminho, e o símbolo abre a lista de símbolos do editor. Sugestões e correções rápidas podem ser escolhidas com um clique e são anunciadas como listas por leitores de tela, enquanto o editor continua com o teclado.
 - As abas do editor e seus botões de fechar, os botões de uma comparação, os conflitos do editor de mesclagem e os arquivos do diff de vários arquivos são alcançáveis com Tab e acionados com Enter ou Espaço, e leitores de tela os anunciam. Leitores de tela também podem ler o texto exibido em cada terminal e nos painéis de comparação e de mesclagem.
-- Com o chrome nativo, as visualizações de extensões, os editores personalizados, as pré-visualizações de Markdown e de imagens e o README da página de detalhes de uma extensão voltam a ser exibidos. Cada página acompanha sua barra lateral ou editor quando eles se movem e mudam de tamanho, mantém seu estado enquanto está oculta e fica oculta enquanto um menu, seletor ou diálogo está sobre ela. As páginas não são exibidas em sessões Wayland; execute o Graphite sob X11 ou XWayland para vê-las.
+- As visualizações de extensões, os editores personalizados, as pré-visualizações de Markdown e de imagens e o README da página de detalhes de uma extensão são exibidos como páginas web nativas. Cada página acompanha sua barra lateral ou editor quando eles se movem e mudam de tamanho, mantém seu estado enquanto está oculta e fica oculta enquanto um menu, seletor ou diálogo está sobre ela. As páginas não são exibidas em sessões Wayland; execute o Graphite sob X11 ou XWayland para vê-las.
 - Leitores de tela leem o editor de texto: ele é anunciado como um campo de texto de várias linhas com o nome do arquivo, com as linhas na tela, o cursor, a seleção e se é somente leitura. Eles podem mover a seleção e ditar texto nele.
 - Saídas de notebook em SVG são desenhadas como imagens, e saídas HTML, como tabelas, aparecem como páginas nas cores do editor, sem scripts e sem carregar nada de fora. Onde páginas não podem ser exibidas, o HTML continua sendo lido como texto.
 
@@ -40,19 +40,18 @@
 - Menus desenhados com a paleta clara agora usam cores claras em vez de escuras.
 - Temas de cores escuros que definem a cor do texto do editor, como o **Graphite Classic Dark**, não deixam mais o fundo do editor claro. As cores de um tema agora substituem cada papel só na paleta a que pertencem.
 - Com a paleta de comandos ou um seletor de símbolos aberto, as setas movem a seleção da lista em vez de mover o cursor do editor atrás dela.
-- No modo IA com o chrome nativo, os menus e diálogos antigos da barra de título não são mais desenhados uma segunda vez sob os nativos.
-- Os botões do banner de Confiança do Workspace voltaram a funcionar com o chrome nativo.
-- Com o chrome nativo, o ponteiro vira uma seta de redimensionar sobre as bordas das barras laterais, do painel e do Grafo do Controle de Código-Fonte, e continua assim enquanto arrasta.
+- Os botões do banner de Confiança do Workspace voltaram a funcionar.
+- O ponteiro vira uma seta de redimensionar sobre as bordas das barras laterais, do painel e do Grafo do Controle de Código-Fonte, e continua assim enquanto arrasta.
 - A janela voltou a poder ser redimensionada pelas bordas e cantos.
 - Exibir > Tela Cheia voltou a funcionar.
 - O texto em composição num método de entrada volta a aparecer no editor antes de ser confirmado.
 - Rascunhos recuperados de uma sessão anterior voltam a ser oferecidos para revisão quando o Graphite inicia.
 - As visualizações web que extensões abrem na área do editor voltam a ser exibidas.
 - Mover entre grupos de editores, adicionar cursores acima ou abaixo, o diálogo de ajuda, o editor de mesclagem, os notebooks e o menu de layout agora usam o tamanho real da janela em vez de um tamanho fixo.
-- Com o chrome nativo, arrastar a borda do painel ou do Grafo do Controle de Código-Fonte volta a redimensioná-los, e o terminal acompanha o tamanho do painel.
-- Com o chrome nativo, Page Up e Page Down no Explorador avançam pelas linhas que realmente cabem na barra lateral.
-- Com o chrome nativo, os cliques na visualização de Extensões e nas páginas de detalhes das extensões voltam a funcionar, o seletor de arquivo de **Instalar a partir de VSIX** abre, e os menus da barra de ferramentas do terminal ficam dentro da janela.
-- Com o chrome nativo, a roda do mouse volta a rolar o que está sob o ponteiro (terminal, Controle de Código-Fonte, Extensões, painel de depuração, Explorador de Processos e seletores abertos) em vez de rolar sempre o editor.
+- Arrastar a borda do painel ou do Grafo do Controle de Código-Fonte volta a redimensioná-los, e o terminal acompanha o tamanho do painel.
+- Page Up e Page Down no Explorador avançam pelas linhas que realmente cabem na barra lateral.
+- Os cliques na visualização de Extensões e nas páginas de detalhes das extensões voltam a funcionar, o seletor de arquivo de **Instalar a partir de VSIX** abre, e os menus da barra de ferramentas do terminal ficam dentro da janela.
+- A roda do mouse volta a rolar o que está sob o ponteiro (terminal, Controle de Código-Fonte, Extensões, painel de depuração, Explorador de Processos e seletores abertos) em vez de rolar sempre o editor.
 - F10 volta a executar Depurar Próximo (Step Over); antes, abria um menu escondido e tirava as setas do editor.
 - Personalizar Layout, pela paleta de comandos, volta a abrir o menu de layout sob seu botão na barra de título.
 - O menu Executar lê a configuração de inicialização sempre que abre, então **Iniciar Depuração** acompanha edições no `launch.json` sem reiniciar o Graphite.

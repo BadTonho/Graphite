@@ -16,7 +16,7 @@
 - The chat panel, the inline chat and the chat connection form are now native: the message, the inline prompt and the connection's name, endpoint, model and API key are real text fields with selection, clipboard, undo and input method support (the key stays masked), and every button, including those of the review list and the history, is reachable with Tab, pressed with Enter and announced by screen readers. Enter sends, the arrows browse past messages, and Escape leaves or closes as before.
 - Text editors get a vertical scroll bar: drag its thumb or press its track to move through the file. The breadcrumbs are now buttons: a folder or the file opens Quick Open on that path, and the symbol opens the editor's symbol list. Suggestions and quick fixes can be picked with a click, and screen readers announce them as lists, while the editor keeps the keyboard.
 - Editor tabs and their close buttons, the buttons of a comparison, the conflicts of the merge editor and the files of the multi-file diff can be reached with Tab and pressed with Enter or Space, and screen readers announce them. Screen readers can also read the text shown in each terminal and in the comparison and merge panes.
-- With the native chrome, extension views, custom editors, the Markdown and image previews and the README of an extension's detail page are shown again. Each page follows its side bar or editor as they move and resize, keeps its state while hidden, and is hidden while a menu, picker or dialog is over it. Pages are not shown on Wayland sessions; run Graphite under X11 or XWayland to see them.
+- Extension views, custom editors, the Markdown and image previews and the README of an extension's detail page are shown as native web pages. Each page follows its side bar or editor as they move and resize, keeps its state while hidden, and is hidden while a menu, picker or dialog is over it. Pages are not shown on Wayland sessions; run Graphite under X11 or XWayland to see them.
 - Screen readers read the text editor: it is announced as a multi-line text field named after its file, with the lines on screen, the caret, the selection and whether it is read-only. They can move the selection and dictate text into it.
 - Notebook outputs in SVG are drawn as images, and HTML outputs such as tables are shown as pages in the editor's colors, with no scripts and nothing loaded from outside. Where pages cannot be shown, HTML is still read as text.
 
@@ -40,19 +40,18 @@
 - Menus drawn with the light palette now use light colors instead of dark ones.
 - Dark color themes that set the editor text color, such as **Graphite Classic Dark**, no longer turn the editor background light. Theme colors now replace each role only in the palette they belong to.
 - With the command palette or a symbol picker open, the arrow keys move the list selection instead of moving the editor cursor behind it.
-- In AI mode with the native chrome, the old title bar menus and dialogs are no longer drawn a second time under the native ones.
-- The Workspace Trust banner buttons work again with the native chrome.
-- With the native chrome, the pointer turns into a resize arrow over the borders of the side bars, the panel and the Source Control Graph, and keeps it while dragging.
+- The Workspace Trust banner buttons work again.
+- The pointer turns into a resize arrow over the borders of the side bars, the panel and the Source Control Graph, and keeps it while dragging.
 - The window can be resized from its edges and corners again.
 - View > Full Screen works again.
 - Text being composed with an input method is shown in the editor again before it is committed.
 - Recovered drafts from a previous session are offered for review again when Graphite starts.
 - Web views that extensions open in the editor area are shown again.
 - Moving between editor groups, adding cursors above or below, the help dialog, the merge editor, notebooks and the layout menu now use the window's real size instead of a fixed one.
-- With the native chrome, dragging the border of the panel or of the Source Control Graph resizes them again, and the terminal follows the size of its panel.
-- With the native chrome, Page Up and Page Down in the Explorer move by the rows that actually fit in the side bar.
-- With the native chrome, clicks in the Extensions view and the extension detail pages work again, the **Install from VSIX** file picker opens, and the terminal toolbar menus stay inside the window.
-- With the native chrome, the mouse wheel scrolls what is under the pointer again (terminal, Source Control, Extensions, the debug panel, the Process Explorer and open pickers) instead of always scrolling the editor.
+- Dragging the border of the panel or of the Source Control Graph resizes them again, and the terminal follows the size of its panel.
+- Page Up and Page Down in the Explorer move by the rows that actually fit in the side bar.
+- Clicks in the Extensions view and the extension detail pages work again, the **Install from VSIX** file picker opens, and the terminal toolbar menus stay inside the window.
+- The mouse wheel scrolls what is under the pointer again (terminal, Source Control, Extensions, the debug panel, the Process Explorer and open pickers) instead of always scrolling the editor.
 - F10 runs Step Over again; before, it opened a hidden menu and took the arrow keys away from the editor.
 - Customize Layout, from the command palette, opens the layout menu under its title bar button again.
 - The Run menu reads the launch configuration each time it opens, so **Start Debugging** follows edits to `launch.json` without restarting Graphite.

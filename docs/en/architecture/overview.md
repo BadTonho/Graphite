@@ -49,6 +49,8 @@ Never duplicate a TCP connection with `TcpStream::try_clone`. On Windows the dup
 ## Known limitations
 
 - Tree-sitter's incremental parse and its changed ranges scan every child of a node, so an edit inside one very long item (a function of tens of thousands of statements) still costs about 0.1 s.
+- Highlighting runs on the event loop, so in a file of about 100,000 lines each edit still waits for the incremental parse (about 60 ms in the performance audit).
+- On Windows, about 1.4 s of startup pass between Graphite's own initialization and the first frame, inside the framework's window and GPU setup; this was measured but not yet broken down.
 - The glyph cache is never evicted.
 - Color glyphs (emoji) render as alpha masks.
 - Interactive verification of the window and GPU recovery is still pending on Windows and Linux.

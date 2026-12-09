@@ -49,6 +49,8 @@ Nunca duplique uma conexão TCP com `TcpStream::try_clone`. No Windows a cópia 
 ## Limitações conhecidas
 
 - O parse incremental do tree-sitter e seus intervalos alterados percorrem todos os filhos de um nó, então uma edição dentro de um item muito longo (uma função de dezenas de milhares de instruções) ainda custa cerca de 0,1 s.
+- O realce roda no laço de eventos, então num arquivo de cerca de 100.000 linhas cada edição ainda espera o parse incremental (cerca de 60 ms na auditoria de performance).
+- No Windows, cerca de 1,4 s da partida passam entre a inicialização do próprio Graphite e o primeiro quadro, dentro da preparação da janela e da GPU no framework; isso foi medido, mas ainda não detalhado.
 - O cache de glifos nunca é limpo.
 - Glifos coloridos (emoji) são desenhados como máscaras de alpha.
 - A verificação interativa da janela e da recuperação da GPU ainda está pendente no Windows e no Linux.
