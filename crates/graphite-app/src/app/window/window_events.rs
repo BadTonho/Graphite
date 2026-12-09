@@ -23,6 +23,15 @@ fn background_check_interval(
     }
 }
 
+/// What the background work asks of the event loop after [`App::background_tick`].
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct BackgroundTick {
+    /// The workbench must be drawn again.
+    pub redraw: bool,
+    /// When the loop must run again without an event, if ever.
+    pub wake_at: Option<std::time::Instant>,
+}
+
 impl App {
     pub(crate) fn viewport_size(&self) -> Option<(f32, f32)> {
         self.gpu
@@ -53,6 +62,76 @@ impl App {
                 (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
             })
             .or(self.viewport_metrics)
+    }
+
+    /// Runs the work the event loop does between events, whichever runtime runs it: finished
+    /// saves and autosave, drafts, the extension host, plugins, web pages, the debugger and
+    /// commands. Returns whether the workbench must be drawn again and when the loop must run
+    /// again on its own.
+    pub(crate) fn background_tick(&mut self, now: std::time::Instant) -> BackgroundTick {
+        let mut redraw = self.saving.pending();
+        self.poll_saves(now);
+        self.autosave_tick();
+        self.collect_closed_documents();
+        self.drop_finished_symbol_scan();
+        let draft_deadline = self.draft_tick(now);
+        self.offer_draft_review();
+        self.poll_extension_host(now);
+        self.poll_plugins();
+        redraw |= self.tick_webviews();
+        let debug_pending = self.debug.session.is_some();
+        if debug_pending && self.debug.poll(self.tree.root()).unwrap_or(false) {
+            if let Some(hover) = self.debug.last_hover_result.take() {
+                self.hover_text = Some(hover);
+            }
+            redraw = true;
+        }
+        self.run_pending_post_debug_task();
+        let host_pending = self.extension_host.enabled
+            && (self.extension_host.supervisor.as_ref().is_some_and(|host| {
+                host.state == graphite_extension_host::HostState::Starting
+                    || !host.pending.is_empty()
+            }) || !self.extension_host.incoming.is_empty());
+        let deadline = self
+            .autosave_deadlines
+            .values()
+            .map(|(_, deadline)| *deadline)
+            .chain(self.plugin_auto_update_deadline())
+            .chain(draft_deadline)
+            .min();
+        // Pages in Graphite's own window on Linux are GTK windows that need pumping; the Vitral
+        // runtime pumps its pages itself.
+        let gtk_pages = self.gpu.is_some()
+            && (self.webview.is_some() || self.graphite_detail_webview.is_some());
+        let background_busy = self.saving.pending()
+            || debug_pending
+            || host_pending
+            || self.plugins.pending()
+            || self.task_cancel.is_some();
+        let wake_at = if let Some(interval) =
+            background_check_interval(cfg!(target_os = "linux"), gtk_pages, background_busy)
+        {
+            Some(now + interval)
+        } else if self.scm_busy_state().is_some() {
+            redraw = true;
+            Some(now + crate::app::scm_progress::SPINNER_STEP)
+        } else {
+            deadline
+        };
+        self.refresh_command_context();
+        self.reap_commands();
+        self.check_cli_waiters();
+        BackgroundTick { redraw, wake_at }
+    }
+
+    /// Stops what runs beside the window before the app exits: running processes, the screen
+    /// recording, language servers, the debugger and terminals.
+    pub(crate) fn stop_background_work(&mut self) {
+        self.process_cancel.store(true, Ordering::Release);
+        self.screencast_cancel.store(true, Ordering::Release);
+        self.lsp_manager.shutdown();
+        let _ = self.debug.stop();
+        self.terminals.clear();
     }
 
     /// Places and pumps the open web pages and takes the Markdown preview's scroll messages.
@@ -648,77 +727,19 @@ impl App {
 
 impl ApplicationHandler<UserEvent> for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let saving = self.saving.pending();
-        self.poll_saves(std::time::Instant::now());
-        self.autosave_tick();
-        if saving {
+        let tick = self.background_tick(std::time::Instant::now());
+        if tick.redraw {
             if let Some(gpu) = &self.gpu {
                 gpu.window.request_redraw();
             }
         }
-        self.collect_closed_documents();
-        self.drop_finished_symbol_scan();
-        let draft_deadline = self.draft_tick(std::time::Instant::now());
-        self.offer_draft_review();
-        self.poll_extension_host(std::time::Instant::now());
-        self.poll_plugins();
-        if self.tick_webviews() {
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
-            }
-        }
-        let debug_pending = self.debug.session.is_some();
-        if debug_pending && self.debug.poll(self.tree.root()).unwrap_or(false) {
-            if let Some(hover) = self.debug.last_hover_result.take() {
-                self.hover_text = Some(hover);
-            }
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
-            }
-        }
-        self.run_pending_post_debug_task();
-        let host_pending = self.extension_host.enabled
-            && (self.extension_host.supervisor.as_ref().is_some_and(|host| {
-                host.state == graphite_extension_host::HostState::Starting
-                    || !host.pending.is_empty()
-            }) || !self.extension_host.incoming.is_empty());
-        let autosave_deadline = self
-            .autosave_deadlines
-            .values()
-            .map(|(_, deadline)| *deadline)
-            .chain(self.plugin_auto_update_deadline())
-            .chain(draft_deadline)
-            .min();
-        let webview_open = self.webview.is_some() || self.graphite_detail_webview.is_some();
-        let background_busy = self.saving.pending()
-            || debug_pending
-            || host_pending
-            || self.plugins.pending()
-            || self.task_cancel.is_some();
         event_loop.set_control_flow(
-            if let Some(interval) =
-                background_check_interval(cfg!(target_os = "linux"), webview_open, background_busy)
-            {
-                ControlFlow::WaitUntil(std::time::Instant::now() + interval)
-            } else if self.scm_busy_state().is_some() {
-                if let Some(gpu) = &self.gpu {
-                    gpu.window.request_redraw();
-                }
-                ControlFlow::WaitUntil(
-                    std::time::Instant::now() + crate::app::scm_progress::SPINNER_STEP,
-                )
-            } else if let Some(deadline) = autosave_deadline {
-                ControlFlow::WaitUntil(deadline)
-            } else {
-                ControlFlow::Wait
-            },
+            tick.wake_at
+                .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         );
         if self.exit_requested && !self.drafts_busy() {
             event_loop.exit();
         }
-        self.refresh_command_context();
-        self.reap_commands();
-        self.check_cli_waiters();
     }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.gpu.is_some() {
@@ -776,10 +797,10 @@ impl ApplicationHandler<UserEvent> for App {
             AccessibilityActivation,
             AccessibilityActionQueue {
                 queue: accessibility_actions.clone(),
-                proxy: self
-                    .event_proxy
-                    .clone()
-                    .expect("event loop proxy is required"),
+                proxy: match self.event_proxy.clone() {
+                    Some(crate::app::event_proxy::EventProxy::Winit(proxy)) => proxy,
+                    _ => panic!("Graphite's own window needs its event loop proxy"),
+                },
             },
             AccessibilityDeactivation,
         );
@@ -981,11 +1002,7 @@ impl ApplicationHandler<UserEvent> for App {
             _ => return,
         }
         if self.exit_requested {
-            self.process_cancel.store(true, Ordering::Release);
-            self.screencast_cancel.store(true, Ordering::Release);
-            self.lsp_manager.shutdown();
-            let _ = self.debug.stop();
-            self.terminals.clear();
+            self.stop_background_work();
             event_loop.exit();
             return;
         }

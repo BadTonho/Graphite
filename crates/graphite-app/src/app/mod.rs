@@ -46,6 +46,7 @@ pub(crate) mod chat;
 pub(crate) mod credentials;
 pub(crate) mod error_log;
 pub(crate) mod error_notification;
+pub(crate) mod event_proxy;
 pub(crate) mod issue_reporter;
 pub(crate) mod plugins;
 pub(crate) mod redaction;

@@ -45,7 +45,7 @@ impl RefreshGate {
 /// batch (see [`super::watch_events`]): a source control refresh when a change can alter what it
 /// shows, otherwise an external-change check, plus the changes for extensions.
 pub(crate) fn start_watcher(
-    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
+    proxy: crate::app::event_proxy::EventProxy,
     roots: &[PathBuf],
 ) -> Option<notify::RecommendedWatcher> {
     use super::watch_events::{coalesce, Signal, SETTLE};

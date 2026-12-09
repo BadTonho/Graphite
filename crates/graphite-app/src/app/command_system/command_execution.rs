@@ -27,7 +27,7 @@ pub(crate) struct CommandJob {
     pub cancellation: CancellationToken,
 }
 pub(crate) fn deliver_command_event(
-    proxy: &winit::event_loop::EventLoopProxy<UserEvent>,
+    proxy: &crate::app::event_proxy::EventProxy,
     job: Option<&CommandJob>,
     event: UserEvent,
     result: CommandResult,

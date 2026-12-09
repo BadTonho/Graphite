@@ -273,7 +273,7 @@ struct App {
     overtype_mode: bool,
     wrapping_indent: config::WrapIndent,
     read_only_patterns: Vec<String>,
-    event_proxy: Option<winit::event_loop::EventLoopProxy<UserEvent>>,
+    event_proxy: Option<crate::app::event_proxy::EventProxy>,
     lsp_manager: LspManager,
     json_schema_manager: Option<json_schema::JsonSchemaManager>,
     lsp_sender: std::sync::mpsc::Sender<LspUiEvent>,
@@ -418,16 +418,13 @@ struct App {
 }
 
 impl App {
-    fn new(
-        root: PathBuf,
-        event_proxy: Option<winit::event_loop::EventLoopProxy<UserEvent>>,
-    ) -> Self {
+    fn new(root: PathBuf, event_proxy: Option<crate::app::event_proxy::EventProxy>) -> Self {
         Self::new_with_options(root, event_proxy, false)
     }
 
     fn new_with_options(
         root: PathBuf,
-        event_proxy: Option<winit::event_loop::EventLoopProxy<UserEvent>>,
+        event_proxy: Option<crate::app::event_proxy::EventProxy>,
         isolated: bool,
     ) -> Self {
         let initialization_started = std::time::Instant::now();
@@ -1138,7 +1135,10 @@ fn main() {
         cli::CliAction::Diff { .. } => cwd,
     };
     if app::vitral_host::vitral_backend_enabled() {
-        let mut app = App::new(root, None);
+        let events = app::event_proxy::VitralEvents::default();
+        let proxy = app::event_proxy::EventProxy::Vitral(events.clone());
+        let _ = cli::start_ipc_server(proxy.clone());
+        let mut app = App::new(root, Some(proxy));
         app.initial_cli_request = Some(request);
         app.initialize_plugins();
         app.extension_host.enabled = simulate_host;
@@ -1147,7 +1147,7 @@ fn main() {
                 app.status = error.to_string();
             }
         }
-        if let Err(error) = app::vitral_host::run_vitral_host(app) {
+        if let Err(error) = app::vitral_host::run_vitral_host(app, events) {
             app::vitral_bridge::record_vitral_error(&error);
             eprintln!("vitral host failed: {error}");
             std::process::exit(1);
@@ -1161,8 +1161,8 @@ fn main() {
     let proxy = event_loop.create_proxy();
     app::error_log::set_event_proxy(proxy.clone());
     app::wake::install(proxy.clone());
-    let _ = cli::start_ipc_server(proxy.clone());
-    let mut app = App::new(root, Some(proxy));
+    let _ = cli::start_ipc_server(app::event_proxy::EventProxy::Winit(proxy.clone()));
+    let mut app = App::new(root, Some(app::event_proxy::EventProxy::Winit(proxy)));
     app.initial_cli_request = Some(request);
     app.initialize_plugins();
     app.extension_host.enabled = simulate_host;

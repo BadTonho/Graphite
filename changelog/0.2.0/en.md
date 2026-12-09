@@ -21,6 +21,8 @@
 
 ## Improvements
 
+- Graphite now runs on the Vitral runtime by default. Background work reaches the window there as it did before: file search and Quick Open results, language servers, terminals, source control, tasks, chat, notebook kernels, updates and files opened from the command line. Debug sessions are followed, autosave waits for its deadlines, and closing the window stops running processes, language servers and terminals.
+
 - Graphite Simple is no longer a separate color theme: the name now selects the built-in visual theme, and the old color theme file is removed from the profile. With the dark palette and no theme selected, Graphite Simple is active and `workbench.colorCustomizations` no longer changes its colors.
 - The Activity Bar items can be reached with Tab and opened with Enter or Space, Shift+F10 opens the bar's menu from the keyboard, and screen readers announce the bar as a tab list, the active view as selected and the settings and profile buttons by name.
 - The branch picker of Source Control (checkout, merge, rebase, delete) now opens in the same quick-input box as the command palette, with mouse, wheel and keyboard selection.

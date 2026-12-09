@@ -21,6 +21,8 @@
 
 ## Melhorias
 
+- O Graphite agora roda no runtime do Vitral por padrão. O trabalho em segundo plano chega à janela como antes: resultados da busca de arquivos e da Abertura Rápida, servidores de linguagem, terminais, controle de código-fonte, tarefas, chat, kernels de notebook, atualizações e arquivos abertos pela linha de comando. Sessões de depuração são acompanhadas, o autosave espera seus prazos, e fechar a janela encerra processos, servidores de linguagem e terminais.
+
 - O Graphite Simple não é mais um tema de cores separado: o nome agora seleciona o tema visual embutido, e o arquivo antigo do tema de cores é removido do perfil. Com a paleta escura e nenhum tema selecionado, o Graphite Simple fica ativo e `workbench.colorCustomizations` não altera mais as cores dele.
 - Os itens da Barra de Atividades podem ser alcançados com Tab e abertos com Enter ou Espaço, Shift+F10 abre o menu da barra pelo teclado, e leitores de tela anunciam a barra como uma lista de abas, a visão ativa como selecionada e os botões de configurações e de perfil pelo nome.
 - O seletor de branches do Controle de Código-Fonte (checkout, merge, rebase, excluir) agora abre na mesma caixa de entrada rápida da paleta de comandos, com seleção pelo mouse, pela roda e pelo teclado.

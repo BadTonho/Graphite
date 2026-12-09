@@ -12,7 +12,7 @@ use graphite_render::Renderer;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use vitral::core::Bitmap;
 use vitral::layout::Length;
 use vitral::platform::{ExtensionCx, PlatformExtension, WindowAccess};
@@ -29,21 +29,23 @@ use vitral::WindowOptions;
 pub(crate) enum VitralHostMessage {
     Wake,
     ErrorRecorded(ErrorNotificationItem),
+    /// An event from a background thread, sent through [`crate::app::event_proxy`].
+    User(Box<crate::app::accessibility::UserEvent>),
 }
 
 const DEFAULT_WIDTH: f32 = 1200.0;
 const DEFAULT_HEIGHT: f32 = 760.0;
 const MIN_WIDTH: f32 = 600.0;
 const MIN_HEIGHT: f32 = 420.0;
-const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-/// Returns `true` when `GRAPHITE_UI_BACKEND` selects the Vitral runtime host.
+/// Returns `true` unless `GRAPHITE_UI_BACKEND=legacy` selects Graphite's own window instead of
+/// the Vitral runtime host.
 pub(crate) fn vitral_backend_enabled() -> bool {
     parse_ui_backend_flag(std::env::var("GRAPHITE_UI_BACKEND").ok().as_deref())
 }
 
 pub(crate) fn parse_ui_backend_flag(value: Option<&str>) -> bool {
-    value.is_some_and(|raw| raw.trim().eq_ignore_ascii_case("vitral"))
+    !value.is_some_and(|raw| raw.trim().eq_ignore_ascii_case("legacy"))
 }
 
 /// Builds the initial Vitral [`WindowOptions`] matching Graphite's default window geometry,
@@ -310,11 +312,14 @@ struct VitralHostExtension {
     bridge: VitralBridge,
     surface_handle: GpuSurfaceHandle,
     chrome: Option<ChromeState>,
+    /// Where background threads send events; connected when the loop starts.
+    events: crate::app::event_proxy::VitralEvents,
 }
 
 impl PlatformExtension for VitralHostExtension {
     fn started(&mut self, cx: &mut ExtensionCx) {
         let proxy = cx.proxy();
+        self.events.connect(proxy.clone());
         crate::app::wake::install_vitral(proxy.clone());
         crate::app::error_log::set_vitral_proxy(proxy);
     }
@@ -331,6 +336,17 @@ impl PlatformExtension for VitralHostExtension {
             VitralHostMessage::ErrorRecorded(item) => {
                 if let Ok(mut app) = self.app.try_borrow_mut() {
                     app.push_error_notification(item);
+                }
+                self.surface_handle.request_redraw();
+            }
+            VitralHostMessage::User(event) => {
+                if let Ok(mut app) = self.app.try_borrow_mut() {
+                    app.handle_user_event(*event);
+                    app.refresh_command_context();
+                    app.reap_commands();
+                    if let Some(chrome) = &self.chrome {
+                        chrome.sync_from_app(&app);
+                    }
                 }
                 self.surface_handle.request_redraw();
             }
@@ -362,37 +378,20 @@ impl PlatformExtension for VitralHostExtension {
         for command_id in queued {
             app.run_ui_command(&command_id);
         }
-        if app.saving.pending() {
-            needs_redraw = true;
-        }
-        app.poll_saves(now);
-        app.autosave_tick();
-        app.collect_closed_documents();
-        app.drop_finished_symbol_scan();
-        let draft_deadline = app.draft_tick(now);
-        app.offer_draft_review();
-        app.poll_extension_host(now);
-        app.poll_plugins();
-        app.refresh_command_context();
-        app.reap_commands();
-        app.check_cli_waiters();
-        if app.tick_webviews() {
-            needs_redraw = true;
-        }
+        let tick = app.background_tick(now);
+        needs_redraw |= tick.redraw;
         if let Some(chrome) = &self.chrome {
             chrome.sync_from_app(&app);
         }
         if app.exit_requested && !app.drafts_busy() {
+            app.stop_background_work();
             app.window_close();
         }
-
-        if needs_redraw || app.scm_busy_state().is_some() {
+        if needs_redraw {
             self.surface_handle.request_redraw();
         }
-        if let Some(deadline) = draft_deadline {
-            cx.wake_at(deadline);
-        } else if app.saving.pending() || app.plugins.pending() || app.scm_busy_state().is_some() {
-            cx.wake_at(now + BACKGROUND_POLL_INTERVAL);
+        if let Some(wake_at) = tick.wake_at {
+            cx.wake_at(wake_at);
         }
     }
 }
@@ -513,7 +512,10 @@ fn surface_origin(event: &PointerEvent) -> (f32, f32) {
 
 /// Runs Graphite inside the Vitral platform runtime with the existing renderer embedded in a
 /// `gpu_surface`.
-pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
+pub(crate) fn run_vitral_host(
+    mut app: crate::App,
+    events: crate::app::event_proxy::VitralEvents,
+) -> vitral::Result {
     let language = app.translator.language();
     let theme_mode = GraphiteVitralThemeMode::from_env();
     let chrome_enabled = vitral_chrome_enabled();
@@ -539,6 +541,7 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
         bridge: bridge.clone(),
         surface_handle,
         chrome: chrome_state.clone(),
+        events,
     };
 
     let view_app = Rc::clone(&app);
@@ -571,7 +574,11 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
             window.on_close_requested(move || {
                 if let Ok(mut app) = close_app.try_borrow_mut() {
                     app.run_ui_command("workbench.action.quit");
-                    return app.exit_requested && !app.drafts_busy();
+                    let closing = app.exit_requested && !app.drafts_busy();
+                    if closing {
+                        app.stop_background_work();
+                    }
+                    return closing;
                 }
                 true
             });
@@ -697,12 +704,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_vitral_backend_flag_case_insensitively() {
+    fn vitral_is_the_default_backend_and_legacy_is_opt_in() {
+        assert!(parse_ui_backend_flag(None));
+        assert!(parse_ui_backend_flag(Some("")));
         assert!(parse_ui_backend_flag(Some("vitral")));
-        assert!(parse_ui_backend_flag(Some(" VITRAL ")));
         assert!(!parse_ui_backend_flag(Some("legacy")));
-        assert!(!parse_ui_backend_flag(Some("")));
-        assert!(!parse_ui_backend_flag(None));
+        assert!(!parse_ui_backend_flag(Some(" LEGACY ")));
     }
 
     #[test]
