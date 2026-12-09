@@ -1,4 +1,5 @@
-//! Interactive VS Code-style Settings Editor modal with collapsible category tree.
+//! The Settings editor: a modal with a search, the User and Workspace scopes, a collapsible
+//! category tree and a control for each setting.
 
 use super::*;
 use serde_json::{Map, Value};
@@ -716,13 +717,10 @@ impl App {
     }
 
     pub(crate) fn settings_editor_scroll(&mut self, delta_y: f32) -> bool {
-        let Some(editor) = self.settings_editor.as_mut() else {
-            return false;
+        let Some((w, h, _, _)) = self.viewport_geometry() else {
+            return self.settings_editor.is_some();
         };
-        let Some((w, h)) = self.gpu.as_ref().map(|g| {
-            let (w, h) = g.renderer.size();
-            (w, h)
-        }) else {
+        let Some(editor) = self.settings_editor.as_mut() else {
             return false;
         };
         let modal = modal_bounds(w, h);
@@ -801,10 +799,7 @@ impl App {
         let Some(editor_snapshot) = self.settings_editor.clone() else {
             return false;
         };
-        let Some((w, h, lh)) = self.gpu.as_ref().map(|g| {
-            let (w, h) = g.renderer.size();
-            (w, h, g.renderer.line_height())
-        }) else {
+        let Some((w, h, lh, _)) = self.viewport_geometry() else {
             return false;
         };
         let modal = modal_bounds(w, h);
@@ -1118,7 +1113,7 @@ impl App {
         let heading = if editor.search_query.trim().is_empty() {
             category_heading(editor.selected_category)
         } else {
-            "Search Results"
+            self.t("settings_editor.search_results")
         };
         renderer.draw_text(heading, content_x, body_y + 2.0, fg);
 
@@ -1174,6 +1169,225 @@ impl App {
                 SettingKind::Number => val,
             };
             renderer.draw_text(&display, content_x + 8.0, box_y + 3.0, fg);
+        }
+    }
+}
+
+/// How a setting is changed in the Settings editor.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SettingControl {
+    /// On or off.
+    Toggle(bool),
+    /// One of `options`.
+    Choice {
+        options: Vec<String>,
+        selected: String,
+    },
+    Number(f64),
+}
+
+/// A row of the category tree.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SettingsCategoryView {
+    pub id: &'static str,
+    pub label: String,
+    /// Whether it is a subcategory, shown inside its category.
+    pub nested: bool,
+    /// Whether it opens and closes; `expanded` says whether it is open.
+    pub folds: bool,
+    pub expanded: bool,
+    pub selected: bool,
+}
+
+/// One setting with its control.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SettingView {
+    pub key: &'static str,
+    pub title: String,
+    pub description: String,
+    pub control: SettingControl,
+}
+
+/// The Settings editor, while it is open. Sizes are logical pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SettingsEditorView {
+    pub width: f32,
+    pub height: f32,
+    pub title: String,
+    pub open_json: String,
+    pub close: String,
+    pub search: String,
+    pub search_placeholder: String,
+    pub scope: SettingsScope,
+    pub scope_labels: [String; 2],
+    pub categories_label: String,
+    pub categories: Vec<SettingsCategoryView>,
+    pub heading: String,
+    pub settings: Vec<SettingView>,
+    /// Shown when no setting matches.
+    pub empty: String,
+    pub enabled: String,
+}
+
+impl App {
+    fn setting_control(&self, scope: SettingsScope, def: &SettingDef) -> SettingControl {
+        let value = self.setting_display_value(scope, def);
+        match def.kind {
+            SettingKind::Bool => SettingControl::Toggle(value == "true"),
+            SettingKind::Enum(options) => SettingControl::Choice {
+                options: options.iter().map(|option| (*option).to_owned()).collect(),
+                selected: value,
+            },
+            SettingKind::Number => SettingControl::Number(
+                value
+                    .parse()
+                    .or_else(|_| def.default_value.parse())
+                    .unwrap_or(0.0),
+            ),
+        }
+    }
+
+    /// The Settings editor for the native chrome, while it is open.
+    pub(crate) fn settings_editor_view(&self) -> Option<SettingsEditorView> {
+        let editor = self.settings_editor.as_ref()?;
+        let (width, height, _, _) = self.viewport_geometry()?;
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let modal = modal_bounds(width / scale, height / scale);
+        let categories = visible_sidebar_rows(&editor.expanded_categories)
+            .into_iter()
+            .map(|row| SettingsCategoryView {
+                id: row.id,
+                label: row.label.to_owned(),
+                nested: !row.is_parent,
+                folds: row.has_children,
+                expanded: row.expanded,
+                selected: row.id == editor.selected_category,
+            })
+            .collect();
+        let heading = if editor.search_query.trim().is_empty() {
+            category_heading(editor.selected_category).to_owned()
+        } else {
+            self.t("settings_editor.search_results").to_owned()
+        };
+        let settings = filtered_settings(editor.selected_category, &editor.search_query)
+            .into_iter()
+            .filter(|def| {
+                editor.scope == SettingsScope::User
+                    || def.key != crate::app::draft_recovery::SETTING
+            })
+            .map(|def| {
+                let (title, description) = if def.key == crate::app::draft_recovery::SETTING {
+                    (
+                        self.t("drafts.setting_title").to_owned(),
+                        self.t("drafts.setting_description").to_owned(),
+                    )
+                } else {
+                    (def.title.to_owned(), def.description.to_owned())
+                };
+                SettingView {
+                    key: def.key,
+                    title,
+                    description,
+                    control: self.setting_control(editor.scope, def),
+                }
+            })
+            .collect();
+        Some(SettingsEditorView {
+            width: modal.w,
+            height: modal.h,
+            title: self.t("settings_editor.title").to_owned(),
+            open_json: self.t("settings_editor.open_json").to_owned(),
+            close: self.t("settings_editor.close").to_owned(),
+            search: editor.search_query.clone(),
+            search_placeholder: self.t("settings_editor.search_placeholder").to_owned(),
+            scope: editor.scope,
+            scope_labels: [
+                self.t("settings_editor.scope_user").to_owned(),
+                self.t("settings_editor.scope_workspace").to_owned(),
+            ],
+            categories_label: self.t("settings_editor.categories").to_owned(),
+            categories,
+            heading,
+            settings,
+            empty: self.t("settings_editor.no_results").to_owned(),
+            enabled: self.t("settings_editor.enabled").to_owned(),
+        })
+    }
+
+    /// Searches the settings for `query`, as typing in the search does.
+    pub(crate) fn settings_set_search(&mut self, query: &str) {
+        if let Some(editor) = self.settings_editor.as_mut() {
+            editor.search_query = query.to_owned();
+            editor.search_focused = true;
+            editor.content_scroll = 0;
+        }
+    }
+
+    /// Shows and changes the settings of `scope`.
+    pub(crate) fn settings_set_scope(&mut self, scope: SettingsScope) {
+        if let Some(editor) = self.settings_editor.as_mut() {
+            editor.scope = scope;
+            editor.search_focused = false;
+        }
+    }
+
+    /// Shows the settings of category `id`, opening or closing it when it has subcategories.
+    pub(crate) fn settings_select_category(&mut self, id: &str) {
+        let Some(editor) = self.settings_editor.as_mut() else {
+            return;
+        };
+        let Some(row) = visible_sidebar_rows(&editor.expanded_categories)
+            .into_iter()
+            .find(|row| row.id == id)
+        else {
+            return;
+        };
+        editor.search_focused = false;
+        editor.selected_category = row.id;
+        editor.content_scroll = 0;
+        if row.has_children && !editor.expanded_categories.remove(row.id) {
+            editor.expanded_categories.insert(row.id);
+        }
+    }
+
+    /// Writes `value` for setting `key` in the scope the editor shows.
+    pub(crate) fn settings_set_value(&mut self, key: &str, control: &SettingControl) {
+        let Some(scope) = self.settings_editor.as_ref().map(|editor| editor.scope) else {
+            return;
+        };
+        let Some(def) = SETTINGS.iter().find(|def| def.key == key) else {
+            return;
+        };
+        let value = match (def.kind, control) {
+            (SettingKind::Bool, SettingControl::Toggle(on)) => Value::Bool(*on),
+            (SettingKind::Enum(options), SettingControl::Choice { selected, .. })
+                if options.contains(&selected.as_str()) =>
+            {
+                Value::String(selected.clone())
+            }
+            (SettingKind::Number, SettingControl::Number(number)) if *number >= 0.0 => {
+                Value::Number((number.round() as u64).into())
+            }
+            _ => return,
+        };
+        self.write_scope_setting(scope, def.key, value);
+    }
+
+    /// Closes the Settings editor.
+    pub(crate) fn settings_editor_close(&mut self) {
+        self.commit_inline_setting_edit();
+        self.settings_editor = None;
+    }
+
+    /// Closes the Settings editor and opens the settings file of its scope.
+    pub(crate) fn settings_open_json(&mut self) {
+        let Some(scope) = self.settings_editor.as_ref().map(|editor| editor.scope) else {
+            return;
+        };
+        self.settings_editor_close();
+        match scope {
+            SettingsScope::User => self.open_preference_file("settings.json"),
+            SettingsScope::Workspace => self.open_workspace_settings_file(),
         }
     }
 }

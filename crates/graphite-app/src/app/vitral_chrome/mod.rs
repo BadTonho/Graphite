@@ -20,6 +20,7 @@ pub(crate) mod panel;
 pub(crate) mod quick_input;
 pub(crate) mod scm;
 pub(crate) mod search;
+pub(crate) mod settings;
 pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
@@ -30,6 +31,7 @@ use crate::app::editing::outline_view::OutlineView;
 use crate::app::error_notification::ErrorNoticeView;
 use crate::app::menus::context_menu_view::ContextMenuView;
 use crate::app::menus::menu_bar::TitlebarGeometry;
+use crate::app::menus::settings_editor::SettingsEditorView;
 use crate::app::menus::workbench_dialog_view::DialogView;
 use crate::app::navigation::explorer_view::ExplorerView;
 use crate::app::navigation::search_view::{FindBarView, ProjectSearchView};
@@ -132,6 +134,8 @@ pub(crate) struct ChromeState {
     pub debug_input: Signal<Option<DebugInputView>>,
     /// The Process Explorer, while it is open.
     pub process_explorer: Signal<Option<PaintedView>>,
+    /// The Settings editor, while it is open.
+    pub settings: Signal<Option<SettingsEditorView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -178,6 +182,7 @@ impl ChromeState {
             tool_panel: signal(None),
             debug_input: signal(None),
             process_explorer: signal(None),
+            settings: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -276,6 +281,7 @@ impl ChromeState {
             set_if_changed(self.tool_panel, app.phase6_panel_view());
             set_if_changed(self.debug_input, app.debug_input_view());
             set_if_changed(self.process_explorer, app.process_explorer_view());
+            set_if_changed(self.settings, app.settings_editor_view());
             set_if_changed(self.scale, scale);
         });
     }
@@ -345,6 +351,7 @@ pub(crate) fn build_workbench_shell(
                 .into_element(),
             context_menu::build_context_menu(Rc::clone(&app), chrome.clone(), surface)
                 .into_element(),
+            settings::build_settings(Rc::clone(&app), chrome.clone(), surface).into_element(),
             dialog::build_dialog(Rc::clone(&app), chrome.clone(), surface).into_element(),
         ])
         .grow(1.0)

@@ -689,7 +689,10 @@ impl App {
             self.draw_workbench_menu(r);
             self.draw_help_modal(r);
         }
-        self.draw_settings_editor(r);
+        // The native chrome shows the Settings editor itself.
+        if !self.vitral_chrome_active {
+            self.draw_settings_editor(r);
+        }
         if !self.vitral_chrome_active {
             self.draw_unsaved_modal(r);
         }
