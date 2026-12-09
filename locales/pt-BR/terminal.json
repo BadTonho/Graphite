@@ -49,5 +49,6 @@
   "terminal.menu.no_selection": "Selecione um texto para executar no terminal",
   "terminal.menu.no_running_task": "Nenhuma tarefa está em execução",
   "terminal.title": "TERMINAL",
-  "terminal.unavailable": "Terminal indisponível neste contexto do aplicativo"
+  "terminal.unavailable": "Terminal indisponível neste contexto do aplicativo",
+  "terminal.content": "Terminal {number}"
 }

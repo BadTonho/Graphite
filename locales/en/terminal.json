@@ -49,5 +49,6 @@
   "terminal.menu.no_selection": "Select text to run in the terminal",
   "terminal.menu.no_running_task": "No task is running",
   "terminal.title": "TERMINAL",
-  "terminal.unavailable": "Terminal unavailable in this app context"
+  "terminal.unavailable": "Terminal unavailable in this app context",
+  "terminal.content": "Terminal {number}"
 }

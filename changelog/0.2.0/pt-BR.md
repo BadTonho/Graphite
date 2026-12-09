@@ -15,6 +15,7 @@
 - O editor de Configurações agora é um diálogo nativo: a pesquisa é um campo de texto real, Usuário e Workspace são abas, as categorias formam uma árvore anunciada por leitores de tela, e cada configuração tem uma caixa de seleção, lista ou campo numérico de verdade que grava a configuração assim que ela muda. Tab percorre todos os controles e Escape fecha o editor.
 - O painel do chat, o chat embutido e o formulário de conexão do chat agora são nativos: a mensagem, o prompt embutido e o nome, endpoint, modelo e chave de API da conexão são campos de texto reais, com seleção, área de transferência, desfazer e suporte a métodos de entrada (a chave continua mascarada), e todos os botões, incluindo os da lista de revisão e do histórico, são alcançáveis com Tab, acionados com Enter e anunciados por leitores de tela. Enter envia, as setas percorrem mensagens anteriores e Escape sai ou fecha como antes.
 - Os editores de texto ganham uma barra de rolagem vertical: arraste o indicador ou clique na trilha para percorrer o arquivo. As trilhas de navegação (breadcrumbs) agora são botões: uma pasta ou o arquivo abre a Abertura Rápida naquele caminho, e o símbolo abre a lista de símbolos do editor. Sugestões e correções rápidas podem ser escolhidas com um clique e são anunciadas como listas por leitores de tela, enquanto o editor continua com o teclado.
+- As abas do editor e seus botões de fechar, os botões de uma comparação, os conflitos do editor de mesclagem e os arquivos do diff de vários arquivos são alcançáveis com Tab e acionados com Enter ou Espaço, e leitores de tela os anunciam. Leitores de tela também podem ler o texto exibido em cada terminal e nos painéis de comparação e de mesclagem.
 
 ## Melhorias
 
@@ -26,6 +27,7 @@
 
 - O chat embutido não mostra mais texto em inglês em outros idiomas: título, status e botões agora são traduzidos.
 - Com a quebra de linha ativa, a roda do mouse volta a rolar o editor na janela nativa; antes ela não se movia.
+- Na janela nativa, o diff de vários arquivos agora usa o tamanho real da janela para as linhas e os cliques, em vez de um tamanho fixo de 1280×720.
 - Menus desenhados com a paleta clara agora usam cores claras em vez de escuras.
 - Temas de cores escuros que definem a cor do texto do editor, como o **Graphite Classic Dark**, não deixam mais o fundo do editor claro. As cores de um tema agora substituem cada papel só na paleta a que pertencem.
 - Com a paleta de comandos ou um seletor de símbolos aberto, as setas movem a seleção da lista em vez de mover o cursor do editor atrás dela.

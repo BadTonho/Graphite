@@ -21,6 +21,7 @@ pub(crate) mod paint;
 pub(crate) mod sashes;
 mod secondary_sidebar;
 mod secondary_tabs;
+pub(crate) mod surface_regions;
 pub(crate) mod theme;
 pub(crate) mod titlebar_layout_controls;
 pub(crate) mod window_events;

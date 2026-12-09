@@ -11,10 +11,69 @@ const LIST_SHARE: f32 = 0.28;
 
 impl App {
     fn multi_diff_window(&self) -> (f32, f32, f32) {
-        self.gpu.as_ref().map_or((1280.0, 720.0, 20.0), |gpu| {
-            let (width, height) = gpu.renderer.size();
-            (width, height, gpu.renderer.line_height())
-        })
+        self.viewport_geometry()
+            .map_or((1280.0, 720.0, 20.0), |(width, height, line_height, _)| {
+                (width, height, line_height)
+            })
+    }
+
+    /// The file headers and the file list of the multi-file diff, for the native chrome.
+    pub(crate) fn multi_diff_regions(
+        &self,
+        sink: &mut crate::app::window::surface_regions::RegionSink,
+        width: f32,
+        height: f32,
+        line_height: f32,
+    ) {
+        use crate::app::window::surface_regions::SurfaceRole;
+        let Some(diff) = self.multi_diff.as_ref() else {
+            return;
+        };
+        let top = line_height * TITLE_LINES;
+        let window = (((height - top) / line_height).floor() as usize).max(1);
+        let list_width = if diff.list_focus {
+            width * LIST_SHARE
+        } else {
+            0.0
+        };
+        if diff.list_focus {
+            for (index, file) in diff.files.iter().enumerate().take(window) {
+                sink.add(
+                    (
+                        0.0,
+                        top + line_height * index as f32,
+                        list_width,
+                        line_height,
+                    ),
+                    SurfaceRole::Row {
+                        selected: index == diff.selected_file,
+                    },
+                    file.path.clone(),
+                );
+            }
+        }
+        for slot in 0..window {
+            let Some(RowRef::Header(index)) = diff.rows().get(diff.scroll + slot).copied() else {
+                continue;
+            };
+            let file = &diff.files[index];
+            sink.add(
+                (
+                    list_width,
+                    top + line_height * slot as f32,
+                    width - list_width,
+                    line_height,
+                ),
+                SurfaceRole::Heading {
+                    expanded: !file.collapsed,
+                },
+                if file.binary {
+                    format!("{}, {}", file.path, self.t("multi_diff.binary"))
+                } else {
+                    format!("{}, +{} -{}", file.path, file.added, file.removed)
+                },
+            );
+        }
     }
 
     fn multi_diff_rows_in_window(&self) -> usize {

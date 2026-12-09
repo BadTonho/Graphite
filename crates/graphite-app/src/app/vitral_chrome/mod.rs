@@ -24,6 +24,7 @@ pub(crate) mod scm;
 pub(crate) mod search;
 pub(crate) mod settings;
 pub(crate) mod status_bar;
+pub(crate) mod surface_regions;
 pub(crate) mod titlebar;
 
 use crate::app::chat::native_view::ChatFieldView;
@@ -46,6 +47,7 @@ use crate::app::source_control::scm_tooltips::ScmTipView;
 use crate::app::vitral_bridge::VitralBridge;
 use crate::app::window::activity_bar_view::{ActivityBarView, BarDragGhostView};
 use crate::app::window::paint::PaintedView;
+use crate::app::window::surface_regions::SurfaceRegion;
 use crate::app::window::workspace_trust_banner::TrustBannerView;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -140,6 +142,8 @@ pub(crate) struct ChromeState {
     pub process_explorer: Signal<Option<PaintedView>>,
     /// The Settings editor, while it is open.
     pub settings: Signal<Option<SettingsEditorView>>,
+    /// What Graphite's engines draw on the surface, marked for the keyboard and screen readers.
+    pub surface_regions: Signal<Vec<SurfaceRegion>>,
     /// The breadcrumbs, scroll bars and suggestion lists around the editors.
     pub editor_chrome: Signal<EditorChromeView>,
     /// The chat panel and its composer, while it is open.
@@ -199,6 +203,7 @@ impl ChromeState {
             process_explorer: signal(None),
             settings: signal(None),
             editor_chrome: signal(EditorChromeView::default()),
+            surface_regions: signal(Vec::new()),
             chat_panel: signal(None),
             chat_composer: signal(None),
             inline_chat: signal(None),
@@ -305,6 +310,7 @@ impl ChromeState {
             set_if_changed(self.process_explorer, app.process_explorer_view());
             set_if_changed(self.settings, app.settings_editor_view());
             set_if_changed(self.editor_chrome, app.editor_chrome_view());
+            set_if_changed(self.surface_regions, app.surface_regions());
             let (chat_panel, chat_composer) = app
                 .chat_panel_view()
                 .map_or((None, None), |view| (Some(view.painted), view.composer));
@@ -367,6 +373,8 @@ pub(crate) fn build_workbench_shell(
         // Side bar views first, then the layers that float over them.
         row(vec![
             content.grow(1.0).into_element(),
+            surface_regions::build_surface_regions(Rc::clone(&app), chrome.clone(), surface)
+                .into_element(),
             editor_chrome::build_editor_chrome(
                 Rc::clone(&app),
                 chrome.clone(),

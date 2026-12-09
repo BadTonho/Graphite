@@ -251,5 +251,7 @@
   "scm.sidebar.publishing": "Publishing...",
   "scm.sidebar.committing": "Committing...",
   "scm.sidebar.working": "Working...",
-  "scm.diff.folded": "... {count} unchanged lines"
+  "scm.diff.folded": "... {count} unchanged lines",
+  "scm.diff.close": "Close comparison",
+  "scm.diff.summary": "{added} lines added, {removed} removed"
 }

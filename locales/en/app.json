@@ -1009,5 +1009,8 @@
   "chat.panel": "Chat",
   "chat.composer": "Chat message",
   "chat.connection_form": "Chat connection",
-  "editor.scrollbar": "Vertical scroll bar"
+  "editor.scrollbar": "Vertical scroll bar",
+  "editor.tab.modified": "modified",
+  "editor.tab.close": "Close {name}",
+  "merge.conflict": "Conflict {number}"
 }

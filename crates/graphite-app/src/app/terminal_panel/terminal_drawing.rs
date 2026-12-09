@@ -632,6 +632,47 @@ impl App {
         }
     }
 
+    /// The text of the terminals in the panel's body, for the native chrome.
+    pub(crate) fn terminal_regions(
+        &self,
+        sink: &mut crate::app::window::surface_regions::RegionSink,
+        width: f32,
+        height: f32,
+        line_height: f32,
+    ) {
+        use crate::app::window::surface_regions::{terminal_text, SurfaceRole};
+        if !self.panel_shown() || self.panel_body() != PanelBody::Terminals {
+            return;
+        }
+        let bounds = self.panel_bounds(width, height, line_height);
+        let body_top = bounds.y + TERMINAL_HEADER_HEIGHT + 4.0;
+        let body_height = (bounds.height - TERMINAL_HEADER_HEIGHT - 4.0).max(0.0);
+        let mut panes = vec![(self.active_terminal, bounds.x, bounds.width)];
+        if let Some(second) = self
+            .split_terminal
+            .filter(|index| *index < self.terminals.len())
+        {
+            let half = bounds.width * 0.5;
+            panes = vec![
+                (self.active_terminal, bounds.x, half),
+                (second, bounds.x + half, bounds.width - half),
+            ];
+        }
+        for (index, x, pane_width) in panes {
+            let Some(terminal) = self.terminals.get(index) else {
+                continue;
+            };
+            let rows = (body_height / line_height).floor().max(0.0) as usize;
+            let snapshot = terminal.snapshot();
+            let text = terminal_text(&snapshot.rows[..rows.min(snapshot.rows.len())]);
+            sink.add(
+                (x, body_top, pane_width, body_height),
+                SurfaceRole::Content { text },
+                self.tf("terminal.content", &[("number", &(index + 1))]),
+            );
+        }
+    }
+
     /// The terminals in the panel's body.
     fn draw_terminal_sessions(
         &self,

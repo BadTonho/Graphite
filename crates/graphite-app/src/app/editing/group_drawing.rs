@@ -883,6 +883,75 @@ fn draw_sticky_headers(
     }
 }
 
+impl App {
+    /// The editor tabs of every group and their close buttons, for the native chrome.
+    pub(crate) fn editor_tab_regions(
+        &self,
+        sink: &mut crate::app::window::surface_regions::RegionSink,
+        width: f32,
+        height: f32,
+        lh: f32,
+        cw: f32,
+    ) {
+        use crate::app::window::surface_regions::SurfaceRole;
+        let strip = self.editor_tab_strip_height(lh);
+        if strip <= 0.0 {
+            return;
+        }
+        for rect in self.group_rectangles(width, height, lh) {
+            let Some((views, active)) = self.editor_groups.views(rect.id) else {
+                continue;
+            };
+            let detail_here = |active: &Option<(u64, _)>| {
+                active.as_ref().is_some_and(|(group, _)| *group == rect.id)
+            };
+            let detail = detail_here(&self.plugins.active_graphite_detail)
+                || detail_here(&self.plugins.active_installed_detail);
+            let right = rect.x + rect.width;
+            let mut x = rect.x;
+            for (index, view) in views.iter().enumerate() {
+                let Some(document) = self.resolve_document(view.document) else {
+                    continue;
+                };
+                let tab = &self.documents[document];
+                let tab_w = tab_width(tab, cw, &self.translator);
+                if x >= right {
+                    break;
+                }
+                let visible = tab_w.min(right - x);
+                let name = tab_label(tab, &self.translator)
+                    .trim()
+                    .trim_end_matches('●')
+                    .trim()
+                    .to_owned();
+                let label = if tab.is_dirty() {
+                    format!("{name}, {}", self.t("editor.tab.modified"))
+                } else {
+                    name.clone()
+                };
+                let (close_left, close_right) = tab_close_area(x, tab_w, cw);
+                let tab_height = lh * 1.5;
+                sink.add_at(
+                    (x, rect.y, (close_left - x).min(visible), tab_height),
+                    SurfaceRole::Tab {
+                        selected: index == active && !detail,
+                    },
+                    label,
+                    (x + (close_left - x) * 0.5, rect.y + tab_height * 0.5),
+                );
+                if close_right <= right {
+                    sink.add(
+                        (close_left, rect.y, close_right - close_left, tab_height),
+                        SurfaceRole::Button,
+                        self.tf("editor.tab.close", &[("name", &name)]),
+                    );
+                }
+                x += tab_w;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod close_button_tests {
     use super::*;
