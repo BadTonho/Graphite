@@ -17,6 +17,7 @@
 - Os editores de texto ganham uma barra de rolagem vertical: arraste o indicador ou clique na trilha para percorrer o arquivo. As trilhas de navegação (breadcrumbs) agora são botões: uma pasta ou o arquivo abre a Abertura Rápida naquele caminho, e o símbolo abre a lista de símbolos do editor. Sugestões e correções rápidas podem ser escolhidas com um clique e são anunciadas como listas por leitores de tela, enquanto o editor continua com o teclado.
 - As abas do editor e seus botões de fechar, os botões de uma comparação, os conflitos do editor de mesclagem e os arquivos do diff de vários arquivos são alcançáveis com Tab e acionados com Enter ou Espaço, e leitores de tela os anunciam. Leitores de tela também podem ler o texto exibido em cada terminal e nos painéis de comparação e de mesclagem.
 - Com o chrome nativo, as visualizações de extensões, os editores personalizados, as pré-visualizações de Markdown e de imagens e o README da página de detalhes de uma extensão voltam a ser exibidos. Cada página acompanha sua barra lateral ou editor quando eles se movem e mudam de tamanho, mantém seu estado enquanto está oculta e fica oculta enquanto um menu, seletor ou diálogo está sobre ela. As páginas não são exibidas em sessões Wayland; execute o Graphite sob X11 ou XWayland para vê-las.
+- Saídas de notebook em SVG são desenhadas como imagens, e saídas HTML, como tabelas, aparecem como páginas nas cores do editor, sem scripts e sem carregar nada de fora. Onde páginas não podem ser exibidas, o HTML continua sendo lido como texto.
 
 ## Melhorias
 

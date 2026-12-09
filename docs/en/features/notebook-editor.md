@@ -78,13 +78,16 @@ Each output is drawn under its cell, in the order the kernel produced it.
 | --- | --- |
 | Text streams (`stdout`, `stderr`) | As text; chunks of one stream are joined, and a carriage return rewrites its line (progress bars). |
 | Errors | The traceback, with terminal colors removed. |
-| Images (`image/png`, `image/jpeg`) | As an image, scaled to fit a 900 x 480 box without enlarging it. A size in the output's metadata is used when there is one. |
-| Results and displays with other data | The first of these that exists: the plain text; the HTML read as text (tags dropped, lists bulleted, tables aligned in columns, scripts and styles removed); Markdown or LaTeX source; JSON, formatted. |
-| Anything else (for example SVG alone) | A line naming the kinds of data that were not shown. |
+| Images (`image/png`, `image/jpeg`, `image/svg+xml`) | As an image, scaled to fit a 900 x 480 box without enlarging it. A size in the output's metadata is used when there is one. SVG drawings are drawn at twice the size they are shown at, with the system's fonts for their text. |
+| HTML (`text/html`) | As a page in the box its text takes: tables, styled text and inline images look as they do in the browser, in the editor's colors and line height. The page runs no scripts and loads nothing from outside; links open in the system browser. Where pages cannot be shown, and until the page appears, the HTML is read as text (tags dropped, lists bulleted, tables aligned in columns). HTML with no text, such as a script that draws a chart, and HTML over 2 MB are shown from their plain text instead. |
+| Results and displays with other data | The first of these that exists: the plain text; Markdown or LaTeX source; JSON, formatted. |
+| Anything else | A line naming the kinds of data that were not shown. |
 
 Limits keep a runaway output from freezing the window: at most 5000 lines per cell, 10000 characters per line, an image of at most 25 MB of base64 and 40 million pixels, and images are scaled down to at most 2000 pixels on a side for drawing. Output that goes past a limit is cut and says how much was left out; an image past a limit is replaced by a line saying why. The notebook file itself is not cut: everything the kernel sent is saved.
 
 Images are drawn by the renderer's image atlas. Drawing needs a window, so it was not checked visually; the decoding, scaling, sizing and layout are tested.
+
+HTML pages (`app/notebooks/notebook_pages.rs`) are opened only for the outputs on screen, at most 12 at a time; a page scrolled out of view is hidden and the ones unseen the longest are closed. When an output is partly scrolled out, its page covers the part that shows and moves its content up by the part that is hidden, so it stays aligned with the notebook. Pages go through the same `WebviewHost` as other web pages (see [the UI framework](../architecture/ui-framework.md)); on Wayland the text stays in their place.
 
 Outputs can be collapsed (a line says so) and cleared like any other output. A cell that is selected and run again replaces its outputs when the run starts.
 

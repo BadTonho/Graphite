@@ -78,13 +78,16 @@ Cada saída é desenhada sob a sua célula, na ordem em que o kernel a produziu.
 | --- | --- |
 | Fluxos de texto (`stdout`, `stderr`) | Como texto; pedaços do mesmo fluxo são juntados, e um retorno de carro reescreve a linha (barras de progresso). |
 | Erros | O traceback, sem as cores do terminal. |
-| Imagens (`image/png`, `image/jpeg`) | Como imagem, reduzida para caber numa caixa de 900 x 480 sem ampliar. Um tamanho nos metadados da saída é usado quando existe. |
-| Resultados e exibições com outros dados | O primeiro destes que existir: o texto simples; o HTML lido como texto (tags removidas, listas com marcadores, tabelas alinhadas em colunas, scripts e estilos removidos); o código Markdown ou LaTeX; JSON formatado. |
-| Qualquer outra coisa (por exemplo só SVG) | Uma linha com os tipos de dados que não foram mostrados. |
+| Imagens (`image/png`, `image/jpeg`, `image/svg+xml`) | Como imagem, reduzida para caber numa caixa de 900 x 480 sem ampliar. Um tamanho nos metadados da saída é usado quando existe. Desenhos SVG são desenhados com o dobro do tamanho em que aparecem, com as fontes do sistema para o texto deles. |
+| HTML (`text/html`) | Como uma página na caixa que o texto dela ocupa: tabelas, texto formatado e imagens embutidas aparecem como no navegador, nas cores e na altura de linha do editor. A página não executa scripts e não carrega nada de fora; links abrem no navegador do sistema. Onde páginas não podem ser exibidas, e até a página aparecer, o HTML é lido como texto (tags removidas, listas com marcadores, tabelas alinhadas em colunas). HTML sem texto, como um script que desenha um gráfico, e HTML acima de 2 MB são mostrados pelo texto simples. |
+| Resultados e exibições com outros dados | O primeiro destes que existir: o texto simples; o código Markdown ou LaTeX; JSON formatado. |
+| Qualquer outra coisa | Uma linha com os tipos de dados que não foram mostrados. |
 
 Limites impedem que uma saída descontrolada trave a janela: no máximo 5000 linhas por célula, 10000 caracteres por linha, uma imagem de no máximo 25 MB em base64 e 40 milhões de pixels, e as imagens são reduzidas para no máximo 2000 pixels de lado para o desenho. A saída que passa de um limite é cortada e diz quanto ficou de fora; uma imagem acima do limite é trocada por uma linha dizendo o motivo. O arquivo do notebook não é cortado: tudo o que o kernel enviou é salvo.
 
 As imagens são desenhadas pelo atlas de imagens do renderizador. O desenho precisa de uma janela, então não foi conferido visualmente; a decodificação, a redução, o dimensionamento e o layout são testados.
+
+As páginas HTML (`app/notebooks/notebook_pages.rs`) são abertas só para as saídas na tela, no máximo 12 por vez; uma página que sai da área visível é ocultada e as que estão há mais tempo sem aparecer são fechadas. Quando uma saída está parcialmente fora da área visível, a página cobre a parte que aparece e sobe o conteúdo pela parte oculta, então fica alinhada com o notebook. As páginas passam pelo mesmo `WebviewHost` das outras páginas web (veja [o framework de UI](../architecture/ui-framework.md)); no Wayland o texto continua no lugar delas.
 
 As saídas podem ser recolhidas (uma linha avisa) e limpas como qualquer outra saída. Uma célula executada de novo troca as saídas quando a execução começa.
 

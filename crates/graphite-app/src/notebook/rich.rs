@@ -1,10 +1,12 @@
-//! Turning the outputs of a cell into what is drawn: lines of text and images, within limits.
+//! Turning the outputs of a cell into what is drawn: lines of text, images and HTML, within
+//! limits.
 
 use super::output::{strip_ansi, text_of};
 use base64::Engine;
 use graphite_render::Image;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 /// How much of an output is kept and how large an image may be.
 #[derive(Clone, Copy, Debug)]
@@ -21,6 +23,8 @@ pub(crate) struct Limits {
     pub max_texture_side: u32,
     /// The box an image is displayed in, in pixels.
     pub max_display: (f32, f32),
+    /// Size of one HTML output shown as a page; larger ones are shown as text.
+    pub max_html_bytes: usize,
 }
 
 impl Default for Limits {
@@ -33,6 +37,7 @@ impl Default for Limits {
             // The image atlas is 2048 pixels wide; leave room for the padding.
             max_texture_side: 2000,
             max_display: (900.0, 480.0),
+            max_html_bytes: 2 * 1024 * 1024,
         }
     }
 }
@@ -45,11 +50,22 @@ pub(crate) struct RichImage {
     pub height: f32,
 }
 
+/// An HTML output. Where pages can be shown it is a page over the box its text takes;
+/// elsewhere, and until the page is shown, it is read as text.
+#[derive(Clone, Debug)]
+pub(crate) struct RichHtml {
+    pub html: String,
+    /// The text of the HTML, one entry per line; the box the page is shown in has one row per
+    /// line.
+    pub lines: Vec<String>,
+}
+
 /// One piece of the outputs of a cell, in the order they came.
 #[derive(Clone, Debug)]
 pub(crate) enum Block {
     Lines(Vec<String>),
     Image(RichImage),
+    Html(RichHtml),
 }
 
 impl Block {
@@ -58,6 +74,16 @@ impl Block {
         match self {
             Block::Lines(lines) => lines.len(),
             Block::Image(image) => (image.height / line_height).ceil().max(1.0) as usize,
+            Block::Html(html) => html.lines.len().max(1),
+        }
+    }
+
+    /// The text this block shows, when it has any.
+    pub(crate) fn text_lines(&self) -> Option<&[String]> {
+        match self {
+            Block::Lines(lines) => Some(lines),
+            Block::Html(html) => Some(&html.lines),
+            Block::Image(_) => None,
         }
     }
 }
@@ -339,6 +365,87 @@ fn decode_image(
     })
 }
 
+/// The fonts SVG text is drawn with: the system's, loaded once.
+fn svg_fonts() -> Arc<resvg::usvg::fontdb::Database> {
+    static FONTS: OnceLock<Arc<resvg::usvg::fontdb::Database>> = OnceLock::new();
+    FONTS
+        .get_or_init(|| {
+            let mut fonts = resvg::usvg::fontdb::Database::new();
+            fonts.load_system_fonts();
+            Arc::new(fonts)
+        })
+        .clone()
+}
+
+/// Draws an SVG document into pixels and works out the size to show it at. The document is
+/// drawn at its own size, scaled down to fit the texture, and shown fitted into the display
+/// box like other images.
+fn render_svg(
+    source: &str,
+    hint: Option<(f32, f32)>,
+    limits: &Limits,
+) -> Result<RichImage, String> {
+    use resvg::{tiny_skia, usvg};
+    if source.len() > limits.max_image_bytes {
+        return Err(format!(
+            "image too large ({} MB)",
+            source.len() / (1024 * 1024)
+        ));
+    }
+    let mut options = usvg::Options::default();
+    // Loading the system's fonts takes a moment; only drawings with text need them.
+    if source.contains("<text") {
+        options.fontdb = svg_fonts();
+    }
+    let tree = usvg::Tree::from_str(source, &options).map_err(|error| error.to_string())?;
+    let size = tree.size();
+    let (width, height) = (size.width(), size.height());
+    if !(width.is_finite() && height.is_finite()) || width < 1.0 || height < 1.0 {
+        return Err("image has no size".to_owned());
+    }
+    let (natural_width, natural_height) = hint.unwrap_or((width, height));
+    let fit = (limits.max_display.0 / natural_width)
+        .min(limits.max_display.1 / natural_height)
+        .min(1.0);
+    let (shown_width, shown_height) = (
+        (natural_width * fit).max(1.0),
+        (natural_height * fit).max(1.0),
+    );
+    // Drawn at twice the size it is shown at, for sharp edges on dense screens, within the
+    // texture's limit.
+    let scale = ((shown_width * 2.0) / width)
+        .min((shown_height * 2.0) / height)
+        .min(limits.max_texture_side as f32 / width.max(height));
+    let pixel_width = ((width * scale).round() as u32).max(1);
+    let pixel_height = ((height * scale).round() as u32).max(1);
+    if u64::from(pixel_width) * u64::from(pixel_height) > limits.max_pixels {
+        return Err(format!("image too large ({pixel_width}x{pixel_height})"));
+    }
+    let mut pixmap = tiny_skia::Pixmap::new(pixel_width, pixel_height)
+        .ok_or_else(|| "image has no pixels".to_owned())?;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    let rgba: Vec<u8> = pixmap
+        .pixels()
+        .iter()
+        .flat_map(|pixel| {
+            let color = pixel.demultiply();
+            [color.red(), color.green(), color.blue(), color.alpha()]
+        })
+        .collect();
+    let id = NEXT_IMAGE.fetch_add(1, Ordering::Relaxed);
+    let image = Image::new(id, pixel_width, pixel_height, rgba.into())
+        .ok_or_else(|| "image has no pixels".to_owned())?;
+    Ok(RichImage {
+        image,
+        width: shown_width,
+        height: shown_height,
+    })
+}
+
 /// The display size a notebook asks for in the metadata of an image output.
 fn size_hint(output: &Value, mime: &str) -> Option<(f32, f32)> {
     let entry = output.get("metadata")?.get(mime)?;
@@ -358,6 +465,26 @@ fn data_blocks(output: &Value, limits: &Limits) -> Vec<Block> {
                 Ok(image) => vec![Block::Image(image)],
                 Err(reason) => vec![Block::Lines(vec![format!("[{mime}: {reason}]")])],
             };
+        }
+    }
+    const SVG: &str = "image/svg+xml";
+    if let Some(source) = data_text(data, SVG) {
+        return match render_svg(&source, size_hint(output, SVG), limits) {
+            Ok(image) => vec![Block::Image(image)],
+            Err(reason) => vec![Block::Lines(vec![format!("[{SVG}: {reason}]")])],
+        };
+    }
+    // HTML is richer than the plain text beside it, such as a table, but an output whose HTML
+    // has no text (a script that draws) is better read from its plain text.
+    if let Some(html) =
+        data_text(data, "text/html").filter(|html| html.len() <= limits.max_html_bytes)
+    {
+        let text = html_text(&html);
+        if !text.trim().is_empty() {
+            return vec![Block::Html(RichHtml {
+                lines: split_lines(&strip_ansi(&text)),
+                html,
+            })];
         }
     }
     let text = data_text(data, "text/plain")
@@ -438,6 +565,34 @@ fn limit(blocks: Vec<Block>, limits: &Limits) -> Vec<Block> {
                 }
             }
             image @ Block::Image(_) => kept.push(image),
+            Block::Html(html) => {
+                let rows = html.lines.len().max(1);
+                if rows <= remaining {
+                    remaining -= rows;
+                    kept.push(Block::Html(RichHtml {
+                        lines: html
+                            .lines
+                            .into_iter()
+                            .map(|line| shorten(line, limits.max_line_chars))
+                            .collect(),
+                        html: html.html,
+                    }));
+                } else {
+                    // Too long to show whole: the part that fits, as text.
+                    let take = html.lines.len().min(remaining);
+                    dropped += html.lines.len() - take;
+                    remaining -= take;
+                    if take > 0 {
+                        kept.push(Block::Lines(
+                            html.lines
+                                .into_iter()
+                                .take(take)
+                                .map(|line| shorten(line, limits.max_line_chars))
+                                .collect(),
+                        ));
+                    }
+                }
+            }
         }
     }
     if dropped > 0 {
@@ -496,6 +651,7 @@ mod tests {
             .flat_map(|block| match block {
                 Block::Lines(lines) => lines.clone(),
                 Block::Image(_) => vec!["<image>".to_owned()],
+                Block::Html(html) => html.lines.clone(),
             })
             .collect()
     }
@@ -627,19 +783,45 @@ mod tests {
     }
 
     #[test]
-    fn plain_text_wins_over_html_and_html_is_read_as_text_when_alone() {
+    fn html_wins_over_plain_text_unless_it_has_no_text() {
         let out = blocks(
             &[display(
                 json!({"text/plain": "plain", "text/html": "<b>html</b>"}),
             )],
             &Limits::default(),
         );
-        assert_eq!(lines(&out), ["plain"]);
+        let [Block::Html(html)] = out.as_slice() else {
+            panic!("expected an HTML block, got {out:?}");
+        };
+        assert_eq!(html.html, "<b>html</b>");
+        assert_eq!(html.lines, ["html"]);
         let out = blocks(
             &[display(json!({"text/html": "<p>Hello <b>there</b></p>"}))],
             &Limits::default(),
         );
         assert_eq!(lines(&out), ["Hello there"]);
+        // A page that only runs a script says nothing as text; its plain text is shown.
+        let out = blocks(
+            &[display(json!({
+                "text/plain": "<Figure>",
+                "text/html": "<div id=\"plot\"></div><script>draw()</script>"
+            }))],
+            &Limits::default(),
+        );
+        assert!(matches!(out.as_slice(), [Block::Lines(_)]));
+        assert_eq!(lines(&out), ["<Figure>"]);
+        // HTML too large to show as a page is read from its plain text.
+        let limits = Limits {
+            max_html_bytes: 4,
+            ..Limits::default()
+        };
+        let out = blocks(
+            &[display(
+                json!({"text/plain": "plain", "text/html": "<b>html</b>"}),
+            )],
+            &limits,
+        );
+        assert_eq!(lines(&out), ["plain"]);
         let out = blocks(
             &[display(json!({"text/markdown": "# Title"}))],
             &Limits::default(),
@@ -653,12 +835,88 @@ mod tests {
     }
 
     #[test]
-    fn data_that_cannot_be_shown_is_named() {
+    fn svg_images_are_drawn_and_fitted_like_other_images() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="600">
+            <rect width="1800" height="600" fill="#ff0000"/></svg>"##;
         let out = blocks(
-            &[display(json!({"image/svg+xml": "<svg/>"}))],
+            &[display(json!({"image/svg+xml": svg}))],
             &Limits::default(),
         );
-        assert_eq!(lines(&out), ["[image/svg+xml output not shown]"]);
+        let [Block::Image(image)] = out.as_slice() else {
+            panic!("expected an image, got {out:?}");
+        };
+        assert_eq!((image.width, image.height), (900.0, 300.0));
+        // Drawn at twice the size shown, and red where the rectangle is.
+        assert_eq!(image.image.width, 1800);
+        assert_eq!(&image.image.rgba[..4], &[255, 0, 0, 255]);
+
+        // The size the notebook asks for wins, and a small drawing is not enlarged.
+        let small = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>"#;
+        let out = blocks(
+            &[json!({
+                "output_type": "display_data",
+                "data": {"image/svg+xml": small},
+                "metadata": {"image/svg+xml": {"width": 80, "height": 40}}
+            })],
+            &Limits::default(),
+        );
+        let [Block::Image(image)] = out.as_slice() else {
+            panic!("expected an image");
+        };
+        assert_eq!((image.width, image.height), (80.0, 40.0));
+    }
+
+    #[test]
+    fn broken_or_empty_svg_is_reported_not_fatal() {
+        for source in [
+            "<svg",
+            "not svg at all",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\"/>",
+        ] {
+            let out = blocks(
+                &[display(json!({"image/svg+xml": source}))],
+                &Limits::default(),
+            );
+            assert!(
+                lines(&out)[0].starts_with("[image/svg+xml:"),
+                "{source}: {:?}",
+                lines(&out)
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_html_output_is_cut_to_text_and_a_short_one_stays_a_page() {
+        let rows: String = (0..20).map(|n| format!("<p>row {n}</p>")).collect();
+        let limits = Limits {
+            max_lines: 10,
+            ..Limits::default()
+        };
+        let out = blocks(&[display(json!({"text/html": rows}))], &limits);
+        assert!(matches!(out[0], Block::Lines(_)));
+        assert!(lines(&out)
+            .last()
+            .unwrap()
+            .contains("more line(s) not shown"));
+        let out = blocks(
+            &[display(json!({"text/html": "<p>one</p><p>two</p>"}))],
+            &limits,
+        );
+        assert!(matches!(out[0], Block::Html(_)));
+        assert_eq!(out[0].rows(10.0), 2);
+        assert_eq!(out[0].text_lines().unwrap(), ["one", "two"]);
+    }
+
+    #[test]
+    fn data_that_cannot_be_shown_is_named() {
+        let out = blocks(
+            &[display(json!({"application/vnd.custom+json": {"a": 1}}))],
+            &Limits::default(),
+        );
+        assert_eq!(
+            lines(&out),
+            ["[application/vnd.custom+json output not shown]"]
+        );
         assert!(blocks(&[display(json!({}))], &Limits::default()).is_empty());
         assert!(blocks(&[display(json!(null))], &Limits::default()).is_empty());
     }

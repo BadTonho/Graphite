@@ -398,6 +398,10 @@ struct App {
     graphite_detail_webview_target: Option<(u64, String)>,
     graphite_detail_webview_html: Option<String>,
     graphite_detail_webview_bounds: Option<[f64; 4]>,
+    /// Pages showing the HTML outputs of notebooks, by output.
+    notebook_output_pages: app::notebook_pages::OutputPages,
+    /// Counts page updates, to close the pages of outputs unseen the longest first.
+    notebook_output_clock: u64,
     screencast_mode: bool,
     screencast_cancel: Arc<AtomicBool>,
     screencast_shortcut: Option<(String, std::time::Instant)>,
@@ -941,6 +945,8 @@ impl App {
             graphite_detail_webview_target: None,
             graphite_detail_webview_html: None,
             graphite_detail_webview_bounds: None,
+            notebook_output_pages: Default::default(),
+            notebook_output_clock: 0,
             screencast_mode: false,
             screencast_cancel: Arc::new(AtomicBool::new(true)),
             screencast_shortcut: None,

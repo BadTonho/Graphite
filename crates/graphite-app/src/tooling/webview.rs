@@ -29,6 +29,14 @@ pub(crate) enum WebviewParent {
 }
 
 impl WebviewParent {
+    /// Physical pixels per logical pixel, which pages measure in.
+    pub(crate) fn scale(&self) -> f32 {
+        match self {
+            WebviewParent::Window(window) => window.scale_factor() as f32,
+            WebviewParent::Shell { scale, .. } => scale.max(0.5),
+        }
+    }
+
     /// `bounds`, physical pixels of the workbench as `[x, y, width, height]`, in logical pixels.
     fn logical(scale: f32, bounds: [f64; 4]) -> ChromeRect {
         let [x, y, width, height] = bounds;
@@ -248,6 +256,31 @@ impl WebviewHost {
                 title: "Graphite README",
                 internal_scheme: None,
                 background: (13, 17, 23, 255),
+            },
+            Arc::new(Mutex::new(Vec::new())),
+        )
+    }
+
+    /// Opens `document`, a complete page that runs no scripts, over `bounds`: the output of a
+    /// notebook cell. It navigates nowhere; links open in the system browser.
+    pub(crate) fn open_output(
+        parent: &WebviewParent,
+        document: &str,
+        bounds: [f64; 4],
+    ) -> Result<Self, String> {
+        let (red, green, blue) = {
+            let color = crate::app::theme::Theme::color(crate::app::theme::Theme::BG, 0xffffff);
+            ((color >> 16) as u8, (color >> 8) as u8, color as u8)
+        };
+        Self::overlay(
+            parent,
+            Overlay {
+                source: Source::Html(document.to_owned()),
+                initialization_script: None,
+                bounds,
+                title: "Graphite Output",
+                internal_scheme: None,
+                background: (red, green, blue, 255),
             },
             Arc::new(Mutex::new(Vec::new())),
         )

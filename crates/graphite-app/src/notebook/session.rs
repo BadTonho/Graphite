@@ -53,6 +53,11 @@ impl CellState {
         self.buffer.text()
     }
 
+    /// Increases every time the outputs change.
+    pub(crate) fn outputs_revision(&self) -> u64 {
+        self.outputs_rev
+    }
+
     /// Records that the outputs changed.
     pub(super) fn touch_outputs(&mut self) {
         self.outputs_rev += 1;

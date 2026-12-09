@@ -62,6 +62,7 @@ impl App {
         self.sync_graphite_detail_webview();
         self.sync_sidebar_webviews();
         self.sync_custom_editor_webviews();
+        self.sync_notebook_output_pages();
         if let (Some(view), Some(parent)) = (&self.webview, self.webview_parent()) {
             view.pump();
             let _ = view.set_bounds(&parent);

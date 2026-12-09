@@ -17,6 +17,7 @@
 - Text editors get a vertical scroll bar: drag its thumb or press its track to move through the file. The breadcrumbs are now buttons: a folder or the file opens Quick Open on that path, and the symbol opens the editor's symbol list. Suggestions and quick fixes can be picked with a click, and screen readers announce them as lists, while the editor keeps the keyboard.
 - Editor tabs and their close buttons, the buttons of a comparison, the conflicts of the merge editor and the files of the multi-file diff can be reached with Tab and pressed with Enter or Space, and screen readers announce them. Screen readers can also read the text shown in each terminal and in the comparison and merge panes.
 - With the native chrome, extension views, custom editors, the Markdown and image previews and the README of an extension's detail page are shown again. Each page follows its side bar or editor as they move and resize, keeps its state while hidden, and is hidden while a menu, picker or dialog is over it. Pages are not shown on Wayland sessions; run Graphite under X11 or XWayland to see them.
+- Notebook outputs in SVG are drawn as images, and HTML outputs such as tables are shown as pages in the editor's colors, with no scripts and nothing loaded from outside. Where pages cannot be shown, HTML is still read as text.
 
 ## Improvements
 
