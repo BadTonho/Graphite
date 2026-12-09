@@ -10,6 +10,7 @@
 - Temas visuais podem fazer menus, diálogos e outras camadas esmaecerem e deslizarem ao aparecer com a nova configuração `motion`. O Graphite Simple as mantém instantâneas, e as camadas sempre aparecem na hora quando o sistema pede menos movimento.
 - O Explorador e a Estrutura agora são views nativas: as linhas mantêm os tamanhos e ícones de arquivo do Graphite (incluindo glifos de fontes de temas de ícones), leitores de tela as anunciam como árvores com o nível e o estado expandido de cada linha, e o nome de um arquivo novo ou renomeado é digitado em um campo de texto real, com seleção, área de transferência e desfazer. Cliques, arrastar e soltar entre pastas, a roda do mouse, o teclado e o menu do botão direito funcionam como antes.
 - O Controle de Código-Fonte agora é uma view nativa: botões, seções, arquivos e commits do Grafo são alcançados com Tab, acionados com Enter ou Espaço e anunciados por leitores de tela, e a mensagem de commit é um campo de texto real, com seleção, área de transferência, desfazer e suporte a métodos de entrada (Ctrl+Enter faz o commit, as setas percorrem o histórico de mensagens).
+- A barra de localizar, a pesquisa no projeto, o cabeçalho do painel inferior com as listas de Problemas e Saída, a visualização de Extensões e o Test Explorer agora são nativos. Localizar, Substituir, a pesquisa no projeto com os filtros de inclusão e exclusão e a pesquisa de Extensões são campos de texto reais, com seleção, área de transferência, desfazer e suporte a métodos de entrada; as opções de pesquisa são caixas de seleção; resultados, problemas, extensões e testes são linhas que abrem com um clique ou com Enter; e as abas e os botões da barra de ferramentas do painel são alcançáveis com Tab e anunciados por leitores de tela. O terminal continua como antes.
 
 ## Melhorias
 
@@ -27,3 +28,4 @@
 - Com o chrome nativo, o ponteiro vira uma seta de redimensionar sobre as bordas das barras laterais, do painel e do Grafo do Controle de Código-Fonte, e continua assim enquanto arrasta.
 - Com o chrome nativo, arrastar a borda do painel ou do Grafo do Controle de Código-Fonte volta a redimensioná-los, e o terminal acompanha o tamanho do painel.
 - Com o chrome nativo, Page Up e Page Down no Explorador avançam pelas linhas que realmente cabem na barra lateral.
+- Com o chrome nativo, os cliques na visualização de Extensões e nas páginas de detalhes das extensões voltam a funcionar, o seletor de arquivo de **Instalar a partir de VSIX** abre, e os menus da barra de ferramentas do terminal ficam dentro da janela.

@@ -2,6 +2,7 @@
 //! its buttons and rows reachable from the keyboard, and the commit message typed in a real
 //! text field with selection, clipboard, undo and input method support.
 
+use super::field_skin::FieldHandlers;
 use super::look::palette;
 use super::painted::{build_painted_view, PaintedHandlers};
 use super::{run_app_action, ChromeState};
@@ -16,13 +17,6 @@ use vitral::prelude::{
     dynamic, effect, memo, row, signal, text_field, Element, FocusHandle, GpuSurfaceHandle,
 };
 use vitral::view::{Key, NamedKey, Propagation};
-use vitral::widgets::TextFieldParts;
-
-fn bare_field(parts: TextFieldParts) -> Element {
-    row(parts.input.grow(1.0))
-        .align_items(Align::Center)
-        .grow(1.0)
-}
 
 /// The keys the commit message hands to Graphite: commit, cancel, leave the field and walk the
 /// message history.
@@ -67,8 +61,37 @@ fn commit_field(
     let (focus_app, focus_chrome) = (Rc::clone(app), chrome.clone());
     let (blur_app, blur_chrome) = (Rc::clone(app), chrome.clone());
     let (key_app, key_chrome) = (Rc::clone(app), chrome.clone());
+    let handlers = FieldHandlers::default()
+        .on_focus(move || {
+            run_app_action(&focus_app, &focus_chrome, surface, |app| {
+                app.scm.commit_prompt = true;
+                app.scm.extension_input = None;
+            });
+        })
+        .on_blur(move || {
+            run_app_action(&blur_app, &blur_chrome, surface, |app| {
+                app.scm.commit_prompt = false;
+            });
+        })
+        .on_key_down(move |event| {
+            if !graphite_key(event) {
+                return Propagation::Continue;
+            }
+            let mut still_typing = true;
+            run_app_action(&key_app, &key_chrome, surface, |app| {
+                app.scm.commit_prompt = true;
+                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                app.refresh_command_context();
+                app.handle_app_key_press(&vitral_key_event_to_app(event));
+                still_typing = app.scm.commit_prompt;
+            });
+            if !still_typing {
+                panel_focus.focus();
+            }
+            Propagation::Stop
+        });
     let field = text_field(message)
-        .skin(bare_field)
+        .skin(handlers.skin())
         .focus(focus)
         .placeholder(placeholder.clone())
         .accessible_label(placeholder)
@@ -98,34 +121,6 @@ fn commit_field(
         })
         .width(move || Length::Px(rect().width))
         .height(move || Length::Px(rect().height))
-        .on_focus(move || {
-            run_app_action(&focus_app, &focus_chrome, surface, |app| {
-                app.scm.commit_prompt = true;
-                app.scm.extension_input = None;
-            });
-        })
-        .on_blur(move || {
-            run_app_action(&blur_app, &blur_chrome, surface, |app| {
-                app.scm.commit_prompt = false;
-            });
-        })
-        .on_key_down(move |event| {
-            if !graphite_key(event) {
-                return Propagation::Continue;
-            }
-            let mut still_typing = true;
-            run_app_action(&key_app, &key_chrome, surface, |app| {
-                app.scm.commit_prompt = true;
-                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
-                app.refresh_command_context();
-                app.handle_app_key_press(&vitral_key_event_to_app(event));
-                still_typing = app.scm.commit_prompt;
-            });
-            if !still_typing {
-                panel_focus.focus();
-            }
-            Propagation::Stop
-        })
 }
 
 /// Source Control over the primary side bar, while it is the side bar's view.
@@ -260,6 +255,11 @@ mod tests {
         ));
         assert!(app.borrow().scm.commit_prompt);
         ui.type_text("fix: typo");
+        assert_eq!(
+            ui.focused_text(),
+            "fix: typo",
+            "the field edits its own text"
+        );
         assert_eq!(app.borrow().scm.commit_message, "fix: typo");
 
         ui.press("Enter");

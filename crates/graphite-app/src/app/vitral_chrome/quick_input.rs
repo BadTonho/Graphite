@@ -61,7 +61,7 @@ fn fill_rect(x: f32, y: f32, width: f32, height: f32, background: Color) -> Elem
 
 /// Whether Graphite handles `event` instead of the text field: moving and accepting the
 /// selection, closing, and shortcuts. Typing and text editing keys stay with the field.
-fn forwarded(event: &KeyEvent) -> bool {
+pub(crate) fn forwarded(event: &KeyEvent) -> bool {
     let modifiers = event.modifiers;
     if let Key::Named(named) = &event.key {
         if matches!(

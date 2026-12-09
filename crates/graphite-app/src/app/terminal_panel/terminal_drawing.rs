@@ -1,4 +1,6 @@
+use super::editor_groups::GroupRect;
 use super::*;
+use crate::app::paint::Paint;
 
 pub(crate) const TERMINAL_HEADER_HEIGHT: f32 = 32.0;
 pub(crate) const TERMINAL_GUTTER_WIDTH: f32 = 24.0;
@@ -40,6 +42,18 @@ impl<T: Copy> HeaderHitRect<T> {
     pub fn contains(&self, px: f32, py: f32) -> bool {
         px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
     }
+}
+
+/// What the bottom panel's body shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelBody {
+    Problems,
+    /// Why the terminal is not running.
+    Status,
+    /// The output of a task.
+    Output,
+    Terminals,
+    Empty,
 }
 
 pub(crate) struct TerminalHeaderLayout {
@@ -383,7 +397,7 @@ impl App {
         )
     }
 
-    fn header_tab_label(&self, tab: TerminalHeaderTab) -> &str {
+    pub(crate) fn header_tab_label(&self, tab: TerminalHeaderTab) -> &str {
         match tab {
             TerminalHeaderTab::Problems => self.t("terminal.tab.problems"),
             TerminalHeaderTab::Output => self.t("terminal.tab.output"),
@@ -392,6 +406,61 @@ impl App {
             TerminalHeaderTab::Ports => self.t("terminal.tab.ports"),
             TerminalHeaderTab::Comments => self.t("terminal.tab.comments"),
         }
+    }
+
+    /// Whether the bottom panel is on screen.
+    pub(crate) fn panel_shown(&self) -> bool {
+        self.terminal_visible
+            && (self.ai_mode.is_some() || (!self.zen_mode && self.view_preferences.panel_visible))
+    }
+
+    /// What the bottom panel's body shows.
+    pub(crate) fn panel_body(&self) -> PanelBody {
+        if self.terminal_problems {
+            PanelBody::Problems
+        } else if self.terminal_status.is_some() {
+            PanelBody::Status
+        } else if !self.task_output.is_empty() {
+            PanelBody::Output
+        } else if !self.terminals.is_empty() {
+            PanelBody::Terminals
+        } else {
+            PanelBody::Empty
+        }
+    }
+
+    /// The text of each problem the Problems body lists, in order.
+    pub(crate) fn problem_lines(&self) -> Vec<String> {
+        self.diagnostic_entries()
+            .iter()
+            .map(|(document, diagnostic)| {
+                let severity = match diagnostic.severity {
+                    Some(lsp_types::DiagnosticSeverity::ERROR) => {
+                        self.t("diagnostic.severity.error")
+                    }
+                    Some(lsp_types::DiagnosticSeverity::WARNING) => {
+                        self.t("diagnostic.severity.warning")
+                    }
+                    Some(lsp_types::DiagnosticSeverity::INFORMATION) => {
+                        self.t("diagnostic.severity.info")
+                    }
+                    _ => self.t("diagnostic.severity.hint"),
+                };
+                format!(
+                    "{}:{}:{}  [{}] {}",
+                    self.documents[*document]
+                        .buffer
+                        .path()
+                        .and_then(Path::file_name)
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| self.t("common.untitled").into()),
+                    diagnostic.range.start.line + 1,
+                    diagnostic.range.start.character + 1,
+                    severity,
+                    diagnostic.message
+                )
+            })
+            .collect()
     }
 
     pub(crate) fn draw_terminal_panel(
@@ -406,6 +475,31 @@ impl App {
             return;
         }
         let bounds = self.panel_bounds(width, height, line_height);
+        if self.vitral_chrome_active {
+            // The native chrome shows the header and the lists; the terminals stay here.
+            renderer.draw_rect(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                rgb(0x181818),
+            );
+        } else {
+            self.draw_panel_chrome(renderer, &bounds, line_height, cell_width);
+        }
+        if self.panel_body() == PanelBody::Terminals {
+            self.draw_terminal_sessions(renderer, &bounds, line_height, cell_width);
+        }
+    }
+
+    /// The panel's background, its header and a body other than the terminals.
+    pub(crate) fn draw_panel_chrome(
+        &self,
+        renderer: &mut impl Paint,
+        bounds: &GroupRect,
+        line_height: f32,
+        cell_width: f32,
+    ) {
         let panel_x = bounds.x;
         let panel_width = bounds.width;
         let panel_height = bounds.height;
@@ -491,8 +585,8 @@ impl App {
         let body_height = (panel_height - TERMINAL_HEADER_HEIGHT - 4.0).max(0.0);
 
         if self.terminal_problems {
-            let diagnostics = self.diagnostic_entries();
-            if diagnostics.is_empty() {
+            let problems = self.problem_lines();
+            if problems.is_empty() {
                 renderer.draw_text(
                     self.t("terminal.no_diagnostics"),
                     panel_x + TERMINAL_GUTTER_WIDTH,
@@ -501,35 +595,9 @@ impl App {
                 );
             }
             let visible_rows = (body_height / line_height).max(0.0) as usize;
-            for (index, (document, diagnostic)) in diagnostics.iter().take(visible_rows).enumerate()
-            {
-                let severity = match diagnostic.severity {
-                    Some(lsp_types::DiagnosticSeverity::ERROR) => {
-                        self.t("diagnostic.severity.error")
-                    }
-                    Some(lsp_types::DiagnosticSeverity::WARNING) => {
-                        self.t("diagnostic.severity.warning")
-                    }
-                    Some(lsp_types::DiagnosticSeverity::INFORMATION) => {
-                        self.t("diagnostic.severity.info")
-                    }
-                    _ => self.t("diagnostic.severity.hint"),
-                };
-                let text = format!(
-                    "{}:{}:{}  [{}] {}",
-                    self.documents[*document]
-                        .buffer
-                        .path()
-                        .and_then(Path::file_name)
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| self.t("common.untitled").into()),
-                    diagnostic.range.start.line + 1,
-                    diagnostic.range.start.character + 1,
-                    severity,
-                    diagnostic.message
-                );
+            for (index, text) in problems.iter().take(visible_rows).enumerate() {
                 renderer.draw_text(
-                    &text,
+                    text,
                     panel_x + TERMINAL_GUTTER_WIDTH,
                     body_top + line_height * index as f32,
                     rgb(0xd4d4d4),
@@ -561,46 +629,33 @@ impl App {
                     rgb(0xd4d4d4),
                 );
             }
-        } else if !self.terminals.is_empty() {
-            if let Some(second) = self
-                .split_terminal
-                .filter(|index| *index < self.terminals.len())
-            {
-                let half_w = panel_width * 0.5;
-                let split_x = panel_x + half_w;
-                if let Some(first) = self.terminals.get(self.active_terminal) {
-                    draw_terminal_snapshot(
-                        renderer,
-                        &first.snapshot(),
-                        panel_x,
-                        half_w,
-                        body_top,
-                        body_height,
-                        line_height,
-                        cell_width,
-                        self.translator,
-                    );
-                }
-                if let Some(second) = self.terminals.get(second) {
-                    draw_terminal_snapshot(
-                        renderer,
-                        &second.snapshot(),
-                        split_x,
-                        panel_width - half_w,
-                        body_top,
-                        body_height,
-                        line_height,
-                        cell_width,
-                        self.translator,
-                    );
-                }
-                renderer.draw_rect(split_x, body_top, 1.0, body_height, rgb(0x454545));
-            } else if let Some(terminal) = self.terminals.get(self.active_terminal) {
+        }
+    }
+
+    /// The terminals in the panel's body.
+    fn draw_terminal_sessions(
+        &self,
+        renderer: &mut Renderer,
+        bounds: &GroupRect,
+        line_height: f32,
+        cell_width: f32,
+    ) {
+        let panel_x = bounds.x;
+        let panel_width = bounds.width;
+        let body_top = bounds.y + TERMINAL_HEADER_HEIGHT + 4.0;
+        let body_height = (bounds.height - TERMINAL_HEADER_HEIGHT - 4.0).max(0.0);
+        if let Some(second) = self
+            .split_terminal
+            .filter(|index| *index < self.terminals.len())
+        {
+            let half_w = panel_width * 0.5;
+            let split_x = panel_x + half_w;
+            if let Some(first) = self.terminals.get(self.active_terminal) {
                 draw_terminal_snapshot(
                     renderer,
-                    &terminal.snapshot(),
+                    &first.snapshot(),
                     panel_x,
-                    panel_width,
+                    half_w,
                     body_top,
                     body_height,
                     line_height,
@@ -608,11 +663,37 @@ impl App {
                     self.translator,
                 );
             }
+            if let Some(second) = self.terminals.get(second) {
+                draw_terminal_snapshot(
+                    renderer,
+                    &second.snapshot(),
+                    split_x,
+                    panel_width - half_w,
+                    body_top,
+                    body_height,
+                    line_height,
+                    cell_width,
+                    self.translator,
+                );
+            }
+            renderer.draw_rect(split_x, body_top, 1.0, body_height, rgb(0x454545));
+        } else if let Some(terminal) = self.terminals.get(self.active_terminal) {
+            draw_terminal_snapshot(
+                renderer,
+                &terminal.snapshot(),
+                panel_x,
+                panel_width,
+                body_top,
+                body_height,
+                line_height,
+                cell_width,
+                self.translator,
+            );
         }
     }
 }
 
-fn draw_pill_background(renderer: &mut Renderer, x: f32, y: f32, w: f32, h: f32, color: Color) {
+fn draw_pill_background(renderer: &mut impl Paint, x: f32, y: f32, w: f32, h: f32, color: Color) {
     if w > 2.0 && h > 2.0 {
         renderer.draw_rect(x, y + 1.0, w, h - 2.0, color);
         renderer.draw_rect(x + 1.0, y, w - 2.0, h, color);
@@ -621,14 +702,14 @@ fn draw_pill_background(renderer: &mut Renderer, x: f32, y: f32, w: f32, h: f32,
     }
 }
 
-fn draw_outline_box(renderer: &mut Renderer, x: f32, y: f32, w: f32, h: f32, color: Color) {
+fn draw_outline_box(renderer: &mut impl Paint, x: f32, y: f32, w: f32, h: f32, color: Color) {
     renderer.draw_rect(x, y, w, 1.0, color);
     renderer.draw_rect(x, y + h - 1.0, w, 1.0, color);
     renderer.draw_rect(x, y, 1.0, h, color);
     renderer.draw_rect(x + w - 1.0, y, 1.0, h, color);
 }
 
-fn draw_shell_badge_icon(renderer: &mut Renderer, x: f32, y: f32, color: Color) {
+fn draw_shell_badge_icon(renderer: &mut impl Paint, x: f32, y: f32, color: Color) {
     draw_outline_box(renderer, x, y, 14.0, 11.0, color);
     // Tiny `>_` inside the terminal badge.
     renderer.draw_rect(x + 3.0, y + 3.0, 1.4, 1.4, color);
@@ -638,7 +719,7 @@ fn draw_shell_badge_icon(renderer: &mut Renderer, x: f32, y: f32, color: Color) 
 }
 
 fn draw_toolbar_action(
-    renderer: &mut Renderer,
+    renderer: &mut impl Paint,
     rect: &HeaderHitRect<TerminalToolbarAction>,
     top: f32,
     text_y: f32,

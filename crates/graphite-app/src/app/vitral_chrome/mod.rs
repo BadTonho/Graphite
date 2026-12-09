@@ -7,6 +7,8 @@ pub(crate) mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod dock_shell;
 pub(crate) mod explorer;
+pub(crate) mod extensions;
+pub(crate) mod field_skin;
 pub(crate) mod hovers;
 pub(crate) mod icons;
 pub(crate) mod look;
@@ -14,8 +16,10 @@ pub(crate) mod menus;
 pub(crate) mod notices;
 pub(crate) mod outline;
 pub(crate) mod painted;
+pub(crate) mod panel;
 pub(crate) mod quick_input;
 pub(crate) mod scm;
+pub(crate) mod search;
 pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
@@ -27,7 +31,9 @@ use crate::app::menus::context_menu_view::ContextMenuView;
 use crate::app::menus::menu_bar::TitlebarGeometry;
 use crate::app::menus::workbench_dialog_view::DialogView;
 use crate::app::navigation::explorer_view::ExplorerView;
+use crate::app::navigation::search_view::{FindBarView, ProjectSearchView};
 use crate::app::phase4_tools::StatusSegment;
+use crate::app::plugins::native_view::PluginSearchView;
 use crate::app::source_control::scm_native::CommitFieldView;
 use crate::app::source_control::scm_tooltips::ScmTipView;
 use crate::app::vitral_bridge::VitralBridge;
@@ -111,6 +117,16 @@ pub(crate) struct ChromeState {
     /// Source Control, while it is the primary side bar's view, and its commit message.
     pub scm: Signal<Option<PaintedView>>,
     pub scm_commit: Signal<Option<CommitFieldView>>,
+    /// Extensions, while it is the primary side bar's view, and its search.
+    pub plugins: Signal<Option<PaintedView>>,
+    pub plugin_search: Signal<Option<PluginSearchView>>,
+    /// The editor's find bar and the project search panel, while they are open.
+    pub find_bar: Signal<Option<FindBarView>>,
+    pub project_search: Signal<Option<ProjectSearchView>>,
+    /// The bottom panel's header, and its Problems or Output list, while it is on screen.
+    pub bottom_panel: Signal<Option<PaintedView>>,
+    /// The debugger, Test Explorer or ports panel, while one covers the bottom panel.
+    pub tool_panel: Signal<Option<PaintedView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -149,6 +165,12 @@ impl ChromeState {
             outline: signal(None),
             scm: signal(None),
             scm_commit: signal(None),
+            plugins: signal(None),
+            plugin_search: signal(None),
+            find_bar: signal(None),
+            project_search: signal(None),
+            bottom_panel: signal(None),
+            tool_panel: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -193,6 +215,9 @@ impl ChromeState {
         let (scm, scm_commit) = app
             .scm_panel_view()
             .map_or((None, None), |view| (Some(view.painted), view.commit_field));
+        let (plugins, plugin_search) = app
+            .plugins_panel_view()
+            .map_or((None, None), |view| (Some(view.painted), Some(view.search)));
         let line_height = app
             .viewport_line_height()
             .map_or(app.font_size * 1.4, |height| height / scale);
@@ -236,6 +261,12 @@ impl ChromeState {
             set_if_changed(self.outline, app.outline_view());
             set_if_changed(self.scm, scm);
             set_if_changed(self.scm_commit, scm_commit);
+            set_if_changed(self.plugins, plugins);
+            set_if_changed(self.plugin_search, plugin_search);
+            set_if_changed(self.find_bar, app.find_bar_view());
+            set_if_changed(self.project_search, app.project_search_view());
+            set_if_changed(self.bottom_panel, app.bottom_panel_view());
+            set_if_changed(self.tool_panel, app.phase6_panel_view());
             set_if_changed(self.scale, scale);
         });
     }
@@ -286,6 +317,11 @@ pub(crate) fn build_workbench_shell(
             explorer::build_explorer(Rc::clone(&app), chrome.clone(), surface).into_element(),
             outline::build_outline(Rc::clone(&app), chrome.clone(), surface).into_element(),
             scm::build_scm(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            extensions::build_extensions(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            panel::build_bottom_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            panel::build_tool_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            search::build_find_bar(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            search::build_project_search(Rc::clone(&app), chrome.clone(), surface).into_element(),
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface)
                 .into_element(),
             activity_bar::build_drag_ghost(chrome.clone()).into_element(),

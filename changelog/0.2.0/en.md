@@ -10,6 +10,7 @@
 - Visual themes can make menus, dialogs and other layers fade and slide in with the new `motion` setting. Graphite Simple keeps them instant, and layers always appear at once when the system asks for less motion.
 - The Explorer and the Outline are now native views: rows keep Graphite's sizes and file icons (icon-theme font glyphs included), screen readers announce them as trees with each row's level and expanded state, and the name of a new or renamed file is typed in a real text field with selection, clipboard and undo. Clicks, drag and drop between folders, the wheel, the keyboard and the right-click menu work as before.
 - Source Control is now a native view: its buttons, sections, files and Graph commits can be reached with Tab, used with Enter or Space and are announced by screen readers, and the commit message is a real text field with selection, clipboard, undo and input method support (Ctrl+Enter commits, the arrows walk the message history).
+- The find bar, the project search, the bottom panel's header with its Problems and Output lists, the Extensions view and the Test Explorer are now native. Find, Replace, the project search with its include and exclude filters, and the Extensions search are real text fields with selection, clipboard, undo and input method support; the search options are check boxes; search results, problems, extensions and tests are rows that open with a click or with Enter; and the panel's tabs and toolbar buttons can be reached with Tab and are announced by screen readers. The terminal itself stays as before.
 
 ## Improvements
 
@@ -27,3 +28,4 @@
 - With the native chrome, the pointer turns into a resize arrow over the borders of the side bars, the panel and the Source Control Graph, and keeps it while dragging.
 - With the native chrome, dragging the border of the panel or of the Source Control Graph resizes them again, and the terminal follows the size of its panel.
 - With the native chrome, Page Up and Page Down in the Explorer move by the rows that actually fit in the side bar.
+- With the native chrome, clicks in the Extensions view and the extension detail pages work again, the **Install from VSIX** file picker opens, and the terminal toolbar menus stay inside the window.

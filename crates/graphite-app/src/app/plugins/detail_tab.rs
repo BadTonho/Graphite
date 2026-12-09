@@ -339,11 +339,9 @@ impl App {
     }
 
     pub(crate) fn installed_detail_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, _)) = self.viewport_geometry() else {
             return false;
         };
-        let line_height = gpu.renderer.line_height();
-        let (window_width, window_height) = gpu.renderer.size();
         let Some((group, id)) = self.plugins.active_installed_detail.clone() else {
             return false;
         };
@@ -379,12 +377,10 @@ impl App {
     }
 
     pub(crate) fn installed_detail_tab_click(&mut self, group: u64, x: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, cell_width)) = self.viewport_geometry()
+        else {
             return false;
         };
-        let cell_width = gpu.renderer.char_width();
-        let line_height = gpu.renderer.line_height();
-        let (window_width, window_height) = gpu.renderer.size();
         let mut tab_x = self
             .editor_groups
             .views(group)

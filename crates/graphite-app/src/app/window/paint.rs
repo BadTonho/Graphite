@@ -20,6 +20,10 @@ pub(crate) enum RegionRole {
     Heading {
         expanded: bool,
     },
+    /// A tab of a tab strip; `selected` says whether its view is the one shown.
+    Tab {
+        selected: bool,
+    },
 }
 
 /// A control of a view: where it is, what it is and its name.
@@ -55,6 +59,9 @@ pub(crate) trait Paint {
     fn size(&self) -> (f32, f32);
     /// Marks a control. Only the native chrome uses it.
     fn region(&mut self, _region: PaintRegion) {}
+    /// Limits drawing to `[left, top, right, bottom]`. A draw list is clipped where it is shown,
+    /// so only the renderer uses it.
+    fn set_clip(&mut self, _clip: Option<[f32; 4]>) {}
 }
 
 impl Paint for Renderer {
@@ -96,6 +103,10 @@ impl Paint for Renderer {
 
     fn size(&self) -> (f32, f32) {
         Renderer::size(self)
+    }
+
+    fn set_clip(&mut self, clip: Option<[f32; 4]>) {
+        Renderer::set_clip(self, clip);
     }
 }
 

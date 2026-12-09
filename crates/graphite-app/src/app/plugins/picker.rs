@@ -9,14 +9,14 @@ const VSIX_EXTENSIONS: &[&str] = &[
 
 impl App {
     pub(super) fn pick_local_vsix(&mut self) {
-        let Some(window) = self.gpu.as_ref().map(|gpu| gpu.window.clone()) else {
-            return;
-        };
+        // The native chrome has no window of Graphite's own; the dialog opens without an owner.
+        let window = self.gpu.as_ref().map(|gpu| gpu.window.clone());
         let directory = self.plugins.vsix_picker_directory.clone();
         let workspace = self.tree.root().to_path_buf();
-        let dialog = rfd::FileDialog::new()
-            .set_parent(window.as_ref())
-            .set_title(self.t("plugins.toolbar.install"));
+        let mut dialog = rfd::FileDialog::new().set_title(self.t("plugins.toolbar.install"));
+        if let Some(window) = &window {
+            dialog = dialog.set_parent(window.as_ref());
+        }
         #[cfg(windows)]
         let dialog = dialog
             .add_filter("VSIX", &["vsix"])
@@ -25,7 +25,9 @@ impl App {
         let dialog = dialog.add_filter("VSIX", VSIX_EXTENSIONS);
 
         // Keep the owner alive and leave its event loop free to repaint and service the dialog.
-        window.request_redraw();
+        if let Some(window) = &window {
+            window.request_redraw();
+        }
         self.plugin_job(move |_| {
             let dialog = match initial_directory(directory.as_deref(), &workspace) {
                 Some(directory) => dialog.set_directory(directory),

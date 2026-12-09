@@ -1,5 +1,6 @@
 use super::layout::{PluginsLayout, PluginsTab};
 use super::*;
+use crate::app::paint::Paint;
 
 const AVATAR_COLORS: [u32; 6] = [0x007acc, 0x8b5cf6, 0x2ea043, 0xd97706, 0xdb2777, 0x0d9488];
 
@@ -554,12 +555,10 @@ impl App {
     }
 
     pub(crate) fn graphite_detail_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, cell_width)) = self.viewport_geometry()
+        else {
             return false;
         };
-        let line_height = gpu.renderer.line_height();
-        let cell_width = gpu.renderer.char_width();
-        let (window_width, window_height) = gpu.renderer.size();
         let Some((group, repository)) = self.plugins.active_graphite_detail.clone() else {
             return false;
         };
@@ -664,18 +663,16 @@ impl App {
     }
 
     pub(crate) fn graphite_detail_tab_click(&mut self, group: u64, x: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, cell_width)) = self.viewport_geometry()
+        else {
             return false;
         };
-        let cell_width = gpu.renderer.char_width();
-        let line_height = gpu.renderer.line_height();
-        let window_height = gpu.renderer.size().1;
         let mut tab_x = self
             .editor_groups
             .views(group)
             .map(|(views, _)| {
                 let x = self
-                    .group_rectangles(gpu.renderer.size().0, window_height, line_height)
+                    .group_rectangles(window_width, window_height, line_height)
                     .into_iter()
                     .find(|rect| rect.id == group)
                     .map(|rect| rect.x)
@@ -976,7 +973,7 @@ impl App {
 
     pub(crate) fn draw_plugins_sidebar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         height: f32,
         line_height: f32,
         cell_width: f32,
@@ -1050,7 +1047,7 @@ impl App {
 
     fn draw_plugin_search(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1112,7 +1109,7 @@ impl App {
     }
 
     /// Title and item count shown on the bar of a list.
-    fn plugin_bar_info(&self, tab: PluginsTab) -> (String, usize) {
+    pub(super) fn plugin_bar_info(&self, tab: PluginsTab) -> (String, usize) {
         match tab {
             PluginsTab::Installed => (
                 self.t("plugins.sidebar.installed").to_owned(),
@@ -1151,7 +1148,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_plugin_section_bar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1225,7 +1222,7 @@ impl App {
 
     fn draw_plugin_cards(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1280,7 +1277,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_plugin_card(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1377,6 +1374,17 @@ impl App {
             );
             badge_x += badge_width + PAD * 0.5;
         }
+    }
+
+    /// What a card is announced as: its title, its subtitle and its badges.
+    pub(super) fn plugin_card_label(&self, index: usize) -> Option<String> {
+        let card = self.plugin_card_data(index)?;
+        let mut label = format!("{}, {}", card.title, card.subtitle);
+        for (badge, _) in &card.badges {
+            label.push_str(", ");
+            label.push_str(badge);
+        }
+        Some(label)
     }
 
     fn plugin_card_data(&self, index: usize) -> Option<PluginCard> {
@@ -1502,7 +1510,7 @@ impl App {
 
     fn draw_plugin_details(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1643,7 +1651,7 @@ impl App {
 
     fn draw_plugin_footer(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,

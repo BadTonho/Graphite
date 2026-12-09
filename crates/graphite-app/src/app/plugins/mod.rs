@@ -15,6 +15,7 @@ pub(crate) mod context_menu;
 mod detail_tab;
 pub(crate) mod drawing;
 mod layout;
+pub(crate) mod native_view;
 mod panel;
 mod picker;
 mod runtime;

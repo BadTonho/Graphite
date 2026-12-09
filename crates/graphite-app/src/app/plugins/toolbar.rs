@@ -1,5 +1,6 @@
 use super::layout::PluginsLayout;
 use super::*;
+use crate::app::paint::Paint;
 
 pub(super) const ACTION_NODE_BASE: u64 = 0x6000_0000_0000_0100;
 
@@ -124,6 +125,48 @@ fn detail_rect(layout: &PluginsLayout, lh: f32, index: usize) -> Rect {
 }
 
 impl App {
+    /// Marks the toolbar's buttons, the open menu's actions and the actions under the list.
+    pub(super) fn plugin_toolbar_regions(
+        &self,
+        paint: &mut impl Paint,
+        layout: &PluginsLayout,
+        lh: f32,
+        height: f32,
+    ) {
+        use crate::app::paint::{PaintRegion, RegionRole};
+        let mut add = |rect: Rect, label: &str| {
+            paint.region(PaintRegion {
+                x: rect.x,
+                y: rect.y,
+                width: rect.w,
+                height: rect.h,
+                role: RegionRole::Button,
+                label: label.to_owned(),
+            });
+        };
+        for (index, &(action, _)) in HEADER.iter().enumerate() {
+            add(
+                header_rect(layout, lh, index),
+                self.plugin_toolbar_label(action),
+            );
+        }
+        if let Some(menu) = &self.plugins.toolbar_menu {
+            for (row, index) in menu.visible_rows(height, lh).enumerate() {
+                let action = menu.actions()[index];
+                add(
+                    menu_rect(layout, lh, row),
+                    self.plugin_toolbar_label(action),
+                );
+            }
+        }
+        for (index, &action) in self.toolbar_details().iter().enumerate() {
+            add(
+                detail_rect(layout, lh, index),
+                self.plugin_toolbar_label(action),
+            );
+        }
+    }
+
     fn toolbar_details(&self) -> &'static [Action] {
         if self.plugins.preview.is_some() {
             &REVIEW
@@ -471,7 +514,7 @@ impl App {
 
     pub(super) fn draw_plugin_toolbar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         lh: f32,
         cw: f32,
@@ -557,7 +600,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_plugin_action(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         rect: Rect,
         action: Action,
         label: &str,

@@ -166,6 +166,15 @@ impl PaintedHandlers {
         super::run_app_action(&self.app, &self.chrome, self.surface, action);
     }
 
+    /// Hands `event` to Graphite, as the workbench does with keys it is sent.
+    fn key(&self, event: &vitral::view::KeyEvent) {
+        self.with_app(|app| {
+            app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+            app.refresh_command_context();
+            app.handle_app_key_press(&vitral_key_event_to_app(event));
+        });
+    }
+
     /// A click of `button` at the physical point `at` of the workbench.
     fn click(&self, at: (f32, f32), button: MouseButton) {
         self.with_app(|app| {
@@ -185,6 +194,7 @@ fn region_element(region: &PaintRegion, view: &PaintedView, handlers: &PaintedHa
         RegionRole::Button => Semantics::new(Role::Button),
         RegionRole::Row { selected } => Semantics::new(Role::TreeItem).selected(selected),
         RegionRole::Heading { expanded } => Semantics::new(Role::TreeItem).expanded(expanded),
+        RegionRole::Tab { selected } => Semantics::new(Role::Tab).selected(selected),
     };
     let interaction = Interaction::new();
     let handlers = handlers.clone();
@@ -220,7 +230,12 @@ fn region_element(region: &PaintRegion, view: &PaintedView, handlers: &PaintedHa
             handlers.click(center, MouseButton::Right);
             Propagation::Stop
         }
-        _ => Propagation::Continue,
+        Key::Named(NamedKey::Tab) => Propagation::Continue,
+        // Other keys reach Graphite, as over the view itself.
+        _ => {
+            handlers.key(event);
+            Propagation::Stop
+        }
     })
 }
 
@@ -316,14 +331,11 @@ pub(crate) fn build_painted_view(
             Propagation::Stop
         })
         .on_key_down(move |event| {
-            if matches!(event.key, Key::Named(NamedKey::Tab)) {
+            // Keys typed in a field over the view stay with the field.
+            if !focus.is_focused() || matches!(event.key, Key::Named(NamedKey::Tab)) {
                 return Propagation::Continue;
             }
-            key_handlers.with_app(|app| {
-                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
-                app.refresh_command_context();
-                app.handle_app_key_press(&vitral_key_event_to_app(event));
-            });
+            key_handlers.key(event);
             Propagation::Stop
         })
 }

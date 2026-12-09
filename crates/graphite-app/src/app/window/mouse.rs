@@ -775,12 +775,10 @@ impl App {
                 if prev_terminal_toolbar_menu
                     != Some(super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind::HiddenTabs)
                 {
-                    let (window_width, window_height) = self
-                        .gpu
-                        .as_ref()
-                        .map_or((panel_x + panel_width, panel_top + 200.0), |gpu| {
-                            gpu.renderer.size()
-                        });
+                    let (window_width, window_height) = self.viewport_geometry().map_or(
+                            (panel_x + panel_width, panel_top + 200.0),
+                            |(width, height, _, _)| (width, height),
+                        );
                     self.open_terminal_hidden_tabs_menu(
                         (hit.x, hit.y, hit.w, hit.h),
                         &layout.hidden,
@@ -801,12 +799,10 @@ impl App {
                         if prev_terminal_toolbar_menu
                             != Some(super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind::ProfilePicker)
                         {
-                            let (window_width, window_height) = self
-                                .gpu
-                                .as_ref()
-                                .map_or((panel_x + panel_width, panel_top + 200.0), |gpu| {
-                                    gpu.renderer.size()
-                                });
+                            let (window_width, window_height) = self.viewport_geometry().map_or(
+                            (panel_x + panel_width, panel_top + 200.0),
+                            |(width, height, _, _)| (width, height),
+                        );
                             self.open_terminal_profile_menu(
                                 (hit.x, hit.y, hit.w, hit.h),
                                 window_width,
@@ -826,12 +822,10 @@ impl App {
                         if prev_terminal_toolbar_menu
                             != Some(super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind::MoreActions)
                         {
-                            let (window_width, window_height) = self
-                                .gpu
-                                .as_ref()
-                                .map_or((panel_x + panel_width, panel_top + 200.0), |gpu| {
-                                    gpu.renderer.size()
-                                });
+                            let (window_width, window_height) = self.viewport_geometry().map_or(
+                            (panel_x + panel_width, panel_top + 200.0),
+                            |(width, height, _, _)| (width, height),
+                        );
                             self.open_terminal_more_actions_menu(
                                 (hit.x, hit.y, hit.w, hit.h),
                                 window_width,

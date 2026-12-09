@@ -64,12 +64,9 @@ impl App {
     }
 
     pub(super) fn plugin_visible_rows(&self) -> usize {
-        self.gpu
-            .as_ref()
-            .map(|gpu| {
-                let (_, height) = gpu.renderer.size();
-                self.plugin_layout(height, gpu.renderer.line_height())
-                    .visible_rows()
+        self.viewport_geometry()
+            .map(|(_, height, line_height, _)| {
+                self.plugin_layout(height, line_height).visible_rows()
             })
             .unwrap_or(6)
     }
@@ -258,13 +255,10 @@ impl App {
     }
 
     pub(crate) fn plugin_click(&mut self) {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, height, lh, _)) = self.viewport_geometry() else {
             return;
         };
-        let lh = gpu.renderer.line_height();
-        let (_, height) = gpu.renderer.size();
         let layout = self.plugin_layout(height, lh);
-        let window_width = gpu.renderer.size().0;
         let x = self.sidebar_local_x(self.mouse.x as f32, window_width);
         let y = self.sidebar_local_y(self.mouse.y as f32);
         if x < layout.sidebar_x || x >= layout.sidebar_x + layout.width || y >= height - lh {

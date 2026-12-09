@@ -239,7 +239,10 @@ impl App {
         if self.zen_mode {
             r.draw_rect(0.0, 0.0, w, h, rgb(Theme::color(Theme::BG, 0xffffff)));
         } else {
-            self.draw_plugins_sidebar(r, h, sidebar_lh, cw);
+            // The native chrome shows Extensions itself.
+            if !(self.vitral_chrome_active && self.plugins_shown()) {
+                self.draw_plugins_sidebar(r, h, sidebar_lh, cw);
+            }
             // The native chrome shows Source Control itself.
             if self.scm.visible && !(self.vitral_chrome_active && self.scm_shown()) {
                 self.draw_scm_sidebar(r, h, sidebar_lh, cw);
@@ -258,7 +261,12 @@ impl App {
         if !self.vitral_chrome_active {
             self.draw_quick_input(r, w, lh, cw);
         }
-        if let Some(search) = &self.local_search {
+        // The native chrome shows the find bar and the project search itself.
+        if let Some(search) = self
+            .local_search
+            .as_ref()
+            .filter(|_| !self.vitral_chrome_active)
+        {
             let height = if search.replace { lh * 3.5 } else { lh * 2.5 };
             let y = h - lh - height;
             r.draw_rect(
@@ -345,7 +353,11 @@ impl App {
                 rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
             );
         }
-        if let Some(query) = &self.search_query {
+        if let Some(query) = self
+            .search_query
+            .as_ref()
+            .filter(|_| !self.vitral_chrome_active)
+        {
             let label = self.tf(
                 "overlay.project_search.prompt",
                 &[
