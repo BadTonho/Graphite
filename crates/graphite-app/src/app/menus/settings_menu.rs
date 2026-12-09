@@ -416,10 +416,7 @@ impl App {
         self.profile_menu = None;
         let rows = self.settings_menu_rows();
         let menu_height = PADDING * 2.0 + rows.iter().copied().map(row_height).sum::<f32>();
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
         let width_needed = rows
             .iter()
             .filter_map(|row| match row {
@@ -433,10 +430,7 @@ impl App {
                 SettingsMenuRow::Separator => None,
             })
             .fold(MIN_WIDTH, f32::max);
-        let status_height = self
-            .gpu
-            .as_ref()
-            .map_or(20.0, |gpu| gpu.renderer.line_height());
+        let status_height = self.viewport_line_height().unwrap_or(20.0);
         let width_needed = width_needed.min(width);
         let (x, y) = super::popup_placement::beside_button(
             button,
@@ -511,10 +505,7 @@ impl App {
                 .sum::<f32>();
         let subrows = self.settings_submenu_rows(submenu, &menu.profiles);
         let sub_height = PADDING * 2.0 + subrows.iter().map(subrow_height).sum::<f32>();
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
         let submenu_width = subrows
             .iter()
             .filter_map(|row| match row {
@@ -755,46 +746,6 @@ impl App {
             _ => return false,
         }
         true
-    }
-
-    pub(crate) fn activate_settings_menu_accessibility_item(&mut self, index: usize) {
-        let row = self.settings_menu_rows().into_iter().nth(index);
-        if let Some(SettingsMenuRow::Item {
-            command,
-            enabled,
-            submenu,
-            ..
-        }) = row
-        {
-            if enabled {
-                if let Some(submenu) = submenu {
-                    if let Some(menu) = self.settings_menu.as_mut() {
-                        menu.selected = index;
-                        menu.submenu = Some(submenu);
-                        menu.submenu_selected = 0;
-                    }
-                } else {
-                    self.execute_settings_command(command);
-                }
-            }
-        }
-    }
-
-    pub(crate) fn activate_settings_submenu_accessibility_item(&mut self, index: usize) {
-        let Some(menu) = self.settings_menu.clone() else {
-            return;
-        };
-        if let Some(SettingsSubmenuRow::Item {
-            command,
-            enabled: true,
-            ..
-        }) = menu.submenu.and_then(|submenu| {
-            self.settings_submenu_rows(submenu, &menu.profiles)
-                .into_iter()
-                .nth(index)
-        }) {
-            self.execute_settings_subcommand(command);
-        }
     }
 
     pub(crate) fn execute_settings_command(&mut self, command: SettingsMenuCommand) {

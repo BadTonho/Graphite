@@ -1,12 +1,5 @@
 use super::*;
 
-pub(crate) fn accessibility_position_to_char(buffer: &Buffer, row: usize, index: usize) -> usize {
-    let row = row.min(buffer.len_lines().saturating_sub(1));
-    let text = buffer.line(row);
-    buffer.line_start_char(row)
-        + index.min(super::accessibility::line_content(&text).chars().count())
-}
-
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn terminal_panel_height(height: f32) -> f32 {
     terminal_panel_height_with_delta(height, 0)

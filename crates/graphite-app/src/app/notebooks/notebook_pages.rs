@@ -155,13 +155,8 @@ impl App {
 
     /// Opens, places and closes the pages of the HTML outputs on screen.
     pub(crate) fn sync_notebook_output_pages(&mut self) {
-        // Graphite's own window cannot hide a page under its menus and pickers; hide them then.
-        let blocked = self.gpu.is_some() && self.command_palette.is_some();
-        let slots = if blocked {
-            Vec::new()
-        } else {
-            self.notebook_output_slots()
-        };
+        // The shell hides a page under the menus and pickers drawn over it.
+        let slots = self.notebook_output_slots();
         let Some(parent) = self.webview_parent() else {
             self.notebook_output_pages.clear();
             return;

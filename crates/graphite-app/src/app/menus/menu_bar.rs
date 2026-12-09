@@ -11,7 +11,6 @@ const EMPTY_MENU_HEIGHT: f32 = 40.0;
 const TITLEBAR_ICON_LEFT: f32 = 9.0;
 const TITLEBAR_ICON_SIZE: f32 = 20.0;
 const TITLEBAR_CONTROL_WIDTH: f32 = 46.0;
-const TITLEBAR_RESIZE_EDGE: f32 = 6.0;
 const OVERFLOW_ROW_HEIGHT: f32 = 28.0;
 const COMMAND_CENTER_WIDTH: f32 = 420.0;
 const COMMAND_CENTER_MIN_WIDTH: f32 = 64.0;
@@ -363,66 +362,6 @@ impl TitlebarLayout {
             width: popup_width,
             height: self.overflowed.len() as f32 * OVERFLOW_ROW_HEIGHT + 8.0,
         }
-    }
-}
-
-fn resize_direction_at(
-    width: f32,
-    height: f32,
-    edge: f32,
-    x: f32,
-    y: f32,
-    maximized: bool,
-) -> Option<winit::window::ResizeDirection> {
-    if maximized {
-        return None;
-    }
-    let north = y < edge;
-    let south = y >= height - edge;
-    let west = x < edge;
-    let east = x >= width - edge;
-    use winit::window::ResizeDirection::*;
-    match (north, south, west, east) {
-        (true, _, true, _) => Some(NorthWest),
-        (true, _, _, true) => Some(NorthEast),
-        (_, true, true, _) => Some(SouthWest),
-        (_, true, _, true) => Some(SouthEast),
-        (true, _, _, _) => Some(North),
-        (_, true, _, _) => Some(South),
-        (_, _, true, _) => Some(West),
-        (_, _, _, true) => Some(East),
-        _ => None,
-    }
-}
-
-fn resize_direction_for_titlebar(
-    layout: &TitlebarLayout,
-    width: f32,
-    window_height: f32,
-    edge: f32,
-    x: f32,
-    y: f32,
-    maximized: bool,
-) -> Option<winit::window::ResizeDirection> {
-    let direction = resize_direction_at(width, window_height, edge, x, y, maximized)?;
-    let on_top_edge = y < edge;
-    let on_corner = x < edge || x >= width - edge;
-    if on_top_edge
-        && !on_corner
-        && (layout.icon.contains(x, y)
-            || layout.mode_button.contains(x, y)
-            || layout.command_center.back.contains(x, y)
-            || layout.command_center.forward.contains(x, y)
-            || layout.command_center.field.contains(x, y)
-            || layout
-                .menus
-                .iter()
-                .any(|item| item.contains(x, y, layout.height))
-            || layout.controls.at(x, y).is_some())
-    {
-        None
-    } else {
-        Some(direction)
     }
 }
 

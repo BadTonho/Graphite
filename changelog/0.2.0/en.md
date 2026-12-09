@@ -17,14 +17,16 @@
 - Text editors get a vertical scroll bar: drag its thumb or press its track to move through the file. The breadcrumbs are now buttons: a folder or the file opens Quick Open on that path, and the symbol opens the editor's symbol list. Suggestions and quick fixes can be picked with a click, and screen readers announce them as lists, while the editor keeps the keyboard.
 - Editor tabs and their close buttons, the buttons of a comparison, the conflicts of the merge editor and the files of the multi-file diff can be reached with Tab and pressed with Enter or Space, and screen readers announce them. Screen readers can also read the text shown in each terminal and in the comparison and merge panes.
 - With the native chrome, extension views, custom editors, the Markdown and image previews and the README of an extension's detail page are shown again. Each page follows its side bar or editor as they move and resize, keeps its state while hidden, and is hidden while a menu, picker or dialog is over it. Pages are not shown on Wayland sessions; run Graphite under X11 or XWayland to see them.
+- Screen readers read the text editor: it is announced as a multi-line text field named after its file, with the lines on screen, the caret, the selection and whether it is read-only. They can move the selection and dictate text into it.
 - Notebook outputs in SVG are drawn as images, and HTML outputs such as tables are shown as pages in the editor's colors, with no scripts and nothing loaded from outside. Where pages cannot be shown, HTML is still read as text.
 
 ## Improvements
 
-- Graphite now runs on the Vitral runtime by default. Background work reaches the window there as it did before: file search and Quick Open results, language servers, terminals, source control, tasks, chat, notebook kernels, updates and files opened from the command line. Debug sessions are followed, autosave waits for its deadlines, and closing the window stops running processes, language servers and terminals.
+- Graphite now runs only on the Vitral runtime; the old window and its separate accessibility tree are gone. Background work reaches the window as it did before: file search and Quick Open results, language servers, terminals, source control, tasks, chat, notebook kernels, updates and files opened from the command line. Debug sessions are followed, autosave waits for its deadlines, and closing the window stops running processes, language servers and terminals.
 
 - Graphite Simple is no longer a separate color theme: the name now selects the built-in visual theme, and the old color theme file is removed from the profile. With the dark palette and no theme selected, Graphite Simple is active and `workbench.colorCustomizations` no longer changes its colors.
 - The Activity Bar items can be reached with Tab and opened with Enter or Space, Shift+F10 opens the bar's menu from the keyboard, and screen readers announce the bar as a tab list, the active view as selected and the settings and profile buttons by name.
+- The input method's candidate list opens beside the editor's caret instead of at the window's corner.
 - The branch picker of Source Control (checkout, merge, rebase, delete) now opens in the same quick-input box as the command palette, with mouse, wheel and keyboard selection.
 
 ## Fixes
@@ -38,6 +40,12 @@
 - In AI mode with the native chrome, the old title bar menus and dialogs are no longer drawn a second time under the native ones.
 - The Workspace Trust banner buttons work again with the native chrome.
 - With the native chrome, the pointer turns into a resize arrow over the borders of the side bars, the panel and the Source Control Graph, and keeps it while dragging.
+- The window can be resized from its edges and corners again.
+- View > Full Screen works again.
+- Text being composed with an input method is shown in the editor again before it is committed.
+- Recovered drafts from a previous session are offered for review again when Graphite starts.
+- Web views that extensions open in the editor area are shown again.
+- Moving between editor groups, adding cursors above or below, the help dialog, the merge editor, notebooks and the layout menu now use the window's real size instead of a fixed one.
 - With the native chrome, dragging the border of the panel or of the Source Control Graph resizes them again, and the terminal follows the size of its panel.
 - With the native chrome, Page Up and Page Down in the Explorer move by the rows that actually fit in the side bar.
 - With the native chrome, clicks in the Extensions view and the extension detail pages work again, the **Install from VSIX** file picker opens, and the terminal toolbar menus stay inside the window.

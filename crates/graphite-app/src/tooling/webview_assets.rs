@@ -6,6 +6,9 @@
 //! scripts and cross-origin local files there. Every resource request is checked against the
 //! allowed roots after canonicalization, so `..` segments and symbolic links cannot escape them.
 
+use http::StatusCode;
+#[cfg(test)]
+use http::{header, Request, Response};
 #[cfg(test)]
 use std::borrow::Cow;
 use std::{
@@ -18,9 +21,6 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use wry::http::StatusCode;
-#[cfg(test)]
-use wry::http::{header, Request, Response};
 
 /// Path of the page itself on the custom origin.
 pub(crate) const PAGE_PATH: &str = "/index.html";

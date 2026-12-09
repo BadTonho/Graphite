@@ -22,20 +22,6 @@ impl App {
         slot
     }
 
-    pub(crate) fn command_center_rects(
-        &self,
-        width: f32,
-        char_width: f32,
-    ) -> (RectTuple, RectTuple, RectTuple) {
-        let layout = self.titlebar_layout(width, char_width);
-        let rect = |rect: MenuItemRectLike| (rect.x, rect.y, rect.width, rect.height);
-        (
-            rect(layout.command_center.back),
-            rect(layout.command_center.forward),
-            rect(layout.command_center.field),
-        )
-    }
-
     pub(crate) fn titlebar_layout(&self, width: f32, char_width: f32) -> TitlebarLayout {
         self.titlebar_layout_with_height(width, char_width, self.top_menu_height())
     }
@@ -73,32 +59,6 @@ impl App {
             update_button_width,
             return_button_width,
         )
-    }
-
-    pub(crate) fn titlebar_accessible_menus(
-        &self,
-        width: f32,
-        char_width: f32,
-    ) -> Vec<WorkbenchMenu> {
-        if !self.view_preferences.menu_bar_visible {
-            return Vec::new();
-        }
-        self.titlebar_layout(width, char_width)
-            .menus
-            .into_iter()
-            .map(|item| item.menu)
-            .collect()
-    }
-
-    pub(crate) fn view_menu_open(&mut self, x: f32, width: f32, height: f32) {
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
-        let anchor = self
-            .titlebar_layout(width, char_width)
-            .menu_anchor(WorkbenchMenu::View);
-        self.view_menu_open_at(if anchor > 0.0 { anchor } else { x }, width, height);
     }
 
     pub(super) fn view_menu_open_at(&mut self, x: f32, width: f32, height: f32) {
@@ -223,37 +183,7 @@ impl App {
         }
     }
 
-    pub(crate) fn titlebar_resize_direction(
-        &self,
-        x: f32,
-        y: f32,
-    ) -> Option<winit::window::ResizeDirection> {
-        let gpu = self.gpu.as_ref()?;
-        if gpu.window.is_maximized() || !gpu.window.is_resizable() {
-            return None;
-        }
-        let (width, height) = gpu.renderer.size();
-        let edge = TITLEBAR_RESIZE_EDGE * self.sidebar_scale_factor;
-        let layout = self.titlebar_layout(width, gpu.renderer.char_width());
-        resize_direction_for_titlebar(
-            &layout,
-            width,
-            height,
-            edge,
-            x,
-            y,
-            gpu.window.is_maximized(),
-        )
-    }
-
     pub(crate) fn titlebar_handle_press(&mut self, x: f32, y: f32) -> bool {
-        if let Some(direction) = self.titlebar_resize_direction(x, y) {
-            if let Some(gpu) = &self.gpu {
-                let _ = gpu.window.drag_resize_window(direction);
-            }
-            self.titlebar_pointer_down = None;
-            return true;
-        }
         let Some((width, _, _, char_width)) = self.viewport_geometry() else {
             return false;
         };
@@ -339,22 +269,6 @@ impl App {
         }
         self.titlebar_drag_started = false;
         true
-    }
-
-    pub(crate) fn titlebar_cursor(&self, x: f32, y: f32) -> Option<winit::window::CursorIcon> {
-        if let Some(direction) = self.titlebar_resize_direction(x, y) {
-            return Some(direction.into());
-        }
-        let (width, _, _, char_width) = self.viewport_geometry()?;
-        let layout = self.titlebar_layout(width, char_width);
-        if layout.command_center.field.contains(x, y) {
-            return Some(winit::window::CursorIcon::Text);
-        }
-        if layout.command_center.back.contains(x, y) || layout.command_center.forward.contains(x, y)
-        {
-            return Some(winit::window::CursorIcon::Pointer);
-        }
-        (y < layout.height).then_some(winit::window::CursorIcon::Default)
     }
 
     pub(crate) fn can_navigate_history(&self, direction: isize) -> bool {
@@ -1193,9 +1107,9 @@ impl App {
                 return true;
             }
             if active == WorkbenchMenu::More && self.workbench_menu_overflow {
-                let layout = self.gpu.as_ref().map(|gpu| {
-                    self.titlebar_layout(gpu.renderer.size().0, gpu.renderer.char_width())
-                });
+                let layout = self
+                    .viewport_geometry()
+                    .map(|(width, _, _, char_width)| self.titlebar_layout(width, char_width));
                 let entries = layout
                     .as_ref()
                     .map_or(&[][..], |layout| layout.overflowed.as_slice());
@@ -1218,14 +1132,12 @@ impl App {
                     Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => {
                         let selected =
                             entries[self.workbench_overflow_selection.min(entries.len() - 1)];
-                        let (width, height) = self.gpu.as_ref().map_or((1200.0, 760.0), |gpu| {
-                            let (width, height) = gpu.renderer.size();
-                            (width, height)
-                        });
-                        let char_width = self
-                            .gpu
-                            .as_ref()
-                            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+                        let (width, height, _, char_width) = self.viewport_geometry().unwrap_or((
+                            1200.0,
+                            760.0,
+                            20.0,
+                            self.font_size * 0.6,
+                        ));
                         let anchor = self
                             .titlebar_layout(width, char_width)
                             .menu_anchor(selected);
@@ -1240,10 +1152,10 @@ impl App {
                     self.close_workbench_menu();
                 }
                 Key::Named(NamedKey::ArrowLeft) | Key::Named(NamedKey::ArrowRight) => {
-                    let entries = self.gpu.as_ref().map_or_else(
+                    let entries = self.viewport_geometry().map_or_else(
                         || WorkbenchMenu::ALL.to_vec(),
-                        |gpu| {
-                            self.titlebar_layout(gpu.renderer.size().0, gpu.renderer.char_width())
+                        |(width, _, _, char_width)| {
+                            self.titlebar_layout(width, char_width)
                                 .menus
                                 .iter()
                                 .map(|item| item.menu)
@@ -1269,13 +1181,12 @@ impl App {
                         self.terminal_menu_selection = 0;
                     }
                     if selected == WorkbenchMenu::View {
-                        let (width, height, char_width) = self.gpu.as_ref().map_or(
-                            (1200.0, 760.0, self.font_size * 0.6),
-                            |gpu| {
-                                let (width, height) = gpu.renderer.size();
-                                (width, height, gpu.renderer.char_width())
-                            },
-                        );
+                        let (width, height, _, char_width) = self.viewport_geometry().unwrap_or((
+                            1200.0,
+                            760.0,
+                            20.0,
+                            self.font_size * 0.6,
+                        ));
                         let anchor = self
                             .titlebar_layout(width, char_width)
                             .menu_anchor(selected);
@@ -1287,13 +1198,12 @@ impl App {
                         self.workbench_menu_overflow = true;
                         self.workbench_overflow_selection = 0;
                     } else if active == WorkbenchMenu::View {
-                        let (width, height, char_width) = self.gpu.as_ref().map_or(
-                            (1200.0, 760.0, self.font_size * 0.6),
-                            |gpu| {
-                                let (width, height) = gpu.renderer.size();
-                                (width, height, gpu.renderer.char_width())
-                            },
-                        );
+                        let (width, height, _, char_width) = self.viewport_geometry().unwrap_or((
+                            1200.0,
+                            760.0,
+                            20.0,
+                            self.font_size * 0.6,
+                        ));
                         let anchor = self.titlebar_layout(width, char_width).menu_anchor(active);
                         self.activate_menu(active, anchor, width, height);
                     } else if active == WorkbenchMenu::File {

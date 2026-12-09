@@ -147,7 +147,7 @@ cargo run -p graphite-xtask -- verify   # formatting, Clippy, build and tests in
 
 | Crate | Responsibility |
 |---|---|
-| `graphite-app` | `winit` window, file tree and the editor interface |
+| `graphite-app` | The workbench on the Vitral framework: file tree and the editor interface |
 | `graphite-text` | Rope-based text buffer, cursors and file I/O |
 | `graphite-render` | `wgpu` renderer and `cosmic-text` glyph atlas |
 | `graphite-syntax` | tree-sitter and TextMate syntax highlighting |

@@ -245,11 +245,7 @@ impl App {
         let available_editor_width = (editor_right - editor_left).max(0.0);
         let centered = self.centered_editor || self.zen_mode;
         let editor_width = if centered {
-            let cw = self
-                .gpu
-                .as_ref()
-                .map(|gpu| gpu.renderer.char_width())
-                .unwrap_or(8.0);
+            let cw = self.viewport_char_width().unwrap_or(8.0);
             (cw * 80.0 + self.gutter_width(cw)).min(available_editor_width)
         } else {
             available_editor_width

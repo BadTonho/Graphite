@@ -1,9 +1,9 @@
 //! Sends events from background threads to the event loop: finished file indexes, language
 //! server and terminal wake-ups, source control results, command results and the rest of
-//! [`UserEvent`]. The Vitral runtime connects once its loop runs; events sent before that wait
+//! [`UserEvent`]. The loop connects once it runs; events sent before that wait
 //! and are delivered in order when it connects.
 
-use crate::app::accessibility::UserEvent;
+use crate::app::user_event::UserEvent;
 use crate::app::vitral_host::VitralHostMessage;
 use std::sync::{Arc, Mutex};
 
@@ -11,29 +11,23 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Closed;
 
+/// Sends events to the Vitral runtime's loop, waiting until it runs.
 #[derive(Clone)]
-pub(crate) enum EventProxy {
-    /// Graphite's own winit event loop.
-    Winit(winit::event_loop::EventLoopProxy<UserEvent>),
-    /// The Vitral runtime.
-    Vitral(VitralEvents),
-}
+pub(crate) struct EventProxy(VitralEvents);
 
 impl EventProxy {
+    pub(crate) fn new(events: VitralEvents) -> Self {
+        Self(events)
+    }
+
     pub(crate) fn send_event(&self, event: UserEvent) -> Result<(), Closed> {
-        match self {
-            EventProxy::Winit(proxy) => proxy.send_event(event).map_err(|_| Closed),
-            EventProxy::Vitral(events) => events.send(event),
-        }
+        self.0.send(event)
     }
 }
 
 impl std::fmt::Debug for EventProxy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            EventProxy::Winit(_) => "EventProxy::Winit",
-            EventProxy::Vitral(_) => "EventProxy::Vitral",
-        })
+        f.write_str("EventProxy")
     }
 }
 
@@ -95,8 +89,8 @@ mod tests {
     #[test]
     fn events_sent_before_the_loop_runs_wait_and_arrive_in_order() {
         let events = VitralEvents::default();
-        let proxy = EventProxy::Vitral(events.clone());
-        assert_eq!(proxy.send_event(UserEvent::Wake), Ok(()));
+        let proxy = EventProxy::new(events.clone());
+        assert_eq!(proxy.send_event(UserEvent::FileIndexStale), Ok(()));
         assert_eq!(proxy.send_event(UserEvent::ScmRefresh), Ok(()));
         let (sender, received) = mpsc::channel();
         let open = Arc::new(std::sync::atomic::AtomicBool::new(true));
@@ -107,9 +101,9 @@ mod tests {
         }));
         assert_eq!(proxy.send_event(UserEvent::LspWake), Ok(()));
         let got: Vec<String> = received.try_iter().collect();
-        assert_eq!(got, ["Wake", "ScmRefresh", "LspWake"]);
+        assert_eq!(got, ["FileIndexStale", "ScmRefresh", "LspWake"]);
         // Once the loop stops, senders learn it.
         open.store(false, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(proxy.send_event(UserEvent::Wake), Err(Closed));
+        assert_eq!(proxy.send_event(UserEvent::FileIndexStale), Err(Closed));
     }
 }

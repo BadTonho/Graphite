@@ -329,9 +329,9 @@ impl ViewMenuState {
             row.checked = match action {
                 A::WordWrap => app.word_wrap(),
                 A::FullScreen => app
-                    .gpu
+                    .vitral_window
                     .as_ref()
-                    .is_some_and(|g| g.window.fullscreen().is_some()),
+                    .is_some_and(vitral::view::WindowHandle::is_fullscreen),
                 A::Zen => app.zen_mode,
                 A::Centered => app.centered_editor,
                 A::MenuBar => app.view_preferences.menu_bar_visible,
@@ -434,11 +434,6 @@ impl ViewMenuState {
             0 => self.scroll = scroll,
             _ => self.flyouts[panel - 1].scroll = scroll,
         }
-    }
-
-    /// The highlighted row of the innermost open panel.
-    pub(crate) fn active_selected(&self) -> usize {
-        self.selected_at(self.depth())
     }
 
     fn rows_at(&self, app: &App, panel: usize) -> Vec<ViewRow> {
@@ -588,10 +583,7 @@ impl App {
     }
 
     fn view_window_size(&self) -> (f32, f32) {
-        self.gpu.as_ref().map_or((1200.0, 760.0), |gpu| {
-            let (width, height) = gpu.renderer.size();
-            (width, height)
-        })
+        self.viewport_size().unwrap_or((1200.0, 760.0))
     }
 
     /// Runs `f` on the open View menu with read access to the rest of the application.
@@ -613,51 +605,6 @@ impl App {
             Some(ViewStep::Unhandled) => return false,
         }
         true
-    }
-
-    pub(crate) fn view_menu_accessible_rows(&self) -> Vec<(String, bool, bool, bool)> {
-        self.view_menu
-            .as_ref()
-            .map(|menu| {
-                menu.rows_at(self, menu.depth())
-                    .into_iter()
-                    .map(|row| {
-                        let label = row
-                            .extension_index
-                            .and_then(|index| {
-                                self.visible_extension_activities()
-                                    .get(index)
-                                    .map(|entry| entry.title.clone())
-                            })
-                            .unwrap_or_else(|| self.t(row.label).to_owned());
-                        (label, row.enabled, row.checked, row.separator)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn activate_view_menu_accessibility_item(&mut self, index: usize) {
-        let step = self.with_view_menu(|menu, app| {
-            let panel = menu.depth();
-            let Some(row) = menu.rows_at(app, panel).get(index).copied() else {
-                return ViewStep::Keep;
-            };
-            if !row.enabled || row.separator {
-                return ViewStep::Keep;
-            }
-            menu.set_selected(panel, index);
-            if let Some(page) = row.submenu {
-                let first = ViewMenuState::first_selectable(app, page);
-                menu.open_flyout(panel, index, page, first);
-                ViewStep::Keep
-            } else if let Some(action) = row.action {
-                ViewStep::Run(action, row.extension_index)
-            } else {
-                ViewStep::Keep
-            }
-        });
-        self.finish_view_step(step);
     }
 
     /// Highlights the row under the pointer and opens its submenu beside it.
@@ -947,11 +894,8 @@ impl App {
             A::Terminal => self.toggle_terminal(),
             A::WordWrap => self.toggle_word_wrap(),
             A::FullScreen => {
-                if let Some(gpu) = &self.gpu {
-                    let fullscreen = gpu.window.fullscreen().is_none().then(|| {
-                        winit::window::Fullscreen::Borderless(gpu.window.current_monitor())
-                    });
-                    gpu.window.set_fullscreen(fullscreen);
+                if let Some(window) = &self.vitral_window {
+                    window.toggle_fullscreen();
                 }
             }
             A::Zen => self.toggle_zen_mode(),
@@ -1065,16 +1009,6 @@ impl App {
             A::CopyEditorNewWindow => self.open_editor_in_new_window(false),
             A::FlipLayout => self.editor_groups.flip_layout(),
         }
-        if matches!(action, A::ZoomIn | A::ZoomOut | A::ResetZoom) {
-            if let Some(gpu) = &mut self.gpu {
-                gpu.renderer.set_font_size(
-                    self.font_size
-                        * gpu.window.scale_factor() as f32
-                        * f32::from(self.view_preferences.zoom_percent)
-                        / 100.0,
-                );
-            }
-        }
         if !matches!(
             action,
             A::Palette
@@ -1134,34 +1068,17 @@ mod tests {
         app.open_view_menu(10.0, 40.0, 1200.0, 760.0);
     }
 
-    fn state_with_appearance(selected: usize) -> ViewMenuState {
-        ViewMenuState {
-            x: 0.0,
-            y: 0.0,
-            page: ViewPage::Root,
-            selected: 3,
-            scroll: 0,
-            flyouts: vec![Flyout {
-                page: ViewPage::Appearance,
-                from_row: 3,
-                selected,
-                scroll: 0,
-            }],
-        }
-    }
-
     #[test]
     fn appearance_toggle_is_saved_to_the_active_profile() {
         let profile = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(profile.path().to_path_buf(), None, true);
         app.profile_root = profile.path().to_path_buf();
-        app.view_menu = Some(state_with_appearance(18));
-        let rows = app.view_menu_accessible_rows();
-        assert_eq!(rows[18].0, app.t("view.minimap"));
-        assert!(rows[18].1 && !rows[18].2);
-        app.activate_view_menu_accessibility_item(18);
+        let rows = ViewMenuState::rows_for(ViewPage::Appearance, &app);
+        let minimap = rows[18];
+        assert_eq!(minimap.label, "view.minimap");
+        assert!(minimap.enabled && !minimap.checked);
+        app.execute_view_action(minimap.action.unwrap(), minimap.extension_index);
         assert!(app.view_preferences.minimap_visible);
-        assert!(app.view_menu.is_none());
         assert!(config::load_view_layout_preferences(profile.path()).minimap_visible);
     }
 
@@ -1170,11 +1087,11 @@ mod tests {
         let temp = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
         app.open_view_menu(10.0, 10.0, 900.0, 430.0);
-        let root = app.view_menu_accessible_rows();
-        assert_eq!(root[12].0, app.t("view.chat"));
-        assert!(root[12].1);
-        assert_eq!(root[13].0, app.t("view.browser"));
-        assert!(!root[13].1);
+        let root = ViewMenuState::rows_for(ViewPage::Root, &app);
+        assert_eq!(root[12].label, "view.chat");
+        assert!(root[12].enabled);
+        assert_eq!(root[13].label, "view.browser");
+        assert!(!root[13].enabled);
         app.view_menu.as_mut().unwrap().selected = 3;
         assert!(app.view_menu_key(&Key::Named(NamedKey::ArrowRight)));
         assert_eq!(app.view_menu_open_page(), Some(ViewPage::Appearance));

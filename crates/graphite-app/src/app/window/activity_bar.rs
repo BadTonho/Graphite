@@ -921,12 +921,7 @@ impl App {
                 row += 1;
             }
         }
-        if let Some(lh) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| gpu.renderer.line_height())
-            .filter(|_| !compact)
-        {
+        if let Some(lh) = self.viewport_line_height().filter(|_| !compact) {
             for slot in self.webview_slots_for(entry, slot_window_height, lh, false) {
                 let fallback = entry
                     .views
@@ -1713,31 +1708,6 @@ pub(super) fn profile_button_rect(layout: ActivityBarLayout, gear: MenuRect) -> 
     }
 }
 
-pub(crate) fn activity_bar_profile_button_rect(
-    preferences: &config::ActivityBarPreferences,
-    width: f32,
-    height: f32,
-    menu_bar_height: f32,
-    status_height: f32,
-) -> Option<(f32, f32, f32, f32)> {
-    let layout = ActivityBarLayout::new(preferences, width, height, menu_bar_height)?;
-    let gear = settings_gear_rect(layout, width, height, status_height);
-    let rect = profile_button_rect(layout, gear);
-    Some((rect.x, rect.y, rect.width, rect.height))
-}
-
-pub(crate) fn activity_bar_settings_gear_rect(
-    preferences: &config::ActivityBarPreferences,
-    width: f32,
-    height: f32,
-    menu_bar_height: f32,
-    status_height: f32,
-) -> Option<(f32, f32, f32, f32)> {
-    let layout = ActivityBarLayout::new(preferences, width, height, menu_bar_height)?;
-    let rect = settings_gear_rect(layout, width, height, status_height);
-    Some((rect.x, rect.y, rect.width, rect.height))
-}
-
 pub(super) fn item_overlaps(a: MenuRect, b: MenuRect) -> bool {
     a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
@@ -1822,70 +1792,6 @@ fn draw_profile_silhouette(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn settings_gear_is_pinned_to_each_visible_activity_bar_and_hidden_with_it() {
-        let mut preferences = config::ActivityBarPreferences::default();
-        let vertical =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(vertical.0, 0.0);
-        assert_eq!(vertical.1 + vertical.3, 780.0);
-        preferences.position = ActivityBarPosition::Top;
-        let top = activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert!(top.0 + top.2 <= 1000.0);
-        assert_eq!(top.1, 24.0);
-        preferences.position = ActivityBarPosition::Bottom;
-        let bottom =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(bottom.1, 732.0);
-        preferences.position = ActivityBarPosition::Hidden;
-        assert!(activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).is_none());
-    }
-
-    #[test]
-    fn profile_button_sits_before_gear_without_overlap_in_every_bar_position() {
-        let mut preferences = config::ActivityBarPreferences::default();
-        let gear =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        let profile =
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(profile.1 + profile.3, gear.1);
-        assert!(!item_overlaps(
-            MenuRect {
-                x: profile.0,
-                y: profile.1,
-                width: profile.2,
-                height: profile.3
-            },
-            MenuRect {
-                x: gear.0,
-                y: gear.1,
-                width: gear.2,
-                height: gear.3
-            },
-        ));
-
-        preferences.position = ActivityBarPosition::Top;
-        let gear =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        let profile =
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(profile.0 + profile.2, gear.0);
-        assert_eq!(profile.1, gear.1);
-
-        preferences.position = ActivityBarPosition::Bottom;
-        let gear =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        let profile =
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(profile.0 + profile.2, gear.0);
-        assert_eq!(profile.1, gear.1);
-
-        preferences.position = ActivityBarPosition::Hidden;
-        assert!(
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).is_none()
-        );
-    }
 
     #[test]
     fn hit_testing_maps_each_vertical_slot() {

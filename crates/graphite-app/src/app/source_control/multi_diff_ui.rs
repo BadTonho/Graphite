@@ -261,9 +261,6 @@ impl App {
                 _ => {}
             },
         }
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     pub(crate) fn multi_diff_scroll_rows(&mut self, rows: isize) {

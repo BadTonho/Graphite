@@ -2,8 +2,6 @@ use super::layout::PluginsLayout;
 use super::*;
 use crate::app::paint::Paint;
 
-pub(super) const ACTION_NODE_BASE: u64 = 0x6000_0000_0000_0100;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Action {
     Install,
@@ -443,6 +441,7 @@ impl App {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn plugin_toolbar_nodes(&self) -> Vec<(Action, &str)> {
         HEADER
             .iter()
@@ -460,26 +459,6 @@ impl App {
             .collect()
     }
 
-    pub(crate) fn plugin_accessibility_click(&mut self, id: u64) -> bool {
-        let Some(index) = id.checked_sub(ACTION_NODE_BASE).filter(|index| *index < 32) else {
-            return false;
-        };
-        if self.plugin_owns_keyboard() {
-            if let Some((action, _)) = self.plugin_toolbar_nodes().get(index as usize) {
-                self.plugin_toolbar_action(*action);
-            }
-        }
-        true
-    }
-
-    pub(super) fn plugin_toolbar_accessibility_focus(&self) -> Option<usize> {
-        self.plugins
-            .toolbar_menu
-            .as_ref()
-            .map(|menu| HEADER.len() + self.toolbar_details().len() + menu.index)
-            .or(self.plugins.toolbar_focus)
-    }
-
     fn running_plugin_labels(&self) -> Vec<String> {
         let mut labels: Vec<_> = self
             .plugins
@@ -493,15 +472,6 @@ impl App {
         }
         labels.sort_unstable();
         labels
-    }
-
-    pub(super) fn plugin_running_summary(&self) -> String {
-        let labels = self.running_plugin_labels();
-        if labels.is_empty() {
-            self.t("plugins.toolbar.none_running").into()
-        } else {
-            labels.join(", ")
-        }
     }
 
     pub(super) fn scroll_running_plugins(&mut self, lines: i32) {

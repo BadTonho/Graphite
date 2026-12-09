@@ -782,50 +782,6 @@ impl App {
         }
     }
 
-    pub(crate) fn activate_file_menu_accessibility_item(&mut self, index: usize) {
-        if let Some(nested) = self.file_menu_nested {
-            let chosen = self
-                .file_nested_rows(nested)
-                .into_iter()
-                .filter_map(|row| match row {
-                    SettingsSubmenuRow::Item {
-                        command, enabled, ..
-                    } => Some((command, enabled)),
-                    SettingsSubmenuRow::Separator => None,
-                })
-                .nth(index);
-            if let Some((command, true)) = chosen {
-                self.execute_settings_subcommand(command);
-                self.dismiss_workbench_menu();
-            }
-            return;
-        }
-        if let Some((command, submenu, enabled)) = self
-            .file_menu_rows(self.file_menu_innermost())
-            .into_iter()
-            .filter_map(|row| match row {
-                FileMenuRow::Item {
-                    command,
-                    submenu,
-                    enabled,
-                    ..
-                } => Some((command, submenu, enabled)),
-                FileMenuRow::Separator => None,
-            })
-            .nth(index)
-        {
-            if !enabled {
-                return;
-            }
-            if let Some(submenu) = submenu {
-                self.open_file_submenu(submenu);
-            } else {
-                self.execute_file_menu_command(command);
-                self.dismiss_workbench_menu();
-            }
-        }
-    }
-
     pub(crate) fn open_file_dialog(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .set_directory(self.tree.root())

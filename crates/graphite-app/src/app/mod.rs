@@ -1,15 +1,16 @@
 use super::*;
 
 // Feature areas. Each group re-exports the modules other code reaches via `app::<name>`.
+pub(crate) mod user_event;
 mod window;
 pub(crate) use window::{
-    accessibility, activity_bar, bar_drag, clipboard, context_keys, focus_regions, layout, paint,
-    sashes, theme, titlebar_layout_controls, workbench_mode, AppKeyEvent,
+    activity_bar, bar_drag, clipboard, context_keys, focus_regions, layout, paint, sashes, theme,
+    titlebar_layout_controls, workbench_mode, AppKeyEvent,
 };
 mod menus;
 pub(crate) use menus::{
-    edit_menu, file_menu, go_menu, help_menu, menu_bar, profile_menu, run_menu, selection_menu,
-    settings_editor, settings_menu, terminal_menu, view_menu,
+    file_menu, go_menu, help_menu, menu_bar, profile_menu, run_menu, selection_menu,
+    settings_editor, settings_menu, view_menu,
 };
 mod command_system;
 pub(crate) use command_system::{

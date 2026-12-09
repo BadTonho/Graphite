@@ -508,24 +508,6 @@ impl App {
         .collect()
     }
 
-    pub(crate) fn activate_run_menu_accessibility_item(&mut self, index: usize, submenu: bool) {
-        if let Some((command, enabled, has_submenu)) =
-            self.run_menu_items_for(submenu).get(index).copied()
-        {
-            if !enabled {
-                self.show_run_menu_unavailable_reason(command, submenu);
-                return;
-            }
-            if has_submenu {
-                self.run_breakpoint_submenu = true;
-                self.run_breakpoint_selection = 0;
-            } else {
-                self.execute_run_menu_command(command);
-                self.close_workbench_menu();
-            }
-        }
-    }
-
     pub(crate) fn show_run_menu_unavailable_reason(
         &mut self,
         command: RunMenuCommand,

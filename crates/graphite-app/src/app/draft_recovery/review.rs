@@ -96,7 +96,7 @@ impl App {
         if self.exit_requested
             || self.quick_input_open()
             || self.close_window_confirm
-            || self.gpu.is_none()
+            || self.viewport_geometry().is_none()
             || !self
                 .drafts
                 .offered_profiles
@@ -159,9 +159,6 @@ impl App {
             extension_prompt: Some((self.t(title).into(), false)),
             ..CommandPalette::default()
         });
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     pub(crate) fn answer_draft_review(&mut self, option: Option<&str>) -> bool {

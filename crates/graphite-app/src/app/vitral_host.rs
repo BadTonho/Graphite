@@ -30,23 +30,13 @@ pub(crate) enum VitralHostMessage {
     Wake,
     ErrorRecorded(ErrorNotificationItem),
     /// An event from a background thread, sent through [`crate::app::event_proxy`].
-    User(Box<crate::app::accessibility::UserEvent>),
+    User(Box<crate::app::user_event::UserEvent>),
 }
 
 const DEFAULT_WIDTH: f32 = 1200.0;
 const DEFAULT_HEIGHT: f32 = 760.0;
 const MIN_WIDTH: f32 = 600.0;
 const MIN_HEIGHT: f32 = 420.0;
-
-/// Returns `true` unless `GRAPHITE_UI_BACKEND=legacy` selects Graphite's own window instead of
-/// the Vitral runtime host.
-pub(crate) fn vitral_backend_enabled() -> bool {
-    parse_ui_backend_flag(std::env::var("GRAPHITE_UI_BACKEND").ok().as_deref())
-}
-
-pub(crate) fn parse_ui_backend_flag(value: Option<&str>) -> bool {
-    !value.is_some_and(|raw| raw.trim().eq_ignore_ascii_case("legacy"))
-}
 
 /// Builds the initial Vitral [`WindowOptions`] matching Graphite's default window geometry,
 /// borderless chrome, embedded icon and Linux `app_id`.
@@ -681,6 +671,12 @@ pub(crate) fn run_vitral_host(
                 });
 
             if let Some(chrome) = view_chrome {
+                let surface_el = crate::app::vitral_chrome::editor_text::describe_editor_text(
+                    surface_el,
+                    Rc::clone(&view_app),
+                    chrome.clone(),
+                    view_surface,
+                );
                 build_workbench_shell(
                     Rc::clone(&view_app),
                     chrome,
@@ -702,15 +698,6 @@ pub(crate) fn run_vitral_host(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn vitral_is_the_default_backend_and_legacy_is_opt_in() {
-        assert!(parse_ui_backend_flag(None));
-        assert!(parse_ui_backend_flag(Some("")));
-        assert!(parse_ui_backend_flag(Some("vitral")));
-        assert!(!parse_ui_backend_flag(Some("legacy")));
-        assert!(!parse_ui_backend_flag(Some(" LEGACY ")));
-    }
 
     #[test]
     fn window_options_match_graphite_defaults() {

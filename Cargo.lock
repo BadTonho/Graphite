@@ -3108,8 +3108,6 @@ dependencies = [
 name = "graphite-app"
 version = "0.1.1"
 dependencies = [
- "accesskit",
- "accesskit_winit",
  "alacritty_terminal",
  "arboard",
  "base64 0.22.1",
@@ -3125,7 +3123,7 @@ dependencies = [
  "graphite-syntax",
  "graphite-text",
  "graphite-workspace",
- "gtk",
+ "http",
  "ignore",
  "image",
  "interprocess",
@@ -3152,7 +3150,6 @@ dependencies = [
  "windows-sys 0.59.0",
  "winit",
  "winresource",
- "wry",
  "zip",
 ]
 

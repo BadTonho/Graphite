@@ -19,6 +19,7 @@ pub(crate) mod editor_commands;
 #[allow(dead_code)]
 pub(crate) mod editor_groups;
 pub(crate) mod editor_history_picker;
+pub(crate) mod editor_text_view;
 pub(crate) mod emmet;
 pub(crate) mod external_changes;
 pub(crate) mod fold_actions;

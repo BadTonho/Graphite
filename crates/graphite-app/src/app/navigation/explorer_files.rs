@@ -509,7 +509,7 @@ impl App {
 
     /// Explorer row under the mouse, using the same geometry as the explorer click handler.
     pub(crate) fn explorer_row_at_mouse(&self) -> Option<usize> {
-        let lh = self.gpu.as_ref()?.renderer.line_height();
+        let lh = self.viewport_line_height()?;
         let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
         if mx < 0.0 || mx >= self.sidebar_layout_width_px() {
             return None;

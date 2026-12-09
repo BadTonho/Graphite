@@ -8,6 +8,7 @@ pub(crate) mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod dock_shell;
 pub(crate) mod editor_chrome;
+pub(crate) mod editor_text;
 pub(crate) mod explorer;
 pub(crate) mod extensions;
 pub(crate) mod field_skin;
@@ -146,6 +147,8 @@ pub(crate) struct ChromeState {
     pub settings: Signal<Option<SettingsEditorView>>,
     /// What Graphite's engines draw on the surface, marked for the keyboard and screen readers.
     pub surface_regions: Signal<Vec<SurfaceRegion>>,
+    /// The focused editor's text on screen, for screen readers, while it shows a file.
+    pub editor_text: Signal<Option<crate::app::editing::editor_text_view::EditorTextView>>,
     /// The breadcrumbs, scroll bars and suggestion lists around the editors.
     pub editor_chrome: Signal<EditorChromeView>,
     /// The web pages open over the workbench: extension views, custom editors and previews.
@@ -206,6 +209,7 @@ impl ChromeState {
             debug_input: signal(None),
             process_explorer: signal(None),
             settings: signal(None),
+            editor_text: signal(None),
             editor_chrome: signal(EditorChromeView::default()),
             web_pages: signal(Vec::new()),
             surface_regions: signal(Vec::new()),
@@ -314,6 +318,7 @@ impl ChromeState {
             set_if_changed(self.debug_input, app.debug_input_view());
             set_if_changed(self.process_explorer, app.process_explorer_view());
             set_if_changed(self.settings, app.settings_editor_view());
+            set_if_changed(self.editor_text, app.editor_text_view());
             set_if_changed(self.editor_chrome, app.editor_chrome_view());
             set_if_changed(self.surface_regions, app.surface_regions());
             set_if_changed(self.web_pages, crate::tooling::webview_shell::pages());

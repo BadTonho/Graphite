@@ -80,11 +80,9 @@ impl App {
 
     /// Height available to the cells of the focused editor group, line height and cell width.
     pub(crate) fn notebook_viewport(&self) -> (f32, f32, f32) {
-        let Some(gpu) = self.gpu.as_ref() else {
+        let Some((width, height, lh, cw)) = self.viewport_geometry() else {
             return (600.0, 20.0, 9.0);
         };
-        let (width, height) = gpu.renderer.size();
-        let (lh, cw) = (gpu.renderer.line_height(), gpu.renderer.char_width());
         let focused = self.editor_groups.focused();
         let rect = self
             .group_rectangles(width, height, lh)
@@ -109,9 +107,6 @@ impl App {
         session.scroll = notebook::scroll_to_show(&layouts, focus, session.scroll, viewport);
         session.scroll = notebook::clamp_scroll(&layouts, session.scroll, viewport);
         self.sync_notebook_buffer(document);
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     /// Whether the active editor is a notebook, for the context keys.

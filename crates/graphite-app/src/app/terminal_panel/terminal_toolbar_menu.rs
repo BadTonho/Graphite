@@ -306,10 +306,7 @@ impl App {
         self.activity_bar_menu = None;
         self.workbench_menu = None;
 
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
         let width = rows
             .iter()
             .map(|row| match row {
@@ -338,10 +335,7 @@ impl App {
             .min((window_width - 8.0).max(min_width));
 
         let height = menu_height(&rows);
-        let status_height = self
-            .gpu
-            .as_ref()
-            .map_or(20.0, |gpu| gpu.renderer.line_height());
+        let status_height = self.viewport_line_height().unwrap_or(20.0);
         let (x, y) = place_dropdown(
             button,
             (width, height),

@@ -317,46 +317,6 @@ impl App {
         }
         py
     }
-    pub(crate) fn activate_go_menu_accessibility_item(&mut self, index: usize) {
-        let row = self
-            .go_menu_rows()
-            .into_iter()
-            .filter_map(|row| match row {
-                GoMenuRow::Item {
-                    command,
-                    enabled,
-                    submenu,
-                    ..
-                } => Some((command, enabled, submenu)),
-                GoMenuRow::Separator => None,
-            })
-            .nth(index);
-        if let Some((command, true, submenu)) = row {
-            if let Some(submenu) = submenu {
-                self.go_submenu = Some(submenu);
-                self.go_submenu_selection = 0;
-            } else {
-                self.go_menu_execute(command);
-                self.close_workbench_menu();
-            }
-        }
-    }
-    pub(crate) fn activate_go_submenu_accessibility_item(&mut self, index: usize) {
-        let row = self.go_submenu.and_then(|submenu| {
-            self.go_submenu_rows(submenu)
-                .into_iter()
-                .filter_map(|row| match row {
-                    GoSubmenuRow::Item {
-                        command, enabled, ..
-                    } => Some((command, enabled)),
-                    GoSubmenuRow::Separator => None,
-                })
-                .nth(index)
-        });
-        if let Some((command, true)) = row {
-            self.go_submenu_execute(command);
-        }
-    }
     pub(crate) fn go_menu_rows(&self) -> Vec<GoMenuRow> {
         use GoMenuCommand as C;
         use GoMenuRow::{Item as I, Separator as S};
@@ -1080,10 +1040,9 @@ impl App {
         }
     }
     pub(crate) fn adjacent_group(&self, direction: GoSubcommand) -> Option<u64> {
-        let (w, h, lh) = self.gpu.as_ref().map_or((1200.0, 760.0, 20.0), |gpu| {
-            let (w, h) = gpu.renderer.size();
-            (w, h, gpu.renderer.line_height())
-        });
+        let (w, h, lh, _) = self
+            .viewport_geometry()
+            .unwrap_or((1200.0, 760.0, 20.0, 9.0));
         let rects = self.group_rectangles(w, h, lh);
         adjacent_group_id(&rects, self.editor_groups.focused(), direction)
     }

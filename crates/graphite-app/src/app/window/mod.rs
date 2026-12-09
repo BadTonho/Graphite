@@ -1,10 +1,8 @@
-//! Window events, input, layout, theme and accessibility.
+//! Window events, input, layout and theme.
 
 #[allow(unused_imports)]
 use super::*;
 
-pub(crate) mod accessibility;
-pub(crate) mod accessibility_actions;
 pub(crate) mod activity_bar;
 pub(crate) mod activity_bar_icons;
 pub(crate) mod activity_bar_view;

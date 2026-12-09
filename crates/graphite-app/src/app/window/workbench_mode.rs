@@ -81,9 +81,6 @@ impl App {
         self.terminal_toolbar_menu = None;
         self.reveal_cursor = false;
         self.resize_terminal();
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     pub(crate) fn focus_ai_chat(&mut self) {

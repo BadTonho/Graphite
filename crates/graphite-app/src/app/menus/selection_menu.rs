@@ -268,13 +268,6 @@ impl App {
             .collect()
     }
 
-    pub(crate) fn activate_selection_menu_accessibility_item(&mut self, index: usize) {
-        if let Some((command, true, _)) = self.selection_menu_items().get(index).copied() {
-            self.execute_selection_menu_command(command);
-            self.close_workbench_menu();
-        }
-    }
-
     pub(crate) fn execute_selection_menu_command(&mut self, command: SelectionMenuCommand) {
         use SelectionMenuCommand as C;
         match command {
@@ -326,14 +319,7 @@ impl App {
     }
 
     pub(crate) fn add_cursors_vertical(&mut self, down: bool) {
-        let Some((width, height, line_height, char_width)) = self.gpu.as_ref().map(|gpu| {
-            (
-                gpu.renderer.size().0,
-                gpu.renderer.size().1,
-                gpu.renderer.line_height(),
-                gpu.renderer.char_width(),
-            )
-        }) else {
+        let Some((width, height, line_height, char_width)) = self.viewport_geometry() else {
             return;
         };
         let word_wrap = self.word_wrap();

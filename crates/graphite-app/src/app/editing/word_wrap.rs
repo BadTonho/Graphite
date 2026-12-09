@@ -88,17 +88,7 @@ impl App {
     /// the top of the view at the top.
     pub(crate) fn toggle_word_wrap(&mut self) {
         let (width, height, line_height, char_width) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (width, height) = gpu.renderer.size();
-                (
-                    width,
-                    height,
-                    gpu.renderer.line_height(),
-                    gpu.renderer.char_width(),
-                )
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 21.0, 9.0));
         let rects = self.group_rectangles(width, height, line_height);
         let indent = self.wrapping_indent;

@@ -192,13 +192,6 @@ impl App {
         }
     }
 
-    pub(crate) fn activate_terminal_menu_accessibility_item(&mut self, index: usize) {
-        if let Some((command, true)) = self.terminal_menu_items().get(index).copied() {
-            self.execute_terminal_menu_command(command);
-            self.close_workbench_menu();
-        }
-    }
-
     pub(crate) fn execute_terminal_menu_command(&mut self, command: TerminalMenuCommand) {
         use TerminalMenuCommand as C;
         match command {

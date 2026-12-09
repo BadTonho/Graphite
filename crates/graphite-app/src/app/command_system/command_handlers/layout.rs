@@ -161,13 +161,9 @@ pub(super) fn register(registry: &mut CommandRegistry) {
 }
 
 fn customize_layout(app: &mut App, _invocation: &CommandInvocation) -> Result<(), CommandError> {
-    let Some(width) = app.gpu.as_ref().map(|gpu| gpu.renderer.size().0) else {
+    let Some((width, _, _, char_width)) = app.viewport_geometry() else {
         return Ok(());
     };
-    let char_width = app
-        .gpu
-        .as_ref()
-        .map_or(app.font_size * 0.6, |gpu| gpu.renderer.char_width());
     let anchor = app
         .titlebar_layout(width, char_width)
         .layout_controls

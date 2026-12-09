@@ -28,8 +28,6 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 globset = "0.4"
 ignore = "0.4.34"
 serde = { version = "1.0", features = ["derive"] }
-accesskit = "0.25.2"
-accesskit_winit = "0.34.2"
 lsp-server = "0.7.8"
 lsp-types = "0.97.0"
 portable-pty = "0.8.1"
@@ -44,7 +42,7 @@ regex = "1"
 thiserror = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 base64 = "0.22"
-wry = "0.57.1"
+http = "1"
 resvg = { version = "0.50.0", default-features = false, features = ["raster-images", "text", "system-fonts"] }
 rfd = { version = "0.16.0", default-features = false, features = ["gtk3"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
@@ -58,7 +56,6 @@ image = { version = "0.25", default-features = false, features = ["png", "ico"] 
 vitral-testing = { path = "../../framework/crates/testing" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18.2"
 keyring = { version = "3.6.3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
 
 [[bin]]

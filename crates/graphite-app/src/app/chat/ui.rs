@@ -364,16 +364,15 @@ impl App {
         if self.chat.provider_dialog.is_some() {
             return true;
         }
-        let Some(gpu) = &self.gpu else {
+        let Some((w, h, lh, _)) = self.viewport_geometry() else {
             return false;
         };
-        let (w, h) = gpu.renderer.size();
-        let layout = self.chat_panel_layout(w, h, gpu.renderer.line_height());
+        let layout = self.chat_panel_layout(w, h, lh);
         if !self.chat.visible || !layout.bounds.contains(x, y) {
             return false;
         }
         if layout.body.contains(x, y) {
-            let capacity = Self::review_rows(layout.body, gpu.renderer.line_height());
+            let capacity = Self::review_rows(layout.body, lh);
             let count =
                 self.chat.active_session().proposals.len() + self.chat.reviewed_in_batch.len();
             if let Some(offset) = &mut self.chat.review_list {
@@ -388,18 +387,18 @@ impl App {
     }
 
     fn scroll_chat_transcript(&mut self, older: isize) {
-        let limit = self.gpu.as_ref().map_or(usize::MAX, |gpu| {
-            let (w, h) = gpu.renderer.size();
-            let lh = gpu.renderer.line_height();
-            let body = self.chat_panel_layout(w, h, lh).body;
-            let (_, body) = self.chat_task_layout(body, lh);
-            let capacity = super::drawing::text_capacity(body, gpu.renderer.char_width());
-            let read_only = self.chat.active_connection().is_none()
-                && !self.chat.active_session().turns.is_empty();
-            self.chat_message_lines(capacity, read_only)
-                .len()
-                .saturating_sub((body.h / lh).floor() as usize)
-        });
+        let limit = self
+            .viewport_geometry()
+            .map_or(usize::MAX, |(w, h, lh, cw)| {
+                let body = self.chat_panel_layout(w, h, lh).body;
+                let (_, body) = self.chat_task_layout(body, lh);
+                let capacity = super::drawing::text_capacity(body, cw);
+                let read_only = self.chat.active_connection().is_none()
+                    && !self.chat.active_session().turns.is_empty();
+                self.chat_message_lines(capacity, read_only)
+                    .len()
+                    .saturating_sub((body.h / lh).floor() as usize)
+            });
         self.chat.transcript_offset = self
             .chat
             .transcript_offset

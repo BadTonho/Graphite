@@ -3,7 +3,8 @@
 ## Crates
 
 ```
-graphite-app ──► graphite-render     (wgpu + cosmic-text + winit Window)
+graphite-app ──► vitral              (window, event loop, native chrome)
+           ├─► graphite-render     (wgpu + cosmic-text, drawn into a Vitral gpu_surface)
            ├─► graphite-text       (ropey buffer)
            ├─► graphite-workspace  (ignore crate)
            └─► graphite-syntax     (tree-sitter)
@@ -18,7 +19,7 @@ graphite-app ──► graphite-render     (wgpu + cosmic-text + winit Window)
 
 ## Rendering
 
-- **UI stack:** custom UI on `wgpu` (GPU drawing) and `cosmic-text` (shaping, fonts, bidi, fallback), with `winit` for windows and input. Chosen over egui/GPUI/iced for independence, performance control and clean licensing.
+- **UI stack:** the Vitral framework (`framework/`) owns the window, input, accessibility and the native chrome; Graphite's renderer, on `wgpu` (GPU drawing) and `cosmic-text` (shaping, fonts, bidi, fallback), draws the editor and the other engines into a Vitral `gpu_surface`. See [UI framework](ui-framework.md).
 - **Pipeline:** one textured-quad pipeline. Rectangles sample a reserved solid 2×2 block of the atlas; glyphs sample an `R8` coverage atlas filled lazily by a shelf packer.
 - **Text cache:** shaped lines are cached by `(text, font size)`; glyph images are rasterized once per `CacheKey`.
 - **Surface format:** non-sRGB when available, so colors appear as authored.
@@ -37,11 +38,11 @@ graphite-app ──► graphite-render     (wgpu + cosmic-text + winit Window)
 
 ## Event loop
 
-The loop waits for input or for an event from a background thread; it does not poll. A thread that leaves results in a queue the loop reads (file writes, debug adapter messages, web page messages) calls `app::wake::request`, which sends one coalesced wake-up. Extension hosts, tasks, language servers, and notebook kernels send their own events. While background work runs, the loop also checks deadlines every 250 ms; on Linux it pumps GTK every 16 ms while a web page is open, since GTK has no events of its own there.
+The loop waits for input or for an event from a background thread; it does not poll. A thread that leaves results in a queue the loop reads (file writes, debug adapter messages, web page messages) calls `app::wake::request`, which sends one coalesced wake-up. Extension hosts, tasks, language servers, and notebook kernels send their own events. While background work runs, the loop also checks deadlines every 250 ms.
 
 ## Platforms
 
-Windows and Linux; platform differences are delegated to `winit`, `wgpu` and `cosmic-text`.
+Windows and Linux; platform differences are delegated to Vitral, `wgpu` and `cosmic-text`.
 
 Never duplicate a TCP connection with `TcpStream::try_clone`. On Windows the duplicate is inheritable, so every process started afterwards (a terminal, a task, a notebook kernel, a command run by Chat) holds the connection, and closing it in Graphite does not end it. Read and write through `&TcpStream`, which implements `Read` and `Write`, and share a connection between threads with `Arc<TcpStream>`. Sockets returned by `TcpListener::accept` and files duplicated with `File::try_clone` are not inheritable.
 

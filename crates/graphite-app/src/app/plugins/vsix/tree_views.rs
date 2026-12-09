@@ -358,9 +358,6 @@ impl App {
             for child_id in to_expand {
                 let _ = self.send_vsix_tree_get_children(runtime, &view_id, Some(child_id));
             }
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
-            }
         }
     }
 

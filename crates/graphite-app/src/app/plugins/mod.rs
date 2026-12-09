@@ -8,7 +8,6 @@ use graphite_plugins::{
     Result,
 };
 use std::{collections::BTreeMap, sync::mpsc, time::Instant};
-mod accessibility;
 mod actions;
 mod bisect;
 pub(crate) mod context_menu;

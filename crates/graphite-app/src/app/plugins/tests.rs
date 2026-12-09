@@ -268,7 +268,7 @@ fn activation_timeout_releases_only_its_resources_and_panel_binding_is_registere
     assert!(!app.plugins.hosts[&two].commands.is_empty());
     assert!(app.handle_keybinding_stroke("ctrl+shift+x"));
     assert!(app.plugins.visible);
-    assert!(app.plugin_accessibility().nodes.len() >= 2);
+    assert!(app.plugin_toolbar_nodes().len() >= 2);
     app.plugin_action('d');
     pump(&mut app, |a| a.plugins.worker.is_none());
     app.stop_plugin(&two);
@@ -680,13 +680,14 @@ fn vsix_picker_only_opens_review_for_vsix_and_remembers_the_selected_folder() {
 
 #[test]
 fn toolbar_menu_is_accessible_and_refresh_preserves_search_text() {
-    use super::toolbar::{Action, ACTION_NODE_BASE};
+    use super::toolbar::Action;
     let (mut app, temp) = app_without_network();
     app.plugins.worker = None;
     app.open_plugins();
     assert!(app.plugin_toolbar_key(&Key::Named(NamedKey::Tab), false));
-    assert_eq!(app.plugin_accessibility().focus, NodeId(ACTION_NODE_BASE));
-    assert!(app.plugin_accessibility_click(ACTION_NODE_BASE + 2));
+    assert_eq!(app.plugins.toolbar_focus, Some(0));
+    let (more, _) = app.plugin_toolbar_nodes()[2];
+    app.plugin_toolbar_action(more);
     assert!(app
         .plugin_toolbar_nodes()
         .iter()

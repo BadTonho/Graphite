@@ -137,10 +137,7 @@ impl App {
 
         let rows = self.profile_menu_rows();
 
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
         let width = rows
             .iter()
             .map(|row| {
@@ -171,10 +168,7 @@ impl App {
             .position(|row| matches!(row, ProfileMenuRow::Profile { active: true, .. }))
             .unwrap_or(0);
         let height = menu_height(&rows);
-        let status_height = self
-            .gpu
-            .as_ref()
-            .map_or(20.0, |gpu| gpu.renderer.line_height());
+        let status_height = self.viewport_line_height().unwrap_or(20.0);
         let (x, y) = super::popup_placement::beside_button(
             button,
             (width, height),
@@ -274,18 +268,6 @@ impl App {
             _ => return false,
         }
         true
-    }
-
-    pub(crate) fn activate_profile_menu_accessibility_item(&mut self, index: usize) {
-        let Some(row) = self
-            .profile_menu
-            .as_ref()
-            .and_then(|menu| menu.rows.get(index))
-            .cloned()
-        else {
-            return;
-        };
-        self.execute_profile_menu_row(row);
     }
 
     pub(crate) fn execute_profile_menu_row(&mut self, row: ProfileMenuRow) {

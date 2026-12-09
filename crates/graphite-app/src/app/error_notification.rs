@@ -261,9 +261,6 @@ impl App {
         } else {
             self.error_notifications.queued.push_back(item);
         }
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     pub(crate) fn dismiss_error_notification(&mut self) {

@@ -129,7 +129,7 @@ fn narrow_titlebar_moves_remaining_menus_into_a_bounded_overflow_menu() {
 }
 
 #[test]
-fn titlebar_control_hit_regions_are_distinct_and_resize_edges_are_shared() {
+fn titlebar_control_hit_regions_are_distinct() {
     let layout = layout(1000.0, 1.0);
     let controls = layout.controls;
     assert_eq!(
@@ -147,24 +147,6 @@ fn titlebar_control_hit_regions_are_distinct_and_resize_edges_are_shared() {
     assert_eq!(
         controls.at(controls.close.x, 10.0),
         Some(WindowControl::Close)
-    );
-    assert_eq!(
-        resize_direction_at(1000.0, 700.0, 6.0, 3.0, 3.0, false),
-        Some(winit::window::ResizeDirection::NorthWest)
-    );
-    assert_eq!(
-        resize_direction_at(1000.0, 700.0, 6.0, 3.0, 3.0, true),
-        None
-    );
-    assert_eq!(
-        resize_direction_for_titlebar(&layout, 1000.0, 700.0, 6.0, 45.0, 2.0, false),
-        None,
-        "the top border must not block menu clicks"
-    );
-    assert_eq!(
-        resize_direction_for_titlebar(&layout, 1000.0, 700.0, 6.0, 999.0, 2.0, false),
-        Some(winit::window::ResizeDirection::NorthEast),
-        "the window corner remains resizable"
     );
 }
 
@@ -195,7 +177,7 @@ fn view_menu_is_separate_from_the_activity_context_menu_and_has_appearance_contr
     let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
     app.activity_bar_preferences.position = crate::config::ActivityBarPosition::Hidden;
     app.workbench_menu = Some(WorkbenchMenu::View);
-    app.view_menu_open(0.0, 800.0, 600.0);
+    app.view_menu_open_at(0.0, 800.0, 600.0);
     assert!(app.activity_bar_menu.is_none());
     assert_eq!(
         app.view_menu_open_page(),

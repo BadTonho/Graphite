@@ -157,23 +157,6 @@ impl App {
         }
     }
 
-    pub(crate) fn activate_edit_menu_accessibility_item(&mut self, index: usize) {
-        if let Some((command, true)) = self
-            .edit_menu_rows()
-            .into_iter()
-            .filter_map(|row| match row {
-                EditMenuRow::Item {
-                    command, enabled, ..
-                } => Some((command, enabled)),
-                EditMenuRow::Separator => None,
-            })
-            .nth(index)
-        {
-            self.execute_edit_menu_command(command);
-            self.close_workbench_menu();
-        }
-    }
-
     pub(crate) fn execute_edit_menu_command(&mut self, command: EditMenuCommand) {
         use EditMenuCommand as C;
         match command {

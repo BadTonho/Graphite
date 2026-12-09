@@ -451,21 +451,6 @@ impl App {
         }
     }
 
-    /// Whether the tip under `(x, y)` differs from the one under `(px, py)`, so the card has to be
-    /// redrawn when the pointer moves between two buttons.
-    pub(crate) fn scm_tip_changed(
-        &self,
-        (x, y): (f32, f32),
-        (px, py): (f32, f32),
-        window: (f32, f32),
-        lh: f32,
-        cw: f32,
-    ) -> bool {
-        self.scm.visible
-            && (self.scm_tip_at(x, y, window, lh, cw) != self.scm_tip_at(px, py, window, lh, cw)
-                || self.commit_hover_link_at(x, y) != self.commit_hover_link_at(px, py))
-    }
-
     fn cached_commit_stats(&self, hash: &str) -> Option<scm_graph::CommitDiffStats> {
         let mut cache = self.scm.commit_stats.borrow_mut();
         if let Some(entry) = cache.get(hash) {

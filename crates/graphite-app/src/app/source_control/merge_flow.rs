@@ -7,10 +7,10 @@ use crate::process_util::HideConsole;
 impl App {
     /// Window size and line height used to place the merge panes; a fixed size without a window.
     fn merge_window(&self) -> (f32, f32, f32) {
-        self.gpu.as_ref().map_or((1280.0, 720.0, 20.0), |gpu| {
-            let (width, height) = gpu.renderer.size();
-            (width, height, gpu.renderer.line_height())
-        })
+        self.viewport_geometry()
+            .map_or((1280.0, 720.0, 20.0), |(width, height, lh, _)| {
+                (width, height, lh)
+            })
     }
 
     /// Text and on-disk format of a file for merging: the open document when there is one,
@@ -205,9 +205,6 @@ impl App {
                     _ => {}
                 }
             }
-        }
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
         }
     }
 }

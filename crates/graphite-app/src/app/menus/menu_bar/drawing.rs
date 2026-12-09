@@ -413,9 +413,9 @@ impl App {
         renderer.draw_rect(min_cx - 5.5, cy + 4.0, 11.0, 1.2, foreground);
         let max_cx = controls.maximize.x + controls.maximize.width * 0.5;
         if self
-            .gpu
+            .vitral_window
             .as_ref()
-            .is_some_and(|gpu| gpu.window.is_maximized())
+            .is_some_and(vitral::view::WindowHandle::is_maximized)
         {
             renderer.draw_rect(max_cx - 4.0, cy - 4.0, 8.0, 7.0, foreground);
             renderer.draw_rect(max_cx - 1.0, cy - 1.0, 7.0, 7.0, background);

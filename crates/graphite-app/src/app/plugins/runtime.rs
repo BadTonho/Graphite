@@ -338,9 +338,6 @@ impl App {
                     }
                 }
             }
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
-            }
         }
         if self.plugins.worker.is_none() {
             if let Some(id) = self.plugins.startup.pop() {
@@ -387,9 +384,6 @@ impl App {
                     self.plugins
                         .errors
                         .insert(id.clone(), self.plugins.message.clone());
-                }
-                if let Some(gpu) = &self.gpu {
-                    gpu.window.request_redraw();
                 }
             }
             let mut should_reload = false;

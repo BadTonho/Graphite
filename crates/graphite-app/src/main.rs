@@ -7,13 +7,13 @@
 
 mod app;
 mod process_util;
-use app::accessibility::*;
 use app::command_center::CommandCenter;
 use app::drawing_helpers::*;
 use app::go_menu::GoPicker;
 use app::local_search::LocalSearch;
 use app::quick_open::QuickOpen;
 use app::theme::{Theme, DARK_THEME};
+use app::user_event::UserEvent;
 
 mod branding;
 mod cli;
@@ -41,10 +41,6 @@ mod notebook;
 #[cfg(test)]
 mod test_support;
 
-use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node,
-    NodeId, Role, TreeInfo, TreeUpdate,
-};
 use graphite_render::{rgb, Color, Renderer};
 use graphite_syntax::{Class, IncrementalHighlighter, Language, Span, TextEdit};
 use graphite_text::Buffer;
@@ -63,12 +59,9 @@ use std::{
 use terminal::TerminalSession;
 use tree::FileTree;
 use winit::{
-    application::ApplicationHandler,
-    dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    dpi::PhysicalPosition,
+    event::MouseScrollDelta,
     keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
-    window::{Window, WindowId},
 };
 
 const ACTIVITY_BAR_WIDTH: f32 = 48.0;
@@ -83,13 +76,6 @@ struct HighlightCache {
     lines: std::sync::Arc<Vec<Vec<Span>>>,
 }
 
-struct Gpu {
-    window: Arc<Window>,
-    renderer: Renderer,
-    accessibility: accesskit_winit::Adapter,
-    accessibility_actions: Arc<std::sync::Mutex<Vec<ActionRequest>>>,
-}
-
 use graphite_core_api::DocumentId;
 
 fn next_document_id() -> DocumentId {
@@ -100,9 +86,8 @@ fn next_document_id() -> DocumentId {
 struct App {
     #[cfg(test)]
     _test_profile: Option<crate::test_support::TempDir>,
-    gpu: Option<Gpu>,
-    /// Cached `(width, height, line_height, char_width)` populated by the embedded Vitral host
-    /// when `self.gpu` is `None`.
+    /// `(width, height, line_height, char_width)` of the workbench surface in physical pixels,
+    /// set by the Vitral host each time it draws.
     viewport_metrics: Option<(f32, f32, f32, f32)>,
     vitral_window: Option<vitral::view::WindowHandle>,
     vitral_chrome_active: bool,
@@ -645,7 +630,6 @@ impl App {
         Self {
             #[cfg(test)]
             _test_profile: test_profile,
-            gpu: None,
             viewport_metrics: None,
             vitral_window: None,
             vitral_chrome_active: false,
@@ -1134,35 +1118,10 @@ fn main() {
         }
         cli::CliAction::Diff { .. } => cwd,
     };
-    if app::vitral_host::vitral_backend_enabled() {
-        let events = app::event_proxy::VitralEvents::default();
-        let proxy = app::event_proxy::EventProxy::Vitral(events.clone());
-        let _ = cli::start_ipc_server(proxy.clone());
-        let mut app = App::new(root, Some(proxy));
-        app.initial_cli_request = Some(request);
-        app.initialize_plugins();
-        app.extension_host.enabled = simulate_host;
-        if simulate_host {
-            if let Err(error) = app.restart_extension_host() {
-                app.status = error.to_string();
-            }
-        }
-        if let Err(error) = app::vitral_host::run_vitral_host(app, events) {
-            app::vitral_bridge::record_vitral_error(&error);
-            eprintln!("vitral host failed: {error}");
-            std::process::exit(1);
-        }
-        return;
-    }
-    let event_loop = EventLoop::<UserEvent>::with_user_event()
-        .build()
-        .expect("failed to create event loop");
-    event_loop.set_control_flow(ControlFlow::Wait);
-    let proxy = event_loop.create_proxy();
-    app::error_log::set_event_proxy(proxy.clone());
-    app::wake::install(proxy.clone());
-    let _ = cli::start_ipc_server(app::event_proxy::EventProxy::Winit(proxy.clone()));
-    let mut app = App::new(root, Some(app::event_proxy::EventProxy::Winit(proxy)));
+    let events = app::event_proxy::VitralEvents::default();
+    let proxy = app::event_proxy::EventProxy::new(events.clone());
+    let _ = cli::start_ipc_server(proxy.clone());
+    let mut app = App::new(root, Some(proxy));
     app.initial_cli_request = Some(request);
     app.initialize_plugins();
     app.extension_host.enabled = simulate_host;
@@ -1171,7 +1130,11 @@ fn main() {
             app.status = error.to_string();
         }
     }
-    event_loop.run_app(&mut app).expect("event loop failed");
+    if let Err(error) = app::vitral_host::run_vitral_host(app, events) {
+        app::vitral_bridge::record_vitral_error(&error);
+        eprintln!("vitral host failed: {error}");
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
@@ -1639,15 +1602,6 @@ mod tests {
         app.ime_preedit(String::new());
         app.ime_commit("東京");
         assert_eq!(app.quick_open.as_ref().unwrap().query, "東京");
-    }
-
-    #[test]
-    fn accessibility_text_positions_map_to_buffer_offsets() {
-        let mut b_document = Buffer::new();
-        let mut b_state = graphite_text::SelectionState::default();
-        let mut b = b_document.edit(&mut b_state, graphite_text::ViewId(1));
-        b.insert("one\ntwo");
-        assert_eq!(accessibility_position_to_char(&b, 1, 2), 6);
     }
 
     #[test]

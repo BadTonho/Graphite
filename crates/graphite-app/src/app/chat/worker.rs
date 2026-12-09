@@ -452,9 +452,6 @@ impl App {
                 let _ = reply.send(result);
             }
         }
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     fn record_stopped_chat_result(

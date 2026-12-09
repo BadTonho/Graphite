@@ -3,7 +3,8 @@
 ## Crates
 
 ```
-graphite-app ──► graphite-render     (wgpu + cosmic-text + Window do winit)
+graphite-app ──► vitral              (janela, loop de eventos, chrome nativo)
+           ├─► graphite-render     (wgpu + cosmic-text, desenhado num gpu_surface do Vitral)
            ├─► graphite-text       (buffer com ropey)
            ├─► graphite-workspace  (crate ignore)
            └─► graphite-syntax     (tree-sitter)
@@ -18,7 +19,7 @@ graphite-app ──► graphite-render     (wgpu + cosmic-text + Window do winit
 
 ## Renderização
 
-- **Stack de UI:** UI própria sobre `wgpu` (desenho na GPU) e `cosmic-text` (shaping, fontes, bidi, fallback), com `winit` para janelas e entrada. Escolhida em vez de egui/GPUI/iced por independência, controle de desempenho e licenças limpas.
+- **Stack de UI:** o framework Vitral (`framework/`) é dono da janela, da entrada, da acessibilidade e do chrome nativo; o renderizador do Graphite, sobre `wgpu` (desenho na GPU) e `cosmic-text` (shaping, fontes, bidi, fallback), desenha o editor e os outros motores num `gpu_surface` do Vitral. Veja [Framework de UI](ui-framework.md).
 - **Pipeline:** um único pipeline de quads texturizados. Retângulos amostram um bloco sólido 2×2 reservado no atlas; glifos amostram um atlas de cobertura `R8` preenchido sob demanda por um empacotador de prateleiras.
 - **Cache de texto:** linhas já moldadas são cacheadas por `(texto, tamanho da fonte)`; cada glifo é rasterizado uma vez por `CacheKey`.
 - **Formato da superfície:** não-sRGB quando disponível, para que as cores apareçam como definidas.
@@ -37,11 +38,11 @@ graphite-app ──► graphite-render     (wgpu + cosmic-text + Window do winit
 
 ## Loop de eventos
 
-O loop espera por entrada ou por um evento de uma thread em segundo plano; ele não faz polling. Uma thread que deixa resultados numa fila lida pelo loop (gravação de arquivos, mensagens do adaptador de depuração, mensagens de páginas web) chama `app::wake::request`, que envia um único aviso agrupado. Extension hosts, tarefas, servidores de linguagem e kernels de notebook enviam seus próprios eventos. Enquanto há trabalho em segundo plano, o loop também verifica prazos a cada 250 ms; no Linux, ele processa o GTK a cada 16 ms enquanto uma página web está aberta, já que ali o GTK não tem eventos próprios.
+O loop espera por entrada ou por um evento de uma thread em segundo plano; ele não faz polling. Uma thread que deixa resultados numa fila lida pelo loop (gravação de arquivos, mensagens do adaptador de depuração, mensagens de páginas web) chama `app::wake::request`, que envia um único aviso agrupado. Extension hosts, tarefas, servidores de linguagem e kernels de notebook enviam seus próprios eventos. Enquanto há trabalho em segundo plano, o loop também verifica prazos a cada 250 ms.
 
 ## Plataformas
 
-Windows e Linux; as diferenças de plataforma ficam a cargo de `winit`, `wgpu` e `cosmic-text`.
+Windows e Linux; as diferenças de plataforma ficam a cargo do Vitral, do `wgpu` e do `cosmic-text`.
 
 Nunca duplique uma conexão TCP com `TcpStream::try_clone`. No Windows a cópia é herdável, então todo processo iniciado depois (um terminal, uma tarefa, um kernel de notebook, um comando executado pelo Chat) fica com a conexão, e fechá-la no Graphite não a encerra. Leia e escreva por meio de `&TcpStream`, que implementa `Read` e `Write`, e compartilhe uma conexão entre threads com `Arc<TcpStream>`. Sockets retornados por `TcpListener::accept` e arquivos duplicados com `File::try_clone` não são herdáveis.
 

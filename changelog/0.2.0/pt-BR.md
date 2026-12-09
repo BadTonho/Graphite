@@ -17,14 +17,16 @@
 - Os editores de texto ganham uma barra de rolagem vertical: arraste o indicador ou clique na trilha para percorrer o arquivo. As trilhas de navegação (breadcrumbs) agora são botões: uma pasta ou o arquivo abre a Abertura Rápida naquele caminho, e o símbolo abre a lista de símbolos do editor. Sugestões e correções rápidas podem ser escolhidas com um clique e são anunciadas como listas por leitores de tela, enquanto o editor continua com o teclado.
 - As abas do editor e seus botões de fechar, os botões de uma comparação, os conflitos do editor de mesclagem e os arquivos do diff de vários arquivos são alcançáveis com Tab e acionados com Enter ou Espaço, e leitores de tela os anunciam. Leitores de tela também podem ler o texto exibido em cada terminal e nos painéis de comparação e de mesclagem.
 - Com o chrome nativo, as visualizações de extensões, os editores personalizados, as pré-visualizações de Markdown e de imagens e o README da página de detalhes de uma extensão voltam a ser exibidos. Cada página acompanha sua barra lateral ou editor quando eles se movem e mudam de tamanho, mantém seu estado enquanto está oculta e fica oculta enquanto um menu, seletor ou diálogo está sobre ela. As páginas não são exibidas em sessões Wayland; execute o Graphite sob X11 ou XWayland para vê-las.
+- Leitores de tela leem o editor de texto: ele é anunciado como um campo de texto de várias linhas com o nome do arquivo, com as linhas na tela, o cursor, a seleção e se é somente leitura. Eles podem mover a seleção e ditar texto nele.
 - Saídas de notebook em SVG são desenhadas como imagens, e saídas HTML, como tabelas, aparecem como páginas nas cores do editor, sem scripts e sem carregar nada de fora. Onde páginas não podem ser exibidas, o HTML continua sendo lido como texto.
 
 ## Melhorias
 
-- O Graphite agora roda no runtime do Vitral por padrão. O trabalho em segundo plano chega à janela como antes: resultados da busca de arquivos e da Abertura Rápida, servidores de linguagem, terminais, controle de código-fonte, tarefas, chat, kernels de notebook, atualizações e arquivos abertos pela linha de comando. Sessões de depuração são acompanhadas, o autosave espera seus prazos, e fechar a janela encerra processos, servidores de linguagem e terminais.
+- O Graphite agora roda só no runtime do Vitral; a janela antiga e sua árvore de acessibilidade separada foram removidas. O trabalho em segundo plano chega à janela como antes: resultados da busca de arquivos e da Abertura Rápida, servidores de linguagem, terminais, controle de código-fonte, tarefas, chat, kernels de notebook, atualizações e arquivos abertos pela linha de comando. Sessões de depuração são acompanhadas, o autosave espera seus prazos, e fechar a janela encerra processos, servidores de linguagem e terminais.
 
 - O Graphite Simple não é mais um tema de cores separado: o nome agora seleciona o tema visual embutido, e o arquivo antigo do tema de cores é removido do perfil. Com a paleta escura e nenhum tema selecionado, o Graphite Simple fica ativo e `workbench.colorCustomizations` não altera mais as cores dele.
 - Os itens da Barra de Atividades podem ser alcançados com Tab e abertos com Enter ou Espaço, Shift+F10 abre o menu da barra pelo teclado, e leitores de tela anunciam a barra como uma lista de abas, a visão ativa como selecionada e os botões de configurações e de perfil pelo nome.
+- A lista de candidatos do método de entrada abre ao lado do cursor do editor, em vez de no canto da janela.
 - O seletor de branches do Controle de Código-Fonte (checkout, merge, rebase, excluir) agora abre na mesma caixa de entrada rápida da paleta de comandos, com seleção pelo mouse, pela roda e pelo teclado.
 
 ## Correções
@@ -38,6 +40,12 @@
 - No modo IA com o chrome nativo, os menus e diálogos antigos da barra de título não são mais desenhados uma segunda vez sob os nativos.
 - Os botões do banner de Confiança do Workspace voltaram a funcionar com o chrome nativo.
 - Com o chrome nativo, o ponteiro vira uma seta de redimensionar sobre as bordas das barras laterais, do painel e do Grafo do Controle de Código-Fonte, e continua assim enquanto arrasta.
+- A janela voltou a poder ser redimensionada pelas bordas e cantos.
+- Exibir > Tela Cheia voltou a funcionar.
+- O texto em composição num método de entrada volta a aparecer no editor antes de ser confirmado.
+- Rascunhos recuperados de uma sessão anterior voltam a ser oferecidos para revisão quando o Graphite inicia.
+- As visualizações web que extensões abrem na área do editor voltam a ser exibidas.
+- Mover entre grupos de editores, adicionar cursores acima ou abaixo, o diálogo de ajuda, o editor de mesclagem, os notebooks e o menu de layout agora usam o tamanho real da janela em vez de um tamanho fixo.
 - Com o chrome nativo, arrastar a borda do painel ou do Grafo do Controle de Código-Fonte volta a redimensioná-los, e o terminal acompanha o tamanho do painel.
 - Com o chrome nativo, Page Up e Page Down no Explorador avançam pelas linhas que realmente cabem na barra lateral.
 - Com o chrome nativo, os cliques na visualização de Extensões e nas páginas de detalhes das extensões voltam a funcionar, o seletor de arquivo de **Instalar a partir de VSIX** abre, e os menus da barra de ferramentas do terminal ficam dentro da janela.

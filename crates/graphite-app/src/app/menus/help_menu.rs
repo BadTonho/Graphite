@@ -373,10 +373,7 @@ impl App {
         let Some(modal) = self.help_modal.clone() else {
             return false;
         };
-        let (width, height) = self.gpu.as_ref().map_or((1200.0, 760.0), |g| {
-            let (w, h) = g.renderer.size();
-            (w, h)
-        });
+        let (width, height) = self.viewport_size().unwrap_or((1200.0, 760.0));
         let rect = help_modal_rect(width, height);
         if x < rect.0 || x >= rect.0 + rect.2 || y < rect.1 || y >= rect.1 + rect.3 {
             self.help_modal = None;
@@ -694,75 +691,6 @@ impl App {
             HelpPage::About => "help.about",
         };
         self.t(key).to_owned()
-    }
-    pub(crate) fn help_modal_accessible_label(&self, modal: &HelpModal) -> String {
-        let mut label = format!(
-            "{}. {}",
-            self.help_page_title(modal.page),
-            self.t("help.close_hint")
-        );
-        match modal.page {
-            HelpPage::Welcome => label.push_str(&format!(". {}", self.t("help.welcome_body"))),
-            HelpPage::Playground => {
-                label.push_str(&format!(". {}", self.t("help.playground_body")))
-            }
-            HelpPage::Walkthrough => {
-                let index = modal.walkthrough_step.min(3);
-                label.push_str(&format!(
-                    ". {}. {}",
-                    self.t([
-                        "help.walkthrough.0.title",
-                        "help.walkthrough.1.title",
-                        "help.walkthrough.2.title",
-                        "help.walkthrough.3.title"
-                    ][index]),
-                    self.t([
-                        "help.walkthrough.0.body",
-                        "help.walkthrough.1.body",
-                        "help.walkthrough.2.body",
-                        "help.walkthrough.3.body"
-                    ][index])
-                ));
-            }
-            HelpPage::ReleaseNotes => {
-                for key in [
-                    "help.release.0",
-                    "help.release.1",
-                    "help.release.2",
-                    "help.release.3",
-                ] {
-                    label.push_str(&format!(". {}", self.t(key)));
-                }
-            }
-            HelpPage::KeyboardShortcuts => {
-                label.push_str(&format!(
-                    ". {} {}",
-                    self.t("help.shortcuts_search"),
-                    modal.query
-                ));
-                for (name, keys) in self
-                    .shortcut_reference()
-                    .into_iter()
-                    .filter(|(name, keys)| {
-                        modal.query.is_empty()
-                            || name.to_lowercase().contains(&modal.query.to_lowercase())
-                            || keys.to_lowercase().contains(&modal.query.to_lowercase())
-                    })
-                    .take(12)
-                {
-                    label.push_str(&format!(". {name}, {keys}"));
-                }
-            }
-            HelpPage::DeveloperTools => {
-                label.push_str(&format!(". {}", self.t("help.diagnostics.platform")))
-            }
-            HelpPage::About => label.push_str(&format!(
-                ". Graphite {}. {}",
-                env!("CARGO_PKG_VERSION"),
-                self.t("help.license_mit")
-            )),
-        }
-        label
     }
     pub(crate) fn shortcut_reference(&self) -> Vec<(String, String)> {
         let mut entries = self

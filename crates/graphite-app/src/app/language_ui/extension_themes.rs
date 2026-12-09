@@ -148,9 +148,6 @@ impl App {
             config::resolve_active_theme(&self.profile_root, &workspace, &self.translator)
         {
             Theme::apply_active(theme);
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
-            }
         }
     }
 }

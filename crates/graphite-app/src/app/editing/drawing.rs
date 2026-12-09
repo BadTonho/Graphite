@@ -1,21 +1,8 @@
 use super::*;
 
 impl App {
-    pub(crate) fn draw(&mut self) {
-        let Some(mut gpu) = self.gpu.take() else {
-            return;
-        };
-        self.draw_into_renderer(&mut gpu.renderer);
-        let (w, h) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
-        gpu.accessibility
-            .update_if_active(|| self.grouped_accessibility_tree(w, h, lh));
-        Self::present_workbench_frame(&mut gpu);
-        self.gpu = Some(gpu);
-    }
-
-    /// Draws the complete Graphite workbench frame into `r` without touching the swapchain or
-    /// window handle. Shared by the legacy `winit` loop and the Vitral `gpu_surface` host.
+    /// Draws the complete Graphite workbench frame into `r`, the renderer of the Vitral
+    /// `gpu_surface` the workbench is embedded in.
     pub(crate) fn draw_into_renderer(&mut self, r: &mut Renderer) {
         self.reconcile_ai_review();
         self.refresh_debug_inline_values();
@@ -718,16 +705,6 @@ impl App {
         if !self.vitral_chrome_active {
             self.draw_error_notification(r);
             self.draw_workspace_trust_banner(r);
-        }
-    }
-
-    fn present_workbench_frame(gpu: &mut crate::Gpu) {
-        let r = &mut gpu.renderer;
-        r.set_clear_color(rgb(Theme::color(Theme::BG, 0xffffff)));
-        r.present();
-        // A full glyph or image atlas was emptied: the next frame shows what this one left out.
-        if r.take_redraw_request() {
-            gpu.window.request_redraw();
         }
     }
 }
