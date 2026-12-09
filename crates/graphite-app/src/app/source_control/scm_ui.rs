@@ -2014,6 +2014,72 @@ impl App {
         }
     }
 
+    /// The Process Explorer over the editor area: the processes Graphite runs and how long
+    /// startup took.
+    pub(crate) fn draw_process_explorer(
+        &self,
+        renderer: &mut impl crate::app::paint::Paint,
+        width: f32,
+        height: f32,
+        line_height: f32,
+    ) {
+        let sidebar_width = self.sidebar_width_px();
+        renderer.draw_rect(
+            sidebar_width,
+            line_height,
+            width - sidebar_width,
+            height - line_height * 2.0,
+            rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
+        );
+        renderer.draw_text(
+            self.t("scm.process.title"),
+            sidebar_width + PAD,
+            line_height * 1.2,
+            rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
+        );
+        let process_range = crate::process_explorer::visible_process_range(
+            self.process_metrics.len(),
+            self.process_scroll,
+            9,
+        );
+        for (index, process) in self
+            .process_metrics
+            .get(process_range)
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            let row = format!(
+                "{}  pid {}   {:>5.1}%   {}",
+                process.name,
+                process.pid,
+                process.cpu_percent,
+                crate::process_explorer::format_memory(process.memory_bytes)
+            );
+            renderer.draw_text(
+                &row,
+                sidebar_width + PAD,
+                line_height * (index as f32 + 2.2),
+                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
+            );
+        }
+        let start = self.process_metrics.len().min(9) as f32 + 2.4;
+        renderer.draw_text(
+            self.t("scm.process.startup"),
+            sidebar_width + PAD,
+            line_height * start,
+            rgb(Theme::color(Theme::DIM, 0x616161)),
+        );
+        for (index, metric) in self.startup_metrics.iter().enumerate() {
+            renderer.draw_text(
+                metric,
+                sidebar_width + PAD,
+                line_height * (start + index as f32 + 1.0),
+                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
+            );
+        }
+    }
+
     pub(crate) fn draw_phase4_overlays(
         &self,
         renderer: &mut Renderer,
@@ -2021,7 +2087,6 @@ impl App {
         height: f32,
         line_height: f32,
     ) {
-        let sidebar_width = self.sidebar_width_px();
         // The native chrome draws the outline itself.
         if self.outline_shown() && !self.vitral_chrome_active {
             let outline_width = self.secondary_sidebar_width();
@@ -2094,61 +2159,9 @@ impl App {
         if !self.chat_review_open() {
             self.draw_diff_view(renderer, width, height, line_height);
         }
-        if self.process_panel_visible {
-            renderer.draw_rect(
-                sidebar_width,
-                line_height,
-                width - sidebar_width,
-                height - line_height * 2.0,
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            renderer.draw_text(
-                self.t("scm.process.title"),
-                sidebar_width + PAD,
-                line_height * 1.2,
-                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-            );
-            let process_range = crate::process_explorer::visible_process_range(
-                self.process_metrics.len(),
-                self.process_scroll,
-                9,
-            );
-            for (index, process) in self
-                .process_metrics
-                .get(process_range)
-                .unwrap_or_default()
-                .iter()
-                .enumerate()
-            {
-                let row = format!(
-                    "{}  pid {}   {:>5.1}%   {}",
-                    process.name,
-                    process.pid,
-                    process.cpu_percent,
-                    crate::process_explorer::format_memory(process.memory_bytes)
-                );
-                renderer.draw_text(
-                    &row,
-                    sidebar_width + PAD,
-                    line_height * (index as f32 + 2.2),
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-            let start = self.process_metrics.len().min(9) as f32 + 2.4;
-            renderer.draw_text(
-                self.t("scm.process.startup"),
-                sidebar_width + PAD,
-                line_height * start,
-                rgb(Theme::color(Theme::DIM, 0x616161)),
-            );
-            for (index, metric) in self.startup_metrics.iter().enumerate() {
-                renderer.draw_text(
-                    metric,
-                    sidebar_width + PAD,
-                    line_height * (start + index as f32 + 1.0),
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
+        // The native chrome shows the Process Explorer itself.
+        if self.process_panel_visible && !self.vitral_chrome_active {
+            self.draw_process_explorer(renderer, width, height, line_height);
         }
         if let Some(conflict) = &self.conflict_view {
             renderer.draw_rect(

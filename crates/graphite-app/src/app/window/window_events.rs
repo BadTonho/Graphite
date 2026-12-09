@@ -355,6 +355,200 @@ impl App {
         }
     }
 
+    /// Scrolls what is under the pointer by the wheel's `delta`: a picker, a side bar view, the
+    /// panel, the debugger, an overlay or the editor.
+    pub(crate) fn handle_mouse_wheel(&mut self, delta: MouseScrollDelta) {
+        let lines = match delta {
+            MouseScrollDelta::LineDelta(_, y) => -y * 3.0,
+            MouseScrollDelta::PixelDelta(p) => -(p.y as f32) / 20.0,
+        };
+        if let Some((width, _, lh, _)) = self.viewport_geometry() {
+            let pointer = (self.mouse.x as f32, self.mouse.y as f32);
+            if self.quick_input_scroll(lines, pointer, width, lh) {
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+                return;
+            }
+        }
+        if self.chat_review_open() || (self.ai_mode.is_some() && self.diff_view.is_some()) {
+            let within_diff =
+                self.viewport_geometry()
+                    .is_some_and(|(width, height, line_height, _)| {
+                        self.diff_contains_point(
+                            width,
+                            height,
+                            line_height,
+                            self.mouse.x as f32,
+                            self.mouse.y as f32,
+                        )
+                    });
+            if within_diff {
+                self.scroll_diff(lines.round() as isize);
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+                return;
+            }
+        }
+        if self.handle_chat_wheel(self.mouse.x as f32, self.mouse.y as f32, lines) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.ai_mode.is_some() {
+            self.scroll_ai_panel(delta, lines);
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.settings_editor_scroll(lines) {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.diff_view.is_some() {
+            self.scroll_diff(lines.round() as isize);
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.multi_diff.is_some() {
+            self.multi_diff_scroll_rows(lines.round() as isize);
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        if self.merge_editor.is_some() && self.diff_view.is_none() {
+            self.merge_scroll_rows(lines.round() as isize);
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+            return;
+        }
+        let over_panel = self.terminal_visible
+            && self.view_preferences.panel_visible
+            && self
+                .viewport_geometry()
+                .is_some_and(|(width, height, line_height, _)| {
+                    let panel = self.panel_bounds(width, height, line_height);
+                    (self.mouse.x as f32) >= panel.x
+                        && (self.mouse.x as f32) < panel.x + panel.width
+                        && (self.mouse.y as f32) >= panel.y
+                        && (self.mouse.y as f32) < panel.y + panel.height
+                });
+        let over_process_panel = self.process_panel_visible
+            && self
+                .viewport_geometry()
+                .is_some_and(|(_, height, line_height, _)| {
+                    self.mouse.y as f32 >= line_height
+                        && (self.mouse.y as f32) < height - line_height * 2.0
+                });
+        let (window_width, window_height, line_height) = self
+            .viewport_geometry()
+            .map_or((0.0, 0.0, 20.0), |(width, height, line_height, _)| {
+                (width, height, line_height)
+            });
+        let over_sidebar = !self.zen_mode
+            && self.primary_sidebar_contains(
+                self.mouse.x as f32,
+                self.mouse.y as f32,
+                window_width,
+                window_height,
+                line_height,
+            );
+        let debug_geometry = (self.debug_panel_visible
+            && self.view_preferences.panel_visible
+            && !over_sidebar)
+            .then(|| {
+                let bounds = self.panel_bounds(window_width, window_height, line_height);
+                let inside = (self.mouse.x as f32) >= bounds.x
+                    && (self.mouse.x as f32) < bounds.x + bounds.width
+                    && (self.mouse.y as f32) >= bounds.y
+                    && (self.mouse.y as f32) < bounds.y + bounds.height;
+                inside.then(|| super::debug_panel::DebugPanelGeometry::new(&bounds, line_height))
+            })
+            .flatten();
+        let over_plugins = self.plugins.visible && over_sidebar;
+        let over_scm = self.scm.visible && over_sidebar;
+        if over_scm {
+            let staged = self
+                .scm
+                .snapshot
+                .files
+                .iter()
+                .filter(|file| file.staged)
+                .count();
+            let changed = self
+                .scm
+                .snapshot
+                .files
+                .iter()
+                .filter(|file| file.unstaged || file.untracked || file.conflicted)
+                .count();
+            let total_rows = changed + usize::from(staged > 0) + staged + 1;
+            let visible_rows = self
+                .viewport_geometry()
+                .map_or(1, |(_, height, line_height, _)| {
+                    let line = line_height.max(18.0);
+                    let repo_rows = if self.scm.repositories_collapsed {
+                        2.0
+                    } else {
+                        4.0
+                    };
+                    let visible = (height - line * (repo_rows + 2.50) - line * 1.2) / line;
+                    visible.max(1.0) as usize
+                });
+            let max = total_rows.saturating_sub(visible_rows);
+            let over_graph = !self.scm.graph_collapsed
+                && self
+                    .scm_graph_layout()
+                    .and_then(|layout| layout.graph_divider)
+                    .is_some_and(|divider| self.sidebar_local_y(self.mouse.y as f32) >= divider.y);
+            if over_graph {
+                self.scroll_scm_graph(lines as i32);
+            } else {
+                self.scm.scroll =
+                    (self.scm.scroll as i32 + lines as i32).clamp(0, max as i32) as usize;
+            }
+        } else if over_plugins {
+            self.scroll_plugins(lines as i32);
+        } else if over_sidebar && !self.scm.visible && !self.plugins.visible {
+            let delta_rows = if lines.round() == 0.0 && lines != 0.0 {
+                lines.signum() as isize
+            } else {
+                lines.round() as isize
+            };
+            self.explorer_scroll_by(delta_rows);
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
+            }
+        } else if self.plugins.active_graphite_detail.is_some() {
+            self.scroll_graphite_detail(lines as i32);
+        } else if self.plugins.active_installed_detail.is_some() {
+            self.scroll_installed_detail(lines as i32);
+        } else if let Some(geometry) = debug_geometry {
+            self.debug_panel_scroll(&geometry, self.mouse.x as f32, lines);
+        } else if over_process_panel {
+            let max_scroll = self.process_metrics.len().saturating_sub(9);
+            self.process_scroll =
+                (self.process_scroll as i32 + lines as i32).clamp(0, max_scroll as i32) as usize;
+        } else if over_panel && !self.terminal_problems {
+            if let Some(terminal) = self.terminals.get(self.focused_terminal) {
+                terminal.scroll((lines * 3.0) as i32);
+            }
+        } else if self.active_notebook().is_some() {
+            self.notebook_scroll(lines);
+        } else {
+            self.scroll_workbench_editor(delta, lines);
+        }
+    }
+
     pub(crate) fn scroll_workbench_editor(&mut self, delta: MouseScrollDelta, lines: f32) {
         // A sideways swipe, or the wheel with Shift held, scrolls the text sideways.
         let char_width = self.viewport_char_width().unwrap_or(8.0);
@@ -755,200 +949,7 @@ impl ApplicationHandler<UserEvent> for App {
                 self.handle_mouse_left_released();
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let lines = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => -y * 3.0,
-                    MouseScrollDelta::PixelDelta(p) => -(p.y as f32) / 20.0,
-                };
-                if let Some((width, lh)) = self
-                    .gpu
-                    .as_ref()
-                    .map(|gpu| (gpu.renderer.size().0, gpu.renderer.line_height()))
-                {
-                    let pointer = (self.mouse.x as f32, self.mouse.y as f32);
-                    if self.quick_input_scroll(lines, pointer, width, lh) {
-                        if let Some(gpu) = &self.gpu {
-                            gpu.window.request_redraw();
-                        }
-                        return;
-                    }
-                }
-                if self.chat_review_open() || (self.ai_mode.is_some() && self.diff_view.is_some()) {
-                    let within_diff = self.gpu.as_ref().is_some_and(|gpu| {
-                        let (width, height) = gpu.renderer.size();
-                        self.diff_contains_point(
-                            width,
-                            height,
-                            gpu.renderer.line_height(),
-                            self.mouse.x as f32,
-                            self.mouse.y as f32,
-                        )
-                    });
-                    if within_diff {
-                        self.scroll_diff(lines.round() as isize);
-                        if let Some(gpu) = &self.gpu {
-                            gpu.window.request_redraw();
-                        }
-                        return;
-                    }
-                }
-                if self.handle_chat_wheel(self.mouse.x as f32, self.mouse.y as f32, lines) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.ai_mode.is_some() {
-                    self.scroll_ai_panel(delta, lines);
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.settings_editor_scroll(lines) {
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.diff_view.is_some() {
-                    self.scroll_diff(lines.round() as isize);
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.multi_diff.is_some() {
-                    self.multi_diff_scroll_rows(lines.round() as isize);
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                if self.merge_editor.is_some() && self.diff_view.is_none() {
-                    self.merge_scroll_rows(lines.round() as isize);
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                    return;
-                }
-                let over_panel = self.terminal_visible
-                    && self.view_preferences.panel_visible
-                    && self.gpu.as_ref().is_some_and(|gpu| {
-                        let (width, height) = gpu.renderer.size();
-                        let panel = self.panel_bounds(width, height, gpu.renderer.line_height());
-                        (self.mouse.x as f32) >= panel.x
-                            && (self.mouse.x as f32) < panel.x + panel.width
-                            && (self.mouse.y as f32) >= panel.y
-                            && (self.mouse.y as f32) < panel.y + panel.height
-                    });
-                let over_process_panel = self.process_panel_visible
-                    && self.gpu.as_ref().is_some_and(|gpu| {
-                        let (_, height) = gpu.renderer.size();
-                        self.mouse.y as f32 >= gpu.renderer.line_height()
-                            && (self.mouse.y as f32) < height - gpu.renderer.line_height() * 2.0
-                    });
-                let (window_width, window_height, line_height) =
-                    self.gpu.as_ref().map_or((0.0, 0.0, 20.0), |gpu| {
-                        let (width, height) = gpu.renderer.size();
-                        (width, height, gpu.renderer.line_height())
-                    });
-                let over_sidebar = !self.zen_mode
-                    && self.primary_sidebar_contains(
-                        self.mouse.x as f32,
-                        self.mouse.y as f32,
-                        window_width,
-                        window_height,
-                        line_height,
-                    );
-                let debug_geometry = (self.debug_panel_visible
-                    && self.view_preferences.panel_visible
-                    && !over_sidebar)
-                    .then(|| {
-                        let bounds = self.panel_bounds(window_width, window_height, line_height);
-                        let inside = (self.mouse.x as f32) >= bounds.x
-                            && (self.mouse.x as f32) < bounds.x + bounds.width
-                            && (self.mouse.y as f32) >= bounds.y
-                            && (self.mouse.y as f32) < bounds.y + bounds.height;
-                        inside.then(|| {
-                            super::debug_panel::DebugPanelGeometry::new(&bounds, line_height)
-                        })
-                    })
-                    .flatten();
-                let over_plugins = self.plugins.visible && over_sidebar;
-                let over_scm = self.scm.visible && over_sidebar;
-                if over_scm {
-                    let staged = self
-                        .scm
-                        .snapshot
-                        .files
-                        .iter()
-                        .filter(|file| file.staged)
-                        .count();
-                    let changed = self
-                        .scm
-                        .snapshot
-                        .files
-                        .iter()
-                        .filter(|file| file.unstaged || file.untracked || file.conflicted)
-                        .count();
-                    let total_rows = changed + usize::from(staged > 0) + staged + 1;
-                    let visible_rows = self.gpu.as_ref().map_or(1, |gpu| {
-                        let line = gpu.renderer.line_height().max(18.0);
-                        let repo_rows = if self.scm.repositories_collapsed {
-                            2.0
-                        } else {
-                            4.0
-                        };
-                        let visible =
-                            (gpu.renderer.size().1 - line * (repo_rows + 2.50) - line * 1.2) / line;
-                        visible.max(1.0) as usize
-                    });
-                    let max = total_rows.saturating_sub(visible_rows);
-                    let over_graph = !self.scm.graph_collapsed
-                        && self
-                            .scm_graph_layout()
-                            .and_then(|layout| layout.graph_divider)
-                            .is_some_and(|divider| {
-                                self.sidebar_local_y(self.mouse.y as f32) >= divider.y
-                            });
-                    if over_graph {
-                        self.scroll_scm_graph(lines as i32);
-                    } else {
-                        self.scm.scroll =
-                            (self.scm.scroll as i32 + lines as i32).clamp(0, max as i32) as usize;
-                    }
-                } else if over_plugins {
-                    self.scroll_plugins(lines as i32);
-                } else if over_sidebar && !self.scm.visible && !self.plugins.visible {
-                    let delta_rows = if lines.round() == 0.0 && lines != 0.0 {
-                        lines.signum() as isize
-                    } else {
-                        lines.round() as isize
-                    };
-                    self.explorer_scroll_by(delta_rows);
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
-                } else if self.plugins.active_graphite_detail.is_some() {
-                    self.scroll_graphite_detail(lines as i32);
-                } else if self.plugins.active_installed_detail.is_some() {
-                    self.scroll_installed_detail(lines as i32);
-                } else if let Some(geometry) = debug_geometry {
-                    self.debug_panel_scroll(&geometry, self.mouse.x as f32, lines);
-                } else if over_process_panel {
-                    let max_scroll = self.process_metrics.len().saturating_sub(9);
-                    self.process_scroll = (self.process_scroll as i32 + lines as i32)
-                        .clamp(0, max_scroll as i32)
-                        as usize;
-                } else if over_panel && !self.terminal_problems {
-                    if let Some(terminal) = self.terminals.get(self.focused_terminal) {
-                        terminal.scroll((lines * 3.0) as i32);
-                    }
-                } else if self.active_notebook().is_some() {
-                    self.notebook_scroll(lines);
-                } else {
-                    self.scroll_workbench_editor(delta, lines);
-                }
+                self.handle_mouse_wheel(delta);
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 self.handle_app_key_press(&AppKeyEvent::from(&event));

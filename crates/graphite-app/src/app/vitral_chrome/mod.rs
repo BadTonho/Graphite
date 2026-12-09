@@ -24,6 +24,7 @@ pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
 use crate::app::command_system::quick_input_view::QuickInputView;
+use crate::app::debug_ui::debug_native::DebugInputView;
 use crate::app::editing::hover_popup::HoverPopupView;
 use crate::app::editing::outline_view::OutlineView;
 use crate::app::error_notification::ErrorNoticeView;
@@ -127,6 +128,10 @@ pub(crate) struct ChromeState {
     pub bottom_panel: Signal<Option<PaintedView>>,
     /// The debugger, Test Explorer or ports panel, while one covers the bottom panel.
     pub tool_panel: Signal<Option<PaintedView>>,
+    /// The debug console input, while the debug panel is open.
+    pub debug_input: Signal<Option<DebugInputView>>,
+    /// The Process Explorer, while it is open.
+    pub process_explorer: Signal<Option<PaintedView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -171,6 +176,8 @@ impl ChromeState {
             project_search: signal(None),
             bottom_panel: signal(None),
             tool_panel: signal(None),
+            debug_input: signal(None),
+            process_explorer: signal(None),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -267,6 +274,8 @@ impl ChromeState {
             set_if_changed(self.project_search, app.project_search_view());
             set_if_changed(self.bottom_panel, app.bottom_panel_view());
             set_if_changed(self.tool_panel, app.phase6_panel_view());
+            set_if_changed(self.debug_input, app.debug_input_view());
+            set_if_changed(self.process_explorer, app.process_explorer_view());
             set_if_changed(self.scale, scale);
         });
     }
@@ -320,6 +329,7 @@ pub(crate) fn build_workbench_shell(
             extensions::build_extensions(Rc::clone(&app), chrome.clone(), surface).into_element(),
             panel::build_bottom_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
             panel::build_tool_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            panel::build_process_explorer(Rc::clone(&app), chrome.clone(), surface).into_element(),
             search::build_find_bar(Rc::clone(&app), chrome.clone(), surface).into_element(),
             search::build_project_search(Rc::clone(&app), chrome.clone(), surface).into_element(),
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface)

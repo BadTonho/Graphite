@@ -34,6 +34,20 @@ fn at(x: f32, y: f32, element: Element) -> Element {
     })
 }
 
+/// `element`, placed relative to the list, shown only inside `clip`, in physical pixels.
+fn clipped(element: Element, [left, top, right, bottom]: [f32; 4], scale: f32) -> Element {
+    // The element keeps its place: a layer moves it back by the frame's own corner.
+    let inner = at(-left / scale, -top / scale, container(element));
+    at(
+        left / scale,
+        top / scale,
+        container(inner)
+            .width(Length::Px(((right - left) / scale).max(0.0)))
+            .height(Length::Px(((bottom - top) / scale).max(0.0)))
+            .clip(),
+    )
+}
+
 /// One canvas for a run of rectangles, in the list's physical pixels.
 fn rectangles(rects: Vec<(Rect, Color)>, scale: f32) -> Element {
     canvas(move |painter: &mut Painter, _: Size| {
@@ -65,7 +79,13 @@ fn drawing(view: &PaintedView) -> Vec<Element> {
     let line = view.list.line_height / scale;
     let mut layers = Vec::new();
     let mut run: Vec<(Rect, Color)> = Vec::new();
+    let mut clip: Option<[f32; 4]> = None;
     for op in &view.list.ops {
+        if let DrawOp::Clip(next) = op {
+            // Rectangles are already cut to it.
+            clip = *next;
+            continue;
+        }
         if let DrawOp::Rect {
             x,
             y,
@@ -143,7 +163,11 @@ fn drawing(view: &PaintedView) -> Vec<Element> {
                 ),
                 None => continue,
             },
-            DrawOp::Rect { .. } => continue,
+            DrawOp::Rect { .. } | DrawOp::Clip(_) => continue,
+        };
+        let element = match clip {
+            Some(clip) => clipped(element, clip, scale),
+            None => element,
         };
         layers.push(element.pointer_transparent());
     }

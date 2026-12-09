@@ -475,8 +475,9 @@ pub(crate) fn wheel_scrolled(app: &mut crate::App, (px, py): (f32, f32), event: 
     let scale = app.sidebar_scale_factor.max(0.5);
     app.modifiers = vitral_modifiers_to_winit(event.modifiers);
     app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
-    let (delta, lines) = vitral_scroll_to_winit(event.delta, scale);
-    app.scroll_workbench_editor(delta, lines);
+    let (delta, _) = vitral_scroll_to_winit(event.delta, scale);
+    // Graphite scrolls what is under the pointer, as the wheel over its own window does.
+    app.handle_mouse_wheel(delta);
 }
 
 /// Shows `shape`, Graphite's pointer shape, over the viewport.

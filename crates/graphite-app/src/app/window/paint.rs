@@ -169,6 +169,9 @@ pub(crate) enum DrawOp {
         width: f32,
         height: f32,
     },
+    /// What follows shows only inside `[left, top, right, bottom]`, or everywhere when absent.
+    /// Rectangles are cut to it as they are recorded.
+    Clip(Option<[f32; 4]>),
 }
 
 impl PartialEq for DrawOp {
@@ -248,6 +251,7 @@ impl PartialEq for DrawOp {
                     height: h2,
                 },
             ) => (image.id, x, y, width, height) == (i2.id, x2, y2, w2, h2),
+            (Clip(a), Clip(b)) => a == b,
             _ => false,
         }
     }
@@ -264,6 +268,8 @@ pub(crate) struct DrawList {
     pub char_width: f32,
     /// The size the view is drawn for, in its own coordinates.
     pub size: (f32, f32),
+    /// The clip in force, from the list's corner.
+    clip: Option<[f32; 4]>,
 }
 
 impl DrawList {
@@ -280,6 +286,7 @@ impl DrawList {
             line_height,
             char_width,
             size,
+            clip: None,
         }
     }
 
@@ -305,7 +312,18 @@ impl Paint for DrawList {
         if width <= 0.0 || height <= 0.0 || color[3] <= 0.0 {
             return;
         }
-        let (x, y) = self.at(x, y);
+        let (mut x, mut y) = self.at(x, y);
+        let (mut width, mut height) = (width, height);
+        if let Some([left, top, right, bottom]) = self.clip {
+            let (x2, y2) = ((x + width).min(right), (y + height).min(bottom));
+            x = x.max(left);
+            y = y.max(top);
+            width = x2 - x;
+            height = y2 - y;
+            if width <= 0.0 || height <= 0.0 {
+                return;
+            }
+        }
         self.ops.push(DrawOp::Rect {
             x,
             y,
@@ -388,6 +406,18 @@ impl Paint for DrawList {
         self.size
     }
 
+    fn set_clip(&mut self, clip: Option<[f32; 4]>) {
+        let clip = clip.map(|[left, top, right, bottom]| {
+            let (left, top) = self.at(left, top);
+            let (right, bottom) = self.at(right, bottom);
+            [left, top, right, bottom]
+        });
+        if clip != self.clip {
+            self.clip = clip;
+            self.ops.push(DrawOp::Clip(clip));
+        }
+    }
+
     fn region(&mut self, region: PaintRegion) {
         if region.width <= 0.0 || region.height <= 0.0 {
             return;
@@ -401,6 +431,26 @@ impl Paint for DrawList {
 mod tests {
     use super::*;
     use graphite_render::rgb;
+
+    #[test]
+    fn a_clip_cuts_rectangles_and_is_recorded_for_the_rest() {
+        let mut list = DrawList::new((10.0, 10.0), (300.0, 400.0), 18.0, 8.0);
+        list.set_clip(Some([20.0, 20.0, 60.0, 60.0]));
+        list.draw_rect(0.0, 30.0, 100.0, 10.0, rgb(0xff0000));
+        list.draw_rect(80.0, 30.0, 10.0, 10.0, rgb(0xff0000));
+        list.draw_text("cut", 15.0, 30.0, rgb(0xffffff));
+        list.set_clip(None);
+        assert_eq!(list.ops[0], DrawOp::Clip(Some([10.0, 10.0, 50.0, 50.0])));
+        assert!(matches!(
+            list.ops[1],
+            DrawOp::Rect { x, width, .. } if x == 10.0 && width == 40.0
+        ));
+        assert!(
+            matches!(list.ops[2], DrawOp::Text { .. }),
+            "the outside rect is dropped"
+        );
+        assert_eq!(list.ops[3], DrawOp::Clip(None));
+    }
 
     #[test]
     fn a_draw_list_records_calls_from_its_origin_and_skips_what_shows_nothing() {

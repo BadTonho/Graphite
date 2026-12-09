@@ -100,9 +100,6 @@ impl App {
                 label,
             });
         };
-        if self.debug_panel_visible {
-            return;
-        }
         if self.tests_visible {
             for (index, (_, item)) in self
                 .listed_tests()
@@ -154,12 +151,65 @@ impl App {
         }
         let mut list = DrawList::new((bounds.x, top), (width, height), lh, cw);
         self.draw_phase6_panel(&mut list, width, height, lh);
-        self.phase6_regions(&mut list, &bounds, lh);
+        if self.debug_panel_visible {
+            self.debug_regions(&mut list, &bounds, lh, cw);
+        } else {
+            self.phase6_regions(&mut list, &bounds, lh);
+        }
         Some(PaintedView {
             rect: ChromeRect::from_physical(
                 (bounds.x, top, bounds.width, bounds.height - RESIZE_GRIP),
                 scale,
             ),
+            scale,
+            list,
+        })
+    }
+
+    /// The Process Explorer for the native chrome, while it is open, with each process marked
+    /// as a row.
+    pub(crate) fn process_explorer_view(&self) -> Option<PaintedView> {
+        if !self.process_panel_visible {
+            return None;
+        }
+        let (width, height, lh, cw) = self.viewport_geometry()?;
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let left = self.sidebar_width_px();
+        let (view_width, view_height) = (width - left, height - lh * 2.0);
+        if view_width <= 0.0 || view_height <= 0.0 {
+            return None;
+        }
+        let mut list = DrawList::new((left, lh), (width, height), lh, cw);
+        self.draw_process_explorer(&mut list, width, height, lh);
+        let range = crate::process_explorer::visible_process_range(
+            self.process_metrics.len(),
+            self.process_scroll,
+            9,
+        );
+        for (index, process) in self
+            .process_metrics
+            .get(range)
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            list.region(PaintRegion {
+                x: left,
+                y: lh * (index as f32 + 2.2),
+                width: view_width,
+                height: lh,
+                role: RegionRole::Row { selected: false },
+                label: format!(
+                    "{}, pid {}, {:.1}%, {}",
+                    process.name,
+                    process.pid,
+                    process.cpu_percent,
+                    crate::process_explorer::format_memory(process.memory_bytes)
+                ),
+            });
+        }
+        Some(PaintedView {
+            rect: ChromeRect::from_physical((left, lh, view_width, view_height), scale),
             scale,
             list,
         })
@@ -364,5 +414,33 @@ mod tests {
             .texts()
             .iter()
             .any(|text| text.starts_with("Test Explorer")));
+    }
+
+    #[test]
+    fn the_process_explorer_lists_processes_and_the_wheel_scrolls_it_without_the_old_window() {
+        let dir = TempDir::new();
+        let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
+        app.vitral_chrome_active = true;
+        app.sidebar_scale_factor = 1.0;
+        app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
+        assert!(app.process_explorer_view().is_none());
+        app.process_panel_visible = true;
+        app.process_metrics = (0..20)
+            .map(|pid| crate::process_explorer::ProcessMetric {
+                pid,
+                name: format!("worker-{pid}"),
+                cpu_percent: 1.5,
+                memory_bytes: 4096,
+            })
+            .collect();
+        let view = app.process_explorer_view().expect("the Process Explorer");
+        assert_eq!(view.list.regions.len(), 9);
+        assert!(view.list.regions[0].label.starts_with("worker-0, pid 0"));
+
+        app.mouse = winit::dpi::PhysicalPosition::new(500.0, 100.0);
+        app.handle_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -1.0));
+        assert_eq!(app.process_scroll, 3, "the wheel scrolls the list under it");
+        let view = app.process_explorer_view().unwrap();
+        assert!(view.list.regions[0].label.starts_with("worker-3"));
     }
 }
