@@ -121,11 +121,7 @@ pub(crate) fn draw_line_diagnostic_squiggles(
 }
 
 pub(crate) fn spans_for(cache: &Option<HighlightCache>, line: usize) -> &[Span] {
-    cache
-        .as_ref()
-        .and_then(|c| c.lines.get(line))
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
+    cache.as_ref().map(|c| c.spans(line)).unwrap_or(&[])
 }
 
 /// Draws one line, coloring runs of characters by their highlight class.

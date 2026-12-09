@@ -153,7 +153,7 @@ impl App {
                     language: Language::from_path(path.ok_or("missing document path")?),
                     highlights: None,
                     sticky_headers_cache: None,
-                    highlighter: IncrementalHighlighter::new(),
+                    syntax: DocumentSyntax::new(),
                     bracket_depths: Default::default(),
                     diagnostics: Vec::new(),
                     inlay_hints: Vec::new(),

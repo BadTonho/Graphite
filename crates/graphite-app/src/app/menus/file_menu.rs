@@ -76,7 +76,7 @@ impl App {
             language: None,
             highlights: None,
             sticky_headers_cache: None,
-            highlighter: IncrementalHighlighter::new(),
+            syntax: DocumentSyntax::new(),
             bracket_depths: Default::default(),
             diagnostics: Vec::new(),
             inlay_hints: Vec::new(),

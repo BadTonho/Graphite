@@ -43,7 +43,8 @@ impl App {
     /// commands. Returns whether the workbench must be drawn again and when the loop must run
     /// again on its own.
     pub(crate) fn background_tick(&mut self, now: std::time::Instant) -> BackgroundTick {
-        let mut redraw = self.saving.pending();
+        // A highlight the syntax thread finished after its frame was drawn.
+        let mut redraw = self.saving.pending() || self.syntax_results_pending();
         self.poll_saves(now);
         self.autosave_tick();
         self.collect_closed_documents();

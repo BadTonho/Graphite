@@ -30,6 +30,7 @@
 - O seletor de branches do Controle de Código-Fonte (checkout, merge, rebase, excluir) agora abre na mesma caixa de entrada rápida da paleta de comandos, com seleção pelo mouse, pela roda e pelo teclado.
 - Digitar em arquivos grandes ficou muito mais rápido: uma tecla não copia mais o texto inteiro quando nenhum servidor de linguagem, extensão ou JSON schema precisa dele, e o realce de sintaxe é calculado só para as linhas na tela. Num arquivo de 100.000 linhas, o tratamento da tecla caiu de cerca de 12 ms para cerca de 0,1 ms, e uma edição dentro de uma função longa não realça mais a função inteira de novo.
 - Arquivos grandes abrem mais rápido: só as linhas na tela são realçadas quando o arquivo abre, e as outras conforme a rolagem chega a elas.
+- O realce de sintaxe roda em threads de fundo, então digitar e abrir um arquivo grande não esperam mais o parse do arquivo: o texto aparece na hora e as cores vêm um instante depois. Arquivos pequenos continuam coloridos antes de o quadro ser desenhado.
 - O Graphite inicia mais rápido, cerca de três quartos de segundo no Windows: a procura pelos servidores de linguagem embutidos lista cada pasta do `PATH` uma vez, em vez de testar cada nome de arquivo possível.
 
 ## Correções

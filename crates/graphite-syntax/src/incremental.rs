@@ -22,31 +22,78 @@ impl Default for IncrementalHighlighter {
         Self::new()
     }
 }
+/// A syntax tree with the text it was parsed from, for queries away from the highlighter: cheap
+/// to clone, and readable on one thread while the highlighter parses newer text on another.
+#[derive(Clone)]
+pub struct SyntaxSnapshot {
+    tree: Tree,
+    source: Rope,
+}
+
+impl SyntaxSnapshot {
+    /// The text the tree was parsed from.
+    pub fn source(&self) -> &Rope {
+        &self.source
+    }
+
+    /// Syntax-node byte ranges from the innermost named node to the root.
+    pub fn selection_ranges(&self, start: usize, end: usize) -> Vec<std::ops::Range<usize>> {
+        selection_ranges_in(&self.tree, start, end)
+    }
+
+    /// The declarations that enclose `line`, outermost first.
+    pub fn enclosing_scopes(&self, line: usize) -> Vec<ScopeHeader> {
+        crate::enclosing_scopes_in(&self.tree, line, |row| {
+            self.source.get_line(row).map(|text| text.to_string())
+        })
+    }
+
+    /// Every declaration in source order.
+    pub fn declarations(&self) -> Vec<ScopeHeader> {
+        crate::declarations_in(&self.tree, |row| {
+            self.source.get_line(row).map(|text| text.to_string())
+        })
+    }
+}
+
+fn selection_ranges_in(tree: &Tree, start: usize, end: usize) -> Vec<std::ops::Range<usize>> {
+    let root = tree.root_node();
+    if start > root.end_byte() || end > root.end_byte() {
+        return Vec::new();
+    }
+    let mut node = root.descendant_for_byte_range(start, end).unwrap_or(root);
+    let mut result = Vec::new();
+    loop {
+        let range = node.byte_range();
+        if node.is_named()
+            && range.start <= start
+            && range.end >= end
+            && result.last() != Some(&range)
+        {
+            result.push(range);
+        }
+        let Some(parent) = node.parent() else { break };
+        node = parent;
+    }
+    result
+}
+
 impl IncrementalHighlighter {
     /// Syntax-node byte ranges from the innermost named node to the root.
     pub fn selection_ranges(&self, start: usize, end: usize) -> Vec<std::ops::Range<usize>> {
-        let Some(tree) = &self.tree else {
-            return Vec::new();
-        };
-        let root = tree.root_node();
-        if start > root.end_byte() || end > root.end_byte() {
-            return Vec::new();
-        }
-        let mut node = root.descendant_for_byte_range(start, end).unwrap_or(root);
-        let mut result = Vec::new();
-        loop {
-            let range = node.byte_range();
-            if node.is_named()
-                && range.start <= start
-                && range.end >= end
-                && result.last() != Some(&range)
-            {
-                result.push(range);
-            }
-            let Some(parent) = node.parent() else { break };
-            node = parent;
-        }
-        result
+        self.tree
+            .as_ref()
+            .map(|tree| selection_ranges_in(tree, start, end))
+            .unwrap_or_default()
+    }
+
+    /// The current syntax tree with `source`, which must be the text last passed to
+    /// [`Self::update`]; `None` when nothing was parsed yet.
+    pub fn snapshot(&self, source: &Rope) -> Option<SyntaxSnapshot> {
+        Some(SyntaxSnapshot {
+            tree: self.tree.clone()?,
+            source: source.clone(),
+        })
     }
 
     /// The declarations that enclose `line`, outermost first, from the current syntax tree.

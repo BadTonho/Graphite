@@ -31,6 +31,7 @@ graphite-app ──► vitral              (janela, loop de eventos, chrome nati
 - Documentos usam chaves estáveis e compartilham texto/histórico entre views. Cada view mantém exclusivamente seleções, scroll, composição IME e navegação da seleção. Sessões de edição por empréstimo remapeiam as demais views e sincronizam o LSP; undo/redo preservam o foco. Consulte [Documento e view](document-view.md). A verificação nativa de UI/GPU está pendente no Windows e no Linux.
 - O mapeamento de linhas visuais calcula quebras e converte posições de caracteres Unicode e colunas do ponteiro sem alterar o documento. A renderização, o ponteiro e o movimento vertical do cursor usam esse mapeamento quando a quebra está ativa; a verificação interativa permanece pendente.
 - `graphite-syntax` oferece parsing incremental do tree-sitter sobre blocos da Rope e um mecanismo para o documento completo; ambos devolvem spans por linha (intervalos de bytes) com uma `Class` semântica. O realce incremental mantém a árvore sintática em dia a cada mudança (`update`), mas só consulta os spans das linhas pedidas (`highlight_rows`); as linhas que uma mudança pode ter afetado ficam desatualizadas até serem mostradas. O app pede as linhas que suas views mostram, então abrir ou editar um arquivo grande custa o parse mais as linhas na tela, não o documento inteiro. O app mapeia classes para cores.
+- O parse roda fora do laço de eventos (`documents/syntax_worker.rs`): o realce de cada documento fica atrás de um `DocumentSyntax`, que envia cada nova revisão, com suas mudanças, a um pequeno pool de threads de fundo. Os trabalhos de um documento rodam um por vez e em ordem, e as mudanças enviadas enquanto um roda se juntam ao próximo. Um quadro espera até 8 ms pelo resultado, então um arquivo pequeno é desenhado com as cores novas na hora; um grande é desenhado com as cores anteriores, deslocadas com as linhas inseridas e removidas, até o resultado acordar o laço de eventos. As linhas que entram na tela por rolagem enquanto a árvore está em dia são realçadas no próprio laço de eventos, na hora. Os recursos que leem a árvore sintática (sticky scroll, breadcrumbs, outline, Ir para Símbolo) usam o snapshot da árvore do último parse; a seleção inteligente espera a árvore do texto atual.
 
 ## Comandos
 
@@ -48,8 +49,8 @@ Nunca duplique uma conexão TCP com `TcpStream::try_clone`. No Windows a cópia 
 
 ## Limitações conhecidas
 
-- O parse incremental do tree-sitter e seus intervalos alterados percorrem todos os filhos de um nó, então uma edição dentro de um item muito longo (uma função de dezenas de milhares de instruções) ainda custa cerca de 0,1 s.
-- O realce roda no laço de eventos, então num arquivo de cerca de 100.000 linhas cada edição ainda espera o parse incremental (cerca de 60 ms na auditoria de performance).
+- O parse incremental do tree-sitter e seus intervalos alterados percorrem todos os filhos de um nó, então, depois de uma edição dentro de um item muito longo (uma função de dezenas de milhares de instruções), as cores novas levam cerca de 0,1 s para aparecer.
+- Num arquivo de cerca de 100.000 linhas o parse incremental leva cerca de 60 ms, então, por alguns quadros depois de cada edição, as linhas editadas mantêm as cores anteriores.
 - No Windows, cerca de 1,4 s da partida passam entre a inicialização do próprio Graphite e o primeiro quadro, dentro da preparação da janela e da GPU no framework; isso foi medido, mas ainda não detalhado.
 - O cache de glifos nunca é limpo.
 - Glifos coloridos (emoji) são desenhados como máscaras de alpha.

@@ -165,8 +165,9 @@ impl App {
                 .min(buffer.len_chars());
             let line = buffer.rope().char_to_line(cursor);
             let scopes = tab
-                .highlighter
-                .enclosing_scopes(buffer.rope(), line)
+                .syntax
+                .snapshot()
+                .map(|(_, tree)| tree.enclosing_scopes(line))
                 .unwrap_or_default();
             if let Some(symbol) = scopes.last() {
                 crumbs.push(Crumb {

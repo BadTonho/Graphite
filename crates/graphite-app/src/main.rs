@@ -42,7 +42,7 @@ mod notebook;
 mod test_support;
 
 use graphite_render::{rgb, Color, Renderer};
-use graphite_syntax::{Class, IncrementalHighlighter, Language, Span, TextEdit};
+use graphite_syntax::{Class, Language, Span, TextEdit};
 use graphite_text::Buffer;
 use graphite_workspace::SearchResult;
 use graphite_workspace::Workspace;
@@ -66,12 +66,7 @@ const ACTIVITY_BAR_WIDTH: f32 = 48.0;
 const SIDEBAR_WIDTH: f32 = ACTIVITY_BAR_WIDTH + 260.0;
 const PAD: f32 = 8.0;
 
-/// Cached highlight result for the currently open buffer revision.
-struct HighlightCache {
-    revision: u64,
-    /// Shared with the document's highlighter, which updates it in place on the next edit.
-    lines: std::sync::Arc<Vec<Vec<Span>>>,
-}
+use documents::syntax_worker::{DocumentSyntax, HighlightCache};
 
 use graphite_core_api::DocumentId;
 
@@ -623,7 +618,7 @@ impl App {
                     language: None,
                     highlights: None,
                     sticky_headers_cache: None,
-                    highlighter: IncrementalHighlighter::new(),
+                    syntax: DocumentSyntax::new(),
                     bracket_depths: Default::default(),
                     diagnostics: Vec::new(),
                     inlay_hints: Vec::new(),
@@ -1104,6 +1099,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use graphite_syntax::IncrementalHighlighter;
     use std::fs;
 
     #[test]

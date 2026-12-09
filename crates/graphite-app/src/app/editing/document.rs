@@ -1,4 +1,28 @@
 use super::*;
+use crate::documents::syntax_worker::MovedRows;
+use std::time::Duration;
+
+/// How long a frame waits for the syntax thread before it is drawn with the previous colors:
+/// long enough for a small file, short beside a frame. Tests wait for every highlight.
+const HIGHLIGHT_WAIT: Duration = if cfg!(test) {
+    Duration::from_secs(10)
+} else {
+    Duration::from_millis(8)
+};
+
+/// How the rows of the text at `revision` moved with the changes made since, oldest first.
+fn moved_since(buffer: &Buffer, revision: u64) -> Vec<MovedRows> {
+    buffer
+        .changes_since(revision)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|c| MovedRows {
+            start: c.start_row,
+            old_end: c.old_end_row,
+            new_end: c.new_end_row,
+        })
+        .collect()
+}
 
 impl App {
     /// Brings the active document's syntax tree up to date and highlights the rows on screen.
@@ -7,6 +31,18 @@ impl App {
     }
 
     pub(crate) fn refresh_document_highlights(&mut self, document: DocumentId) {
+        self.refresh_document_highlights_within(document, HIGHLIGHT_WAIT);
+    }
+
+    /// Brings the document's highlights and syntax tree up to the current text, waiting as long
+    /// as it takes. For commands that read the syntax tree of the text as it is now.
+    pub(crate) fn finish_document_highlights(&mut self, document: DocumentId) {
+        self.refresh_document_highlights_within(document, Duration::from_secs(10));
+    }
+
+    /// Sends the document's changes to the syntax thread and shows the newest highlight it
+    /// finished within `budget`; the rows on screen are highlighted, the others when shown.
+    fn refresh_document_highlights_within(&mut self, document: DocumentId, budget: Duration) {
         let tab = &mut self.documents[document];
         let Some(lang) = tab.language else {
             // Not a language tree-sitter knows: an extension may contribute a grammar for it.
@@ -14,33 +50,10 @@ impl App {
             return;
         };
         let revision = tab.buffer.revision();
-        let current = tab
-            .highlights
-            .as_ref()
-            .is_some_and(|h| h.revision == revision);
-        if !current {
-            self.update_document_syntax(document, lang);
-        }
-        // Only the rows on screen are highlighted; the others wait until they are shown.
-        let wanted = self.shown_rows(document);
-        let tab = &mut self.documents[document];
-        // Dropping the previous copy first lets the highlighter update its rows in place.
-        tab.highlights = None;
-        let lines = tab.highlighter.highlight_rows(tab.buffer.rope(), &wanted);
-        tab.highlights = Some(HighlightCache { revision, lines });
-    }
-
-    /// Brings the document's syntax tree up to date with its text, replaying every change since
-    /// the last update.
-    fn update_document_syntax(&mut self, document: DocumentId, lang: Language) {
-        let tab = &mut self.documents[document];
-        // Every change since the last highlight, replayed on the syntax tree; `None` (no earlier
-        // highlight, or changes no longer known) highlights from scratch.
-        let edits: Option<Vec<TextEdit>> = tab
-            .highlights
-            .as_ref()
-            .and_then(|h| tab.buffer.changes_since(h.revision))
-            .map(|changes| {
+        // Every change since the text last sent, replayed on the syntax tree; `None` (nothing
+        // sent yet, or changes no longer known) parses from scratch.
+        let edits = match tab.syntax.sent_revision() {
+            Some(sent) if sent != revision => tab.buffer.changes_since(sent).map(|changes| {
                 changes
                     .into_iter()
                     .map(|c| TextEdit {
@@ -52,11 +65,38 @@ impl App {
                         new_end_position: (c.new_end_row, c.new_end_column),
                     })
                     .collect()
-            });
-        // Dropping the previous copy first lets the highlighter update its lines in place.
-        tab.highlights = None;
-        tab.highlighter
-            .update(lang, tab.buffer.rope(), edits.as_deref());
+            }),
+            _ => None,
+        };
+        let wanted = self.shown_rows(document);
+        let tab = &mut self.documents[document];
+        // Holding no copy of the rows lets the highlighter update them in place.
+        let shown = tab.highlights.take();
+        let finished =
+            tab.syntax
+                .highlight(revision, tab.buffer.rope(), lang, edits, wanted, budget);
+        tab.highlights = match finished {
+            Some(done) => {
+                // An older highlight is shown with its rows moved to where they are now.
+                Some(HighlightCache {
+                    revision: done.revision,
+                    lines: done.lines,
+                    moved: moved_since(&tab.buffer, done.revision),
+                })
+            }
+            None => shown.map(|mut cache| {
+                // Rows of the text shown move with the changes made since.
+                cache.moved = moved_since(&tab.buffer, cache.revision);
+                cache
+            }),
+        };
+    }
+
+    /// Whether a document's highlight finished on the syntax thread and waits to be shown.
+    pub(crate) fn syntax_results_pending(&self) -> bool {
+        self.documents
+            .iter()
+            .any(|document| document.syntax.has_result())
     }
 
     /// The rows of `document` that its views can show: a window's height of lines from each
@@ -183,7 +223,7 @@ impl App {
                     language: Language::from_path(&path),
                     highlights: None,
                     sticky_headers_cache: None,
-                    highlighter: IncrementalHighlighter::new(),
+                    syntax: DocumentSyntax::new(),
                     bracket_depths: Default::default(),
                     diagnostics: Vec::new(),
                     inlay_hints: Vec::new(),
@@ -301,7 +341,7 @@ impl App {
             };
             tab.highlights = None;
             tab.sticky_headers_cache = None;
-            tab.highlighter = IncrementalHighlighter::new();
+            tab.syntax = DocumentSyntax::new();
             tab.diagnostics.clear();
             tab.inlay_hints.clear();
             tab.inlay_revision = None;

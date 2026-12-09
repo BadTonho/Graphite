@@ -237,13 +237,11 @@ impl App {
         let rope = document.buffer.rope();
         let tab = document.indentation.tab_size.max(1);
         // The highlighter's tree is reused when it matches the text; otherwise parse once.
-        let tree_is_current = document
-            .highlights
-            .as_ref()
-            .is_some_and(|highlights| highlights.revision == document.buffer.revision());
-        let headers = tree_is_current
-            .then(|| document.highlighter.declarations(rope))
-            .flatten()
+        let headers = document
+            .syntax
+            .snapshot()
+            .filter(|(revision, _)| *revision == document.buffer.revision())
+            .map(|(_, tree)| tree.declarations())
             .unwrap_or_else(|| graphite_syntax::declaration_headers(language, &rope.to_string()));
         headers
             .into_iter()

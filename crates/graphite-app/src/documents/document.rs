@@ -1,12 +1,14 @@
 //! Shared document data; no cursor, selection, scroll or other view state.
-use super::{file_format, Buffer, HighlightCache, IncrementalHighlighter, Language};
+use super::syntax_worker::DocumentSyntax;
+use super::{file_format, Buffer, HighlightCache, Language};
 
 pub(crate) struct Document {
     pub(crate) buffer: Buffer,
     pub(crate) language: Option<Language>,
     pub(crate) highlights: Option<HighlightCache>,
     pub(crate) sticky_headers_cache: Option<(u64, usize, Vec<graphite_syntax::ScopeHeader>)>,
-    pub(crate) highlighter: IncrementalHighlighter,
+    /// The syntax tree and highlights, updated on the background thread.
+    pub(crate) syntax: DocumentSyntax,
     /// Remembered bracket depths for colorizing brackets; drawing only reads the document, so
     /// the cache is updated through a cell.
     pub(crate) bracket_depths: std::cell::RefCell<graphite_text::BracketDepths>,

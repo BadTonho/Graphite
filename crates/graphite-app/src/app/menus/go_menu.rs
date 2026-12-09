@@ -445,13 +445,11 @@ impl App {
             return Vec::new();
         };
         // The highlighter's tree is reused when it matches the text; otherwise parse once.
-        let tree_is_current = document
-            .highlights
-            .as_ref()
-            .is_some_and(|highlights| highlights.revision == document.buffer.revision());
-        let headers = tree_is_current
-            .then(|| document.highlighter.declarations(document.buffer.rope()))
-            .flatten()
+        let headers = document
+            .syntax
+            .snapshot()
+            .filter(|(revision, _)| *revision == document.buffer.revision())
+            .map(|(_, tree)| tree.declarations())
             .unwrap_or_else(|| {
                 graphite_syntax::declaration_headers(language, &document.buffer.text())
             });

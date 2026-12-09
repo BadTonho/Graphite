@@ -38,15 +38,16 @@ impl App {
             // Reuses the syntax tree the highlighter keeps instead of parsing the file again.
             self.refresh_document_highlights(document);
             let tab = &self.documents[document];
-            let headers = tab
-                .language
-                .and_then(|_| {
-                    tab.highlighter
-                        .enclosing_scopes(tab.buffer.rope(), scroll_line)
-                })
+            let tree = tab.language.and(tab.syntax.snapshot());
+            let headers = tree
+                .as_ref()
+                .map(|(_, tree)| tree.enclosing_scopes(scroll_line))
                 .unwrap_or_default();
-            self.documents[document].sticky_headers_cache =
-                Some((revision, scroll_line, headers.clone()));
+            // Headers from an older tree, while a newer one is parsed, are shown but not kept.
+            if tree.is_none_or(|(parsed, _)| parsed == revision) {
+                self.documents[document].sticky_headers_cache =
+                    Some((revision, scroll_line, headers.clone()));
+            }
             headers
         });
         let mut headers: Vec<_> = headers

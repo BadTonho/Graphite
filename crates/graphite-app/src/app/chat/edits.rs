@@ -39,7 +39,7 @@ impl App {
             let line_count = tab.buffer.len_lines();
             tab.highlights = None;
             tab.sticky_headers_cache = None;
-            tab.highlighter = IncrementalHighlighter::new();
+            tab.syntax = DocumentSyntax::new();
             self.editor_groups.for_each_view_mut(|_, view| {
                 if view.document == doc_id {
                     view.selection_state

@@ -30,6 +30,7 @@
 - The branch picker of Source Control (checkout, merge, rebase, delete) now opens in the same quick-input box as the command palette, with mouse, wheel and keyboard selection.
 - Typing in large files is much faster: a key press no longer copies the whole text when no language server, extension or JSON schema needs it, and syntax highlighting is worked out only for the lines on screen. In a 100,000-line file the key handling fell from about 12 ms to about 0.1 ms, and an edit inside one long function no longer highlights the whole function again.
 - Large files open faster: only the lines on screen are highlighted when the file opens, and the others as they are scrolled to.
+- Syntax highlighting runs on background threads, so typing and opening a large file no longer wait for the file to be parsed: the text appears at once and its colors follow a moment later. Small files are still colored before the frame is drawn.
 - Graphite starts faster, by about three quarters of a second on Windows: looking for the built-in language servers lists each `PATH` folder once instead of checking every possible file name.
 
 ## Fixes

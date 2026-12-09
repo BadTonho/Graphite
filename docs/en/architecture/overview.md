@@ -31,6 +31,7 @@ graphite-app ──► vitral              (window, event loop, native chrome)
 - Documents use stable keys and share text/history across views. Each view exclusively owns selections, scroll, IME composition and selection navigation. Borrowed edit sessions remap peers and synchronize LSP; undo/redo preserve focus. See [Document and view](document-view.md). Native UI/GPU verification is pending on Windows and Linux.
 - Visual-line mapping computes wrapped rows and maps Unicode character positions and pointer columns without modifying the document. Rendering, pointer input and vertical cursor movement use this mapping when wrapping is enabled; interactive verification is pending.
 - `graphite-syntax` provides incremental tree-sitter parsing over Rope chunks and a full-document highlighter; both return per-line byte-range spans with a semantic `Class`. The incremental highlighter keeps the syntax tree up to date with every change (`update`) but queries spans only for the rows asked for (`highlight_rows`); rows a change may have affected stay out of date until they are shown. The app asks for the rows its views show, so opening or editing a large file costs the parse plus the rows on screen, not the whole document. The app maps classes to colors.
+- The parse runs off the event loop (`documents/syntax_worker.rs`): each document's highlighter sits behind a `DocumentSyntax`, which sends every new revision with its changes to a small pool of background threads. A document's jobs run one at a time and in order, and changes sent while one runs merge into the next. A frame waits up to 8 ms for the result, so a small file is drawn with its new colors at once; a large one is drawn with its previous colors, moved with the inserted and deleted lines, until the result wakes the event loop. Rows scrolled into view while the tree is current are highlighted on the event loop at once. Features that read the syntax tree (sticky scroll, breadcrumbs, outline, Go to Symbol) use the tree snapshot of the last parse; smart selection waits for the tree of the current text.
 
 ## Commands
 
@@ -48,8 +49,8 @@ Never duplicate a TCP connection with `TcpStream::try_clone`. On Windows the dup
 
 ## Known limitations
 
-- Tree-sitter's incremental parse and its changed ranges scan every child of a node, so an edit inside one very long item (a function of tens of thousands of statements) still costs about 0.1 s.
-- Highlighting runs on the event loop, so in a file of about 100,000 lines each edit still waits for the incremental parse (about 60 ms in the performance audit).
+- Tree-sitter's incremental parse and its changed ranges scan every child of a node, so after an edit inside one very long item (a function of tens of thousands of statements) the new colors take about 0.1 s to appear.
+- In a file of about 100,000 lines the incremental parse takes about 60 ms, so for a few frames after each edit the edited lines keep their previous colors.
 - On Windows, about 1.4 s of startup pass between Graphite's own initialization and the first frame, inside the framework's window and GPU setup; this was measured but not yet broken down.
 - The glyph cache is never evicted.
 - Color glyphs (emoji) render as alpha masks.
