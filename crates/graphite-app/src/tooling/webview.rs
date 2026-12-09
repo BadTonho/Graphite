@@ -1,8 +1,12 @@
-//! Native webview host. Windows uses a child WebView2; Linux creates a GTK
-//! WebKitGTK window so the same surface remains available on X11 and Wayland.
+//! Web pages: extension views, custom editors, previews and README details. In the Vitral shell
+//! a page is an element of the interface (see [`super::webview_shell`]). With Graphite's own
+//! window it is a native child surface: a child WebView2 on Windows, and a GTK WebKitGTK window
+//! on Linux so the same surface remains available on X11 and Wayland.
 
+use super::webview_shell::ShellPage;
 use super::{webview_assets, webview_theme};
 use crate::app::error_log::{self, ErrorSeverity};
+use crate::app::menu_bar::ChromeRect;
 #[cfg(target_os = "linux")]
 use gtk::prelude::*;
 use std::{
@@ -14,26 +18,56 @@ use std::{
 };
 use wry::{http::Request, WebView, WebViewBuilder};
 
-#[cfg(windows)]
+/// Where pages go.
+#[derive(Clone)]
+pub(crate) enum WebviewParent {
+    /// Graphite's own window: pages are native children of it.
+    Window(Arc<winit::window::Window>),
+    /// The Vitral shell: pages are elements over the workbench surface, which is `size`
+    /// physical pixels, with `scale` physical pixels per logical pixel.
+    Shell { scale: f32, size: (f32, f32) },
+}
+
+impl WebviewParent {
+    /// `bounds`, physical pixels of the workbench as `[x, y, width, height]`, in logical pixels.
+    fn logical(scale: f32, bounds: [f64; 4]) -> ChromeRect {
+        let [x, y, width, height] = bounds;
+        ChromeRect::from_physical((x as f32, y as f32, width as f32, height as f32), scale)
+    }
+}
+
 pub(crate) struct WebviewHost {
-    view: WebView,
+    surface: Surface,
     messages: Arc<Mutex<Vec<String>>>,
     _origin: Option<webview_assets::LoopbackOrigin>,
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) struct WebviewHost {
+enum Surface {
+    Native(NativeSurface),
+    Shell(ShellPage),
+}
+
+struct NativeSurface {
     view: WebView,
+    #[cfg(target_os = "linux")]
     window: gtk::Window,
-    messages: Arc<Mutex<Vec<String>>>,
-    _origin: Option<webview_assets::LoopbackOrigin>,
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub(crate) struct WebviewHost {
-    view: WebView,
-    messages: Arc<Mutex<Vec<String>>>,
-    _origin: Option<webview_assets::LoopbackOrigin>,
+/// What an overlay page loads.
+enum Source {
+    Html(String),
+    Url(String),
+}
+
+/// How an overlay page is set up.
+struct Overlay {
+    source: Source,
+    initialization_script: Option<String>,
+    bounds: [f64; 4],
+    title: &'static str,
+    /// The scheme of the page's private origin, whose addresses the page may navigate to.
+    internal_scheme: Option<String>,
+    background: (u8, u8, u8, u8),
 }
 
 /// What an extension view page sends once its document has loaded and its scripts have run.
@@ -111,24 +145,68 @@ fn record_page_diagnostic(body: &str) -> bool {
     true
 }
 
+/// Whether a page may navigate to `url` itself. Other addresses open in the system browser when
+/// they are https, and nowhere otherwise.
+fn navigation_allowed(internal_scheme: Option<&str>, url: &str) -> bool {
+    url == "about:blank"
+        || internal_scheme.is_some_and(|scheme| {
+            webview_assets::is_internal_url(scheme, url) || is_loopback_http(url)
+        })
+}
+
+/// Sends what `page` posts to the host to `messages`, and its diagnostics to the error log.
+fn listen(page: &vitral::webview::WebView, messages: &Arc<Mutex<Vec<String>>>) {
+    let sink = messages.clone();
+    page.on_message(move |body| {
+        if record_page_diagnostic(body) {
+            return;
+        }
+        queue_page_message(&sink, body);
+    });
+}
+
 impl WebviewHost {
-    pub(crate) fn open(parent: &winit::window::Window, html: &str) -> Result<Self, String> {
+    /// Opens `html` over the whole workbench.
+    pub(crate) fn open(parent: &WebviewParent, html: &str) -> Result<Self, String> {
         let messages = Arc::new(Mutex::new(Vec::new()));
-        let sink = messages.clone();
-        let builder = WebViewBuilder::new()
-            .with_html(enforce_csp(html))
-            .with_ipc_handler(move |request: Request<String>| {
+        let html = enforce_csp(html);
+        let surface = match parent {
+            WebviewParent::Window(window) => {
+                Surface::Native(Self::open_native(window, html, messages.clone())?)
+            }
+            WebviewParent::Shell { scale, size } => {
+                let page = vitral::webview::WebView::html(html);
+                listen(&page, &messages);
+                let bounds = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
+                Surface::Shell(ShellPage::open(
+                    page,
+                    WebviewParent::logical(*scale, bounds),
+                ))
+            }
+        };
+        Ok(Self {
+            surface,
+            messages,
+            _origin: None,
+        })
+    }
+
+    fn open_native(
+        parent: &winit::window::Window,
+        html: String,
+        messages: Arc<Mutex<Vec<String>>>,
+    ) -> Result<NativeSurface, String> {
+        let sink = messages;
+        let builder = WebViewBuilder::new().with_html(html).with_ipc_handler(
+            move |request: Request<String>| {
                 if record_page_diagnostic(request.body()) {
                     return;
                 }
                 queue_page_message(&sink, request.body());
-            });
-        #[cfg(windows)]
-        let view = builder
-            .build_as_child(parent)
-            .map_err(|error| error.to_string())?;
+            },
+        );
         #[cfg(target_os = "linux")]
-        let (view, window) = {
+        {
             use wry::WebViewBuilderExtUnix;
             gtk::init().map_err(|error| error.to_string())?;
             let window = gtk::Window::new(gtk::WindowType::Toplevel);
@@ -141,72 +219,37 @@ impl WebviewHost {
                 .build_gtk(&container)
                 .map_err(|error| error.to_string())?;
             let _ = parent;
-            (view, window)
-        };
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let view = builder
-            .build_as_child(parent)
-            .map_err(|error| error.to_string())?;
-        #[cfg(windows)]
-        {
-            let scale = parent.scale_factor();
-            let size = parent.inner_size();
-            view.set_bounds(wry::Rect {
-                position: wry::dpi::LogicalPosition::new(0, 0).into(),
-                size: wry::dpi::LogicalSize::new(
-                    size.width as f64 / scale,
-                    size.height as f64 / scale,
-                )
-                .into(),
-            })
-            .map_err(|error| error.to_string())?;
+            Ok(NativeSurface { view, window })
         }
-        #[cfg(windows)]
+        #[cfg(not(target_os = "linux"))]
         {
-            let _ = parent;
-            Ok(Self {
-                view,
-                messages,
-                _origin: None,
-            })
-        }
-        #[cfg(target_os = "linux")]
-        {
-            Ok(Self {
-                view,
-                window,
-                messages,
-                _origin: None,
-            })
-        }
-        #[cfg(not(any(windows, target_os = "linux")))]
-        {
-            let _ = parent;
-            Ok(Self {
-                view,
-                messages,
-                _origin: None,
-            })
+            let view = builder
+                .build_as_child(parent)
+                .map_err(|error| error.to_string())?;
+            let surface = NativeSurface { view };
+            #[cfg(windows)]
+            surface.fill(parent)?;
+            Ok(surface)
         }
     }
 
     /// Open a read-only document surface aligned over a native editor rectangle.
-    /// Windows hosts it as a child WebView2. Linux uses a borderless GTK/WebKitGTK
-    /// surface positioned over the editor area on window managers that support it.
     pub(crate) fn open_overlay(
-        parent: &winit::window::Window,
+        parent: &WebviewParent,
         html: &str,
         bounds: [f64; 4],
     ) -> Result<Self, String> {
-        let messages = Arc::new(Mutex::new(Vec::new()));
-        Self::build_overlay(
+        Self::overlay(
             parent,
-            WebViewBuilder::new().with_html(html.to_owned()),
-            messages,
-            bounds,
-            "Graphite README",
-            None,
-            (13, 17, 23, 255),
+            Overlay {
+                source: Source::Html(html.to_owned()),
+                initialization_script: None,
+                bounds,
+                title: "Graphite README",
+                internal_scheme: None,
+                background: (13, 17, 23, 255),
+            },
+            Arc::new(Mutex::new(Vec::new())),
         )
     }
 
@@ -216,7 +259,7 @@ impl WebviewHost {
     /// policy (scripts only when `enable_scripts`), gets the `acquireVsCodeApi` shim, and its
     /// `postMessage` calls are queued for [`Self::take_messages`].
     pub(crate) fn open_extension_overlay(
-        parent: &winit::window::Window,
+        parent: &WebviewParent,
         html: &str,
         bounds: [f64; 4],
         enable_scripts: bool,
@@ -239,41 +282,95 @@ impl WebviewHost {
                 queue_page_message(&sink, &body);
             }),
         )?;
-        let builder = WebViewBuilder::new()
-            .with_url(origin.page_url())
-            // Injected by the engine, so the page's own script policy (nonces) cannot block it.
-            .with_initialization_script(format!("{PAGE_SCRIPT}{LOADED_SIGNAL}{TRAFFIC_PROBE}"));
-        let mut host = Self::build_overlay(
+        let mut host = Self::overlay(
             parent,
-            builder,
+            Overlay {
+                source: Source::Url(origin.page_url()),
+                // Injected by the engine, so the page's own script policy (nonces) cannot
+                // block it.
+                initialization_script: Some(format!("{PAGE_SCRIPT}{LOADED_SIGNAL}{TRAFFIC_PROBE}")),
+                bounds,
+                title: "Graphite View",
+                internal_scheme: Some(String::new()),
+                background: webview_theme::background(),
+            },
             messages,
-            bounds,
-            "Graphite View",
-            Some(String::new()),
-            webview_theme::background(),
         )?;
         host._origin = Some(origin);
         Ok(host)
     }
 
-    fn build_overlay(
-        parent: &winit::window::Window,
-        builder: WebViewBuilder<'_>,
+    fn overlay(
+        parent: &WebviewParent,
+        overlay: Overlay,
         messages: Arc<Mutex<Vec<String>>>,
-        bounds: [f64; 4],
-        title: &str,
-        internal_scheme: Option<String>,
-        background: (u8, u8, u8, u8),
     ) -> Result<Self, String> {
+        match parent {
+            WebviewParent::Window(window) => {
+                let host = Self {
+                    surface: Surface::Native(Self::native_overlay(window, &overlay)?),
+                    messages,
+                    _origin: None,
+                };
+                host.set_overlay_bounds(parent, overlay.bounds)?;
+                #[cfg(target_os = "linux")]
+                if let Surface::Native(native) = &host.surface {
+                    native.window.show_all();
+                }
+                Ok(host)
+            }
+            WebviewParent::Shell { scale, .. } => {
+                let (red, green, blue, alpha) = overlay.background;
+                let mut page = match overlay.source {
+                    Source::Html(html) => vitral::webview::WebView::html(html),
+                    Source::Url(url) => vitral::webview::WebView::url(url),
+                }
+                .devtools(cfg!(debug_assertions))
+                .background([red, green, blue, alpha])
+                .deny_downloads(true)
+                .deny_permissions(true);
+                if let Some(script) = overlay.initialization_script {
+                    page = page.initialization_script(script);
+                }
+                let scheme = overlay.internal_scheme;
+                page.on_navigation(move |url| {
+                    if navigation_allowed(scheme.as_deref(), url) {
+                        return true;
+                    }
+                    open_external_https(url);
+                    false
+                });
+                page.on_new_window(open_external_https);
+                listen(&page, &messages);
+                Ok(Self {
+                    surface: Surface::Shell(ShellPage::open(
+                        page,
+                        WebviewParent::logical(*scale, overlay.bounds),
+                    )),
+                    messages,
+                    _origin: None,
+                })
+            }
+        }
+    }
+
+    fn native_overlay(
+        parent: &winit::window::Window,
+        overlay: &Overlay,
+    ) -> Result<NativeSurface, String> {
+        let mut builder = match &overlay.source {
+            Source::Html(html) => WebViewBuilder::new().with_html(html.clone()),
+            Source::Url(url) => WebViewBuilder::new().with_url(url.clone()),
+        };
+        if let Some(script) = &overlay.initialization_script {
+            builder = builder.with_initialization_script(script.clone());
+        }
+        let internal_scheme = overlay.internal_scheme.clone();
         let builder = builder
             .with_devtools(cfg!(debug_assertions))
-            .with_background_color(background)
+            .with_background_color(overlay.background)
             .with_navigation_handler(move |url| {
-                if url == "about:blank"
-                    || internal_scheme.as_deref().is_some_and(|scheme| {
-                        webview_assets::is_internal_url(scheme, &url) || is_loopback_http(&url)
-                    })
-                {
+                if navigation_allowed(internal_scheme.as_deref(), &url) {
                     return true;
                 }
                 open_external_https(&url);
@@ -285,16 +382,12 @@ impl WebviewHost {
             })
             .with_download_started_handler(|_, _| false)
             .with_permission_handler(|_| wry::PermissionResponse::Deny);
-        #[cfg(windows)]
-        let view = builder
-            .build_as_child(parent)
-            .map_err(|error| error.to_string())?;
         #[cfg(target_os = "linux")]
-        let (view, window) = {
+        {
             use wry::WebViewBuilderExtUnix;
             gtk::init().map_err(|error| error.to_string())?;
             let window = gtk::Window::new(gtk::WindowType::Toplevel);
-            window.set_title(title);
+            window.set_title(overlay.title);
             window.set_decorated(false);
             window.set_resizable(false);
             let container = gtk::Fixed::new();
@@ -302,53 +395,35 @@ impl WebviewHost {
             let view = builder
                 .build_gtk(&container)
                 .map_err(|error| error.to_string())?;
-            (view, window)
-        };
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let view = builder
-            .build_as_child(parent)
-            .map_err(|error| error.to_string())?;
-        let _ = title;
-
-        #[cfg(windows)]
-        let host = Self {
-            view,
-            messages,
-            _origin: None,
-        };
-        #[cfg(target_os = "linux")]
-        let host = Self {
-            view,
-            window,
-            messages,
-            _origin: None,
-        };
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let host = Self {
-            view,
-            messages,
-            _origin: None,
-        };
-        host.set_overlay_bounds(parent, bounds)?;
-        #[cfg(target_os = "linux")]
-        if let Some(window) = host.overlay_window() {
-            window.show_all();
+            let _ = parent;
+            Ok(NativeSurface { view, window })
         }
-        Ok(host)
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = overlay.title;
+            let view = builder
+                .build_as_child(parent)
+                .map_err(|error| error.to_string())?;
+            Ok(NativeSurface { view })
+        }
     }
 
     /// Shows or hides the surface without destroying its page state.
     pub(crate) fn set_visible(&self, visible: bool) -> Result<(), String> {
-        self.view
-            .set_visible(visible)
-            .map_err(|error| error.to_string())?;
-        #[cfg(target_os = "linux")]
-        if let Some(window) = self.overlay_window() {
-            if visible {
-                window.show_all();
-            } else {
-                window.hide();
+        match &self.surface {
+            Surface::Native(native) => {
+                native
+                    .view
+                    .set_visible(visible)
+                    .map_err(|error| error.to_string())?;
+                #[cfg(target_os = "linux")]
+                if visible {
+                    native.window.show_all();
+                } else {
+                    native.window.hide();
+                }
             }
+            Surface::Shell(page) => page.set_visible(visible),
         }
         Ok(())
     }
@@ -363,49 +438,92 @@ impl WebviewHost {
     /// Gives keyboard focus back to the application window. A page that was clicked keeps the
     /// keyboard until this is called, even when the pointer is used elsewhere afterwards.
     pub(crate) fn focus_parent(&self) -> Result<(), String> {
-        self.view.focus_parent().map_err(|error| error.to_string())
+        match &self.surface {
+            Surface::Native(native) => native
+                .view
+                .focus_parent()
+                .map_err(|error| error.to_string()),
+            Surface::Shell(page) => {
+                page.page().release_focus();
+                Ok(())
+            }
+        }
     }
 
     pub(crate) fn evaluate_script(&self, script: &str) -> Result<(), String> {
+        match &self.surface {
+            Surface::Native(native) => native
+                .view
+                .evaluate_script(script)
+                .map_err(|error| error.to_string()),
+            Surface::Shell(page) => {
+                page.page().eval(script);
+                Ok(())
+            }
+        }
+    }
+
+    /// Makes a page opened with [`Self::open`] cover the whole workbench again.
+    pub(crate) fn set_bounds(&self, parent: &WebviewParent) -> Result<(), String> {
+        match (&self.surface, parent) {
+            #[cfg(windows)]
+            (Surface::Native(native), WebviewParent::Window(window)) => native.fill(window),
+            (Surface::Shell(page), WebviewParent::Shell { scale, size }) => {
+                let bounds = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
+                page.set_rect(WebviewParent::logical(*scale, bounds));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Moves an overlay to `bounds`, physical pixels of the workbench as `[x, y, width, height]`.
+    pub(crate) fn set_overlay_bounds(
+        &self,
+        parent: &WebviewParent,
+        bounds: [f64; 4],
+    ) -> Result<(), String> {
+        match (&self.surface, parent) {
+            (Surface::Native(native), WebviewParent::Window(window)) => {
+                native.place(window, bounds)
+            }
+            (Surface::Shell(page), WebviewParent::Shell { scale, .. }) => {
+                page.set_rect(WebviewParent::logical(*scale, bounds));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Lets the page's engine run and reports, once, a page the shell could not show.
+    pub(crate) fn pump(&self) {
+        match &self.surface {
+            Surface::Native(native) => native.pump(),
+            Surface::Shell(page) => page.report_error(),
+        }
+    }
+}
+
+impl NativeSurface {
+    #[cfg(windows)]
+    fn fill(&self, parent: &winit::window::Window) -> Result<(), String> {
+        let scale = parent.scale_factor();
+        let size = parent.inner_size();
         self.view
-            .evaluate_script(script)
+            .set_bounds(wry::Rect {
+                position: wry::dpi::LogicalPosition::new(0, 0).into(),
+                size: wry::dpi::LogicalSize::new(
+                    size.width as f64 / scale,
+                    size.height as f64 / scale,
+                )
+                .into(),
+            })
             .map_err(|error| error.to_string())
     }
 
-    pub(crate) fn set_bounds(&self, parent: &winit::window::Window) -> Result<(), String> {
-        #[cfg(windows)]
-        {
-            let scale = parent.scale_factor();
-            let size = parent.inner_size();
-            self.view
-                .set_bounds(wry::Rect {
-                    position: wry::dpi::LogicalPosition::new(0, 0).into(),
-                    size: wry::dpi::LogicalSize::new(
-                        size.width as f64 / scale,
-                        size.height as f64 / scale,
-                    )
-                    .into(),
-                })
-                .map_err(|error| error.to_string())?;
-        }
-        let _ = parent;
-        Ok(())
-    }
-
-    pub(crate) fn set_overlay_bounds(
-        &self,
-        parent: &winit::window::Window,
-        bounds: [f64; 4],
-    ) -> Result<(), String> {
+    fn place(&self, parent: &winit::window::Window, bounds: [f64; 4]) -> Result<(), String> {
         let scale = parent.scale_factor();
         let [x, y, width, height] = bounds;
-        #[cfg(windows)]
-        self.view
-            .set_bounds(wry::Rect {
-                position: wry::dpi::LogicalPosition::new(x / scale, y / scale).into(),
-                size: wry::dpi::LogicalSize::new(width / scale, height / scale).into(),
-            })
-            .map_err(|error| error.to_string())?;
         #[cfg(target_os = "linux")]
         {
             use wry::dpi::{LogicalPosition, LogicalSize};
@@ -415,20 +533,18 @@ impl WebviewHost {
                     size: LogicalSize::new(width / scale, height / scale).into(),
                 })
                 .map_err(|error| error.to_string())?;
-            if let Some(window) = self.overlay_window() {
-                window.resize(
-                    (width / scale).round() as i32,
-                    (height / scale).round() as i32,
+            self.window.resize(
+                (width / scale).round() as i32,
+                (height / scale).round() as i32,
+            );
+            if let Ok(origin) = parent.outer_position() {
+                self.window.move_(
+                    (origin.x as f64 / scale + x / scale).round() as i32,
+                    (origin.y as f64 / scale + y / scale).round() as i32,
                 );
-                if let Ok(origin) = parent.outer_position() {
-                    window.move_(
-                        (origin.x as f64 / scale + x / scale).round() as i32,
-                        (origin.y as f64 / scale + y / scale).round() as i32,
-                    );
-                }
             }
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(target_os = "linux"))]
         self.view
             .set_bounds(wry::Rect {
                 position: wry::dpi::LogicalPosition::new(x / scale, y / scale).into(),
@@ -438,19 +554,12 @@ impl WebviewHost {
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
-    fn overlay_window(&self) -> Option<&gtk::Window> {
-        Some(&self.window)
-    }
-
-    pub(crate) fn pump(&self) {
+    fn pump(&self) {
         #[cfg(target_os = "linux")]
         while gtk::events_pending() {
             gtk::main_iteration_do(false);
         }
         let _ = &self.view;
-        #[cfg(target_os = "linux")]
-        let _ = &self.window;
     }
 }
 
@@ -688,6 +797,32 @@ mod tests {
         assert!(!is_loopback_http("http://127.0.0.1.evil.com/"));
         assert!(!is_loopback_http("https://127.0.0.1:56435/"));
         assert!(!is_loopback_http("http://example.com/"));
+    }
+
+    #[test]
+    fn pages_navigate_only_within_their_own_origin() {
+        assert!(navigation_allowed(None, "about:blank"));
+        assert!(!navigation_allowed(None, "https://example.com/"));
+        assert!(navigation_allowed(
+            Some(""),
+            "http://127.0.0.1:4000/index.html"
+        ));
+        assert!(!navigation_allowed(Some(""), "https://example.com/"));
+        assert!(!navigation_allowed(Some(""), "file:///etc/passwd"));
+    }
+
+    #[test]
+    fn shell_bounds_are_converted_to_logical_pixels() {
+        let rect = WebviewParent::logical(2.0, [100.0, 40.0, 600.0, 300.0]);
+        assert_eq!(
+            rect,
+            ChromeRect {
+                x: 50.0,
+                y: 20.0,
+                width: 300.0,
+                height: 150.0
+            }
+        );
     }
 
     #[test]

@@ -376,6 +376,9 @@ impl PlatformExtension for VitralHostExtension {
         app.refresh_command_context();
         app.reap_commands();
         app.check_cli_waiters();
+        if app.tick_webviews() {
+            needs_redraw = true;
+        }
         if let Some(chrome) = &self.chrome {
             chrome.sync_from_app(&app);
         }
@@ -546,6 +549,11 @@ pub(crate) fn run_vitral_host(mut app: crate::App) -> vitral::Result {
         .font(graphite_render::icons::font_data().to_vec())
         .theme(initial_theme)
         .extension(extension)
+        // Pages keep their storage with the rest of Graphite's data, not next to the executable.
+        .extension(
+            vitral::webview::WebViewExtension::new()
+                .data_dir(crate::config::app_config_dir().join("webview")),
+        )
         .window(vitral_window_options("Graphite"), move || {
             if theme_mode == GraphiteVitralThemeMode::System {
                 provide_look(system_look());

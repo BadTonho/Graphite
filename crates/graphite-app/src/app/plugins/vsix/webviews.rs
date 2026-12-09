@@ -390,7 +390,7 @@ impl App {
                 self.webview_handle = Some(handle);
                 self.webview_html = DEFAULT_HTML.to_owned();
                 self.status = title;
-                if self.gpu.is_some() {
+                if self.webview_parent().is_some() {
                     self.show_webview_html(DEFAULT_HTML)?;
                 }
                 Ok(Value::Null)
@@ -438,7 +438,7 @@ impl App {
                     self.webview_handle = Some(handle.to_owned());
                     self.webview_html = html.clone();
                     self.status = title;
-                    if self.gpu.is_some() {
+                    if self.webview_parent().is_some() {
                         self.show_webview_html(&html)?;
                     }
                     let _ = runtime.session.send(json!({
@@ -485,7 +485,7 @@ impl App {
                 };
                 if self.webview_handle.as_deref() == Some(handle) {
                     self.webview_html = rewritten.clone();
-                    if self.gpu.is_some() {
+                    if self.webview_parent().is_some() {
                         self.show_webview_html(&rewritten)?;
                     }
                 }

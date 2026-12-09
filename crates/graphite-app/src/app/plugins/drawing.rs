@@ -839,16 +839,9 @@ impl App {
             return;
         };
         let html = crate::previews::github_readme_document(rendered_html);
-        let Some((window, width, height, line_height, cell_width)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (
-                gpu.window.clone(),
-                width,
-                height,
-                gpu.renderer.line_height(),
-                gpu.renderer.char_width(),
-            )
-        }) else {
+        let (Some(window), Some((width, height, line_height, cell_width))) =
+            (self.webview_parent(), self.viewport_geometry())
+        else {
             return;
         };
         let Some(rect) = self

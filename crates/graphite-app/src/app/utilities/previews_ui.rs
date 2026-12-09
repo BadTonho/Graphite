@@ -42,12 +42,10 @@ impl App {
     }
 
     pub(crate) fn show_webview_html(&mut self, html: &str) -> Result<(), String> {
-        let window = self
-            .gpu
-            .as_ref()
-            .map(|gpu| gpu.window.clone())
+        let parent = self
+            .webview_parent()
             .ok_or("The native window is not ready")?;
-        self.webview = Some(crate::webview::WebviewHost::open(&window, html)?);
+        self.webview = Some(crate::webview::WebviewHost::open(&parent, html)?);
         self.webview_html = html.to_owned();
         Ok(())
     }

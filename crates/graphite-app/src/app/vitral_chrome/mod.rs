@@ -26,6 +26,7 @@ pub(crate) mod settings;
 pub(crate) mod status_bar;
 pub(crate) mod surface_regions;
 pub(crate) mod titlebar;
+pub(crate) mod web_pages;
 
 use crate::app::chat::native_view::ChatFieldView;
 use crate::app::command_system::quick_input_view::QuickInputView;
@@ -49,6 +50,7 @@ use crate::app::window::activity_bar_view::{ActivityBarView, BarDragGhostView};
 use crate::app::window::paint::PaintedView;
 use crate::app::window::surface_regions::SurfaceRegion;
 use crate::app::window::workspace_trust_banner::TrustBannerView;
+use crate::tooling::webview_shell::ShellPageView;
 use std::cell::RefCell;
 use std::rc::Rc;
 use vitral::dock::DockLayout;
@@ -146,6 +148,8 @@ pub(crate) struct ChromeState {
     pub surface_regions: Signal<Vec<SurfaceRegion>>,
     /// The breadcrumbs, scroll bars and suggestion lists around the editors.
     pub editor_chrome: Signal<EditorChromeView>,
+    /// The web pages open over the workbench: extension views, custom editors and previews.
+    pub web_pages: Signal<Vec<ShellPageView>>,
     /// The chat panel and its composer, while it is open.
     pub chat_panel: Signal<Option<PaintedView>>,
     pub chat_composer: Signal<Option<ChatFieldView>>,
@@ -203,6 +207,7 @@ impl ChromeState {
             process_explorer: signal(None),
             settings: signal(None),
             editor_chrome: signal(EditorChromeView::default()),
+            web_pages: signal(Vec::new()),
             surface_regions: signal(Vec::new()),
             chat_panel: signal(None),
             chat_composer: signal(None),
@@ -311,6 +316,7 @@ impl ChromeState {
             set_if_changed(self.settings, app.settings_editor_view());
             set_if_changed(self.editor_chrome, app.editor_chrome_view());
             set_if_changed(self.surface_regions, app.surface_regions());
+            set_if_changed(self.web_pages, crate::tooling::webview_shell::pages());
             let (chat_panel, chat_composer) = app
                 .chat_panel_view()
                 .map_or((None, None), |view| (Some(view.painted), view.composer));
@@ -394,6 +400,9 @@ pub(crate) fn build_workbench_shell(
                 .into_element(),
             search::build_find_bar(Rc::clone(&app), chrome.clone(), surface).into_element(),
             search::build_project_search(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            // After the side bars and editors, which would otherwise cover and hide the pages,
+            // and before the popups, which hide a page while they are over it.
+            web_pages::build_web_pages(chrome.clone()).into_element(),
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface)
                 .into_element(),
             activity_bar::build_drag_ghost(chrome.clone()).into_element(),

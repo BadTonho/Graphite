@@ -55,6 +55,69 @@ impl App {
             .or(self.viewport_metrics)
     }
 
+    /// Places and pumps the open web pages and takes the Markdown preview's scroll messages.
+    /// Returns whether the workbench must be drawn again.
+    pub(crate) fn tick_webviews(&mut self) -> bool {
+        let mut redraw = false;
+        self.sync_graphite_detail_webview();
+        self.sync_sidebar_webviews();
+        self.sync_custom_editor_webviews();
+        if let (Some(view), Some(parent)) = (&self.webview, self.webview_parent()) {
+            view.pump();
+            let _ = view.set_bounds(&parent);
+        }
+        if let Some(view) = &self.graphite_detail_webview {
+            view.pump();
+        }
+        if self.markdown_preview.is_some() && self.webview_handle.is_none() {
+            if let Some(view) = &self.webview {
+                for message in view.take_messages() {
+                    if let Ok(message) = serde_json::from_str::<serde_json::Value>(&message) {
+                        if message["type"] == "markdown-scroll" {
+                            if let Some(ratio) = message["ratio"].as_f64() {
+                                let total = self.documents[self.active_document()]
+                                    .buffer
+                                    .len_lines()
+                                    .saturating_sub(1);
+                                let line = (ratio.clamp(0.0, 1.0) * total as f64).round() as usize;
+                                self.editor_groups.active_view_mut().scroll_line = line;
+                                self.preview_source_scroll = Some(line);
+                                redraw = true;
+                            }
+                        }
+                    }
+                }
+                let source_line = self.editor_groups.active_view().scroll_line;
+                if self.preview_source_scroll != Some(source_line) {
+                    let total = self.documents[self.active_document()]
+                        .buffer
+                        .len_lines()
+                        .saturating_sub(1)
+                        .max(1);
+                    let ratio = (source_line as f64 / total as f64).clamp(0.0, 1.0);
+                    let _ = view.evaluate_script(&format!(
+                        "window.postMessage({{type:'markdown-scroll-to',ratio:{ratio}}},'*')"
+                    ));
+                    self.preview_source_scroll = Some(source_line);
+                }
+            }
+        }
+        redraw
+    }
+
+    /// Where web pages go: Graphite's own window, or the Vitral shell's workbench surface.
+    pub(crate) fn webview_parent(&self) -> Option<crate::webview::WebviewParent> {
+        if let Some(gpu) = &self.gpu {
+            return Some(crate::webview::WebviewParent::Window(gpu.window.clone()));
+        }
+        let (width, height, _, _) = self.viewport_metrics?;
+        self.vitral_chrome_active
+            .then_some(crate::webview::WebviewParent::Shell {
+                scale: self.sidebar_scale_factor,
+                size: (width, height),
+            })
+    }
+
     /// Whether `(x, y)` is on a border that resizes a side bar from left to right.
     fn is_over_column_resize_handle(&self, x: f32, y: f32) -> bool {
         if self.zen_mode {
@@ -598,49 +661,9 @@ impl ApplicationHandler<UserEvent> for App {
         self.offer_draft_review();
         self.poll_extension_host(std::time::Instant::now());
         self.poll_plugins();
-        self.sync_graphite_detail_webview();
-        self.sync_sidebar_webviews();
-        self.sync_custom_editor_webviews();
-        if let (Some(view), Some(gpu)) = (&self.webview, &self.gpu) {
-            view.pump();
-            let _ = view.set_bounds(&gpu.window);
-        }
-        if let Some(view) = &self.graphite_detail_webview {
-            view.pump();
-        }
-        if self.markdown_preview.is_some() && self.webview_handle.is_none() {
-            if let Some(view) = &self.webview {
-                for message in view.take_messages() {
-                    if let Ok(message) = serde_json::from_str::<serde_json::Value>(&message) {
-                        if message["type"] == "markdown-scroll" {
-                            if let Some(ratio) = message["ratio"].as_f64() {
-                                let total = self.documents[self.active_document()]
-                                    .buffer
-                                    .len_lines()
-                                    .saturating_sub(1);
-                                let line = (ratio.clamp(0.0, 1.0) * total as f64).round() as usize;
-                                self.editor_groups.active_view_mut().scroll_line = line;
-                                self.preview_source_scroll = Some(line);
-                                if let Some(gpu) = &self.gpu {
-                                    gpu.window.request_redraw();
-                                }
-                            }
-                        }
-                    }
-                }
-                let source_line = self.editor_groups.active_view().scroll_line;
-                if self.preview_source_scroll != Some(source_line) {
-                    let total = self.documents[self.active_document()]
-                        .buffer
-                        .len_lines()
-                        .saturating_sub(1)
-                        .max(1);
-                    let ratio = (source_line as f64 / total as f64).clamp(0.0, 1.0);
-                    let _ = view.evaluate_script(&format!(
-                        "window.postMessage({{type:'markdown-scroll-to',ratio:{ratio}}},'*')"
-                    ));
-                    self.preview_source_scroll = Some(source_line);
-                }
+        if self.tick_webviews() {
+            if let Some(gpu) = &self.gpu {
+                gpu.window.request_redraw();
             }
         }
         let debug_pending = self.debug.session.is_some();
