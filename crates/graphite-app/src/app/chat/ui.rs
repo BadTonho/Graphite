@@ -690,21 +690,14 @@ impl App {
             .as_ref()
             .filter(|_| self.ai_mode.is_none())
         {
-            let rect = self.focused_group_rect(width, height, lh);
-            let ix = rect.x + PAD * 2.0;
-            let iy = rect.y + lh * 2.0;
-            let iw = (rect.width - PAD * 4.0).max(260.0);
-            let ih = lh
-                * if inline.proposed_replacement.is_some() {
-                    6.5
-                } else {
-                    3.5
-                };
-            if x >= ix && x < ix + iw && y >= iy && y < iy + ih {
-                if y >= iy + ih - lh * 1.3 && inline.proposed_replacement.is_some() {
-                    if x < ix + iw * 0.34 {
+            let layout = self.inline_chat_layout(width, height, lh, inline);
+            if layout.contains(x, y) {
+                if y >= layout.y + layout.height - lh * 1.3 && inline.proposed_replacement.is_some()
+                {
+                    let third = layout.width / 3.0;
+                    if x < layout.x + third {
                         self.keep_inline_chat();
-                    } else if x < ix + iw * 0.68 {
+                    } else if x < layout.x + third * 2.0 {
                         self.continue_inline_in_chat();
                     } else {
                         self.close_inline_chat();

@@ -9,6 +9,7 @@ pub(crate) mod context;
 pub(crate) mod drawing;
 mod edits;
 mod layout;
+pub(crate) mod native_view;
 mod review;
 mod review_view;
 pub(crate) mod state;

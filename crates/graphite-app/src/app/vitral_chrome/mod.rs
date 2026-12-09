@@ -3,6 +3,7 @@
 //! workbench looks as it does under Graphite's renderer.
 
 pub(crate) mod activity_bar;
+pub(crate) mod chat;
 pub(crate) mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod dock_shell;
@@ -24,6 +25,7 @@ pub(crate) mod settings;
 pub(crate) mod status_bar;
 pub(crate) mod titlebar;
 
+use crate::app::chat::native_view::ChatFieldView;
 use crate::app::command_system::quick_input_view::QuickInputView;
 use crate::app::debug_ui::debug_native::DebugInputView;
 use crate::app::editing::hover_popup::HoverPopupView;
@@ -136,6 +138,15 @@ pub(crate) struct ChromeState {
     pub process_explorer: Signal<Option<PaintedView>>,
     /// The Settings editor, while it is open.
     pub settings: Signal<Option<SettingsEditorView>>,
+    /// The chat panel and its composer, while it is open.
+    pub chat_panel: Signal<Option<PaintedView>>,
+    pub chat_composer: Signal<Option<ChatFieldView>>,
+    /// The inline chat and its prompt, while it is open.
+    pub inline_chat: Signal<Option<PaintedView>>,
+    pub inline_prompt: Signal<Option<ChatFieldView>>,
+    /// The chat connection form and its text rows, while it is open.
+    pub connection_form: Signal<Option<PaintedView>>,
+    pub connection_fields: Signal<Vec<ChatFieldView>>,
     /// Physical pixels per logical pixel.
     pub scale: Signal<f32>,
     #[allow(dead_code)]
@@ -183,6 +194,12 @@ impl ChromeState {
             debug_input: signal(None),
             process_explorer: signal(None),
             settings: signal(None),
+            chat_panel: signal(None),
+            chat_composer: signal(None),
+            inline_chat: signal(None),
+            inline_prompt: signal(None),
+            connection_form: signal(None),
+            connection_fields: signal(Vec::new()),
             scale: signal(1.0),
             dock_layout: signal(dock_shell::default_workbench_dock_layout()),
         }
@@ -282,6 +299,21 @@ impl ChromeState {
             set_if_changed(self.debug_input, app.debug_input_view());
             set_if_changed(self.process_explorer, app.process_explorer_view());
             set_if_changed(self.settings, app.settings_editor_view());
+            let (chat_panel, chat_composer) = app
+                .chat_panel_view()
+                .map_or((None, None), |view| (Some(view.painted), view.composer));
+            set_if_changed(self.chat_panel, chat_panel);
+            set_if_changed(self.chat_composer, chat_composer);
+            let (inline_chat, inline_prompt) = app
+                .inline_chat_view()
+                .map_or((None, None), |view| (Some(view.painted), Some(view.prompt)));
+            set_if_changed(self.inline_chat, inline_chat);
+            set_if_changed(self.inline_prompt, inline_prompt);
+            let (connection_form, connection_fields) = app
+                .connection_form_view()
+                .map_or((None, Vec::new()), |view| (Some(view.painted), view.fields));
+            set_if_changed(self.connection_fields, connection_fields);
+            set_if_changed(self.connection_form, connection_form);
             set_if_changed(self.scale, scale);
         });
     }
@@ -336,6 +368,9 @@ pub(crate) fn build_workbench_shell(
             panel::build_bottom_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
             panel::build_tool_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
             panel::build_process_explorer(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            chat::build_chat_panel(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            chat::build_inline_chat(Rc::clone(&app), chrome.clone(), surface, surface_focus)
+                .into_element(),
             search::build_find_bar(Rc::clone(&app), chrome.clone(), surface).into_element(),
             search::build_project_search(Rc::clone(&app), chrome.clone(), surface).into_element(),
             activity_bar::build_activity_bar(Rc::clone(&app), chrome.clone(), surface)
@@ -352,6 +387,8 @@ pub(crate) fn build_workbench_shell(
             context_menu::build_context_menu(Rc::clone(&app), chrome.clone(), surface)
                 .into_element(),
             settings::build_settings(Rc::clone(&app), chrome.clone(), surface).into_element(),
+            chat::build_connection_form(Rc::clone(&app), chrome.clone(), surface, surface_focus)
+                .into_element(),
             dialog::build_dialog(Rc::clone(&app), chrome.clone(), surface).into_element(),
         ])
         .grow(1.0)

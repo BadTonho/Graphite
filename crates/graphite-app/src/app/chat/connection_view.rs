@@ -6,9 +6,12 @@ use super::drawing::{
     ControlStyle,
 };
 use super::layout::Rect;
+use super::native_view::{field_rect, ChatField, ChatFieldView, ConnectionFormView};
 use super::state::{ConnectionPicker, ProviderDialogState};
 use super::ui::mask_api_key;
 use super::*;
+use crate::app::menus::menu_bar::ChromeRect;
+use crate::app::window::paint::{DrawList, Paint, PaintedView};
 
 const PAGE_SIZE: usize = 7;
 const FIELDS: [&str; 6] = [
@@ -59,6 +62,56 @@ impl ConnectionLayout {
 }
 
 impl App {
+    /// The connection form for the native chrome, while it is open: its drawing over the whole
+    /// workbench, so a click beside it stays with it, and its text rows as fields.
+    pub(crate) fn connection_form_view(&self) -> Option<ConnectionFormView> {
+        let dialog = self.chat.provider_dialog.as_ref()?;
+        let (width, height, lh, cw) = self.viewport_geometry()?;
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let mut list = DrawList::new((0.0, 0.0), (width, height), lh, cw);
+        self.draw_provider_dialog(&mut list, width, height, lh, cw, dialog);
+        let layout = ConnectionLayout::new(width, height, lh);
+        let mut fields = Vec::new();
+        if dialog.picker.is_none() && dialog.confirmation.is_none() {
+            let draft = &dialog.draft;
+            let key_saved = self.chat.connections.get(&draft.id).is_some_and(|item| {
+                item.credential.is_some() || self.chat.session_keys.contains_key(&item.id)
+            });
+            for row in [1, 3, 4, 5] {
+                let text = match row {
+                    1 => &draft.name,
+                    3 if draft.provider == Provider::Compatible => &draft.base_url,
+                    4 => &draft.model,
+                    5 => &dialog.api_key,
+                    _ => continue,
+                };
+                let placeholder = if row == 5 && key_saved {
+                    self.t("chat.key_saved").to_owned()
+                } else {
+                    String::new()
+                };
+                fields.push(ChatFieldView {
+                    field: ChatField::Connection(row),
+                    rect: field_rect(layout.fields[row].1, (0.0, 0.0), scale),
+                    text: text.clone(),
+                    label: self.t(FIELDS[row]).to_owned(),
+                    placeholder,
+                    focused: dialog.focus_field == row,
+                    read_only: false,
+                    password: row == 5,
+                });
+            }
+        }
+        Some(ConnectionFormView {
+            painted: PaintedView {
+                rect: ChromeRect::from_physical((0.0, 0.0, width, height), scale),
+                scale,
+                list,
+            },
+            fields,
+        })
+    }
+
     pub(super) fn open_connection_picker(&mut self, field: usize) {
         let Some(dialog) = &mut self.chat.provider_dialog else {
             return;
@@ -127,7 +180,7 @@ impl App {
 
     pub(super) fn draw_provider_dialog(
         &self,
-        r: &mut Renderer,
+        r: &mut impl Paint,
         w: f32,
         h: f32,
         lh: f32,
@@ -311,7 +364,7 @@ impl App {
 
     fn draw_connection_choices(
         &self,
-        r: &mut Renderer,
+        r: &mut impl Paint,
         layout: &ConnectionLayout,
         cw: f32,
         picker: ConnectionPicker,

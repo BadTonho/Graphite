@@ -435,8 +435,8 @@
   "scm.pr.opened": "Opening the pull request page on GitHub",
   "scm.history.none": "No commits yet",
   "view.read_only": "Read-only view of {path}",
-  "history.none":"No saved versions of this file yet",
-  "external.reloaded":"Reloaded {count} file(s) changed on disk",
+  "history.none": "No saved versions of this file yet",
+  "external.reloaded": "Reloaded {count} file(s) changed on disk",
   "external.kept_edits": "{count} file(s) changed on disk; unsaved edits were kept",
   "search.option.regex": "Regex",
   "search.option.case": "Match case",
@@ -998,5 +998,15 @@
   "chat.task.discarded": "Discarded",
   "chat.task.conflict": "Conflict",
   "chat.task.replaced": "Replaced by a newer proposal",
-  "chat.task.reverted": "Undone"
+  "chat.task.reverted": "Undone",
+  "chat.inline.title": "Inline Chat:",
+  "chat.inline.generating": "Generating...",
+  "chat.inline.hint": "Enter to ask, Esc to close",
+  "chat.inline.keep": "Keep (Ctrl+Enter)",
+  "chat.inline.continue": "Continue in Chat",
+  "chat.inline.close": "Close (Esc)",
+  "chat.inline.prompt": "Ask about the selection",
+  "chat.panel": "Chat",
+  "chat.composer": "Chat message",
+  "chat.connection_form": "Chat connection"
 }

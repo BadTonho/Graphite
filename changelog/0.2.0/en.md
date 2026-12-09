@@ -13,6 +13,7 @@
 - The find bar, the project search, the bottom panel's header with its Problems and Output lists, the Extensions view and the Test Explorer are now native. Find, Replace, the project search with its include and exclude filters, and the Extensions search are real text fields with selection, clipboard, undo and input method support; the search options are check boxes; search results, problems, extensions and tests are rows that open with a click or with Enter; and the panel's tabs and toolbar buttons can be reached with Tab and are announced by screen readers. The terminal itself stays as before.
 - The debug panel, the ports list and the Process Explorer are now native: stack frames, variables, watches, exception breakpoints, ports and processes can be reached with Tab, used with Enter and are announced by screen readers, each debug column keeps its text inside it, and the debug console input is a real text field (Enter evaluates, Ctrl+Enter adds a watch, Escape leaves it).
 - The Settings editor is now a native dialog: the search is a real text field, User and Workspace are tabs, the categories form a tree that screen readers announce, and each setting has a real check box, list or number field that writes the setting as soon as it changes. Tab moves through every control and Escape closes the editor.
+- The chat panel, the inline chat and the chat connection form are now native: the message, the inline prompt and the connection's name, endpoint, model and API key are real text fields with selection, clipboard, undo and input method support (the key stays masked), and every button, including those of the review list and the history, is reachable with Tab, pressed with Enter and announced by screen readers. Enter sends, the arrows browse past messages, and Escape leaves or closes as before.
 
 ## Improvements
 
@@ -22,6 +23,7 @@
 
 ## Fixes
 
+- The inline chat no longer shows English text in other languages: its title, status and buttons are translated.
 - Menus drawn with the light palette now use light colors instead of dark ones.
 - Dark color themes that set the editor text color, such as **Graphite Classic Dark**, no longer turn the editor background light. Theme colors now replace each role only in the palette they belong to.
 - With the command palette or a symbol picker open, the arrow keys move the list selection instead of moving the editor cursor behind it.

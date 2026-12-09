@@ -3,10 +3,15 @@
 use super::layout::{ComposerMenu, Rect};
 use super::ui::chat_session_badge;
 use super::*;
+use crate::app::window::paint::{Paint, PaintRegion, RegionRole};
 use graphite_chat::TurnStatus;
 
 impl App {
     pub(crate) fn draw_chat_overlays(&self, r: &mut Renderer, w: f32, h: f32, lh: f32) {
+        // The native chrome shows the chat panel, inline chat and connection form itself.
+        if self.vitral_chrome_active {
+            return;
+        }
         let cw = r.char_width();
         if self.chat.visible {
             self.draw_chat_panel(r, w, h, lh, cw);
@@ -24,7 +29,7 @@ impl App {
         }
     }
 
-    fn draw_chat_panel(&self, r: &mut Renderer, w: f32, h: f32, lh: f32, cw: f32) {
+    pub(super) fn draw_chat_panel(&self, r: &mut impl Paint, w: f32, h: f32, lh: f32, cw: f32) {
         let layout = self.chat_panel_layout(w, h, lh);
         let bounds = layout.bounds;
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
@@ -438,7 +443,14 @@ impl App {
         lines
     }
 
-    fn draw_chat_messages(&self, r: &mut Renderer, body: Rect, lh: f32, cw: f32, read_only: bool) {
+    fn draw_chat_messages(
+        &self,
+        r: &mut impl Paint,
+        body: Rect,
+        lh: f32,
+        cw: f32,
+        read_only: bool,
+    ) {
         let lines = self.chat_message_lines(text_capacity(body, cw), read_only);
         let rows = (body.h / lh).floor() as usize;
         let end = lines.len().saturating_sub(
@@ -456,59 +468,120 @@ impl App {
         }
     }
 
-    fn draw_inline_chat(
+    pub(super) fn draw_inline_chat(
         &self,
-        r: &mut Renderer,
+        r: &mut impl Paint,
         w: f32,
         h: f32,
         lh: f32,
         cw: f32,
         inline: &super::InlineChatState,
     ) {
-        let rect = self.focused_group_rect(w, h, lh);
-        let ix = rect.x + PAD * 2.0;
-        let iy = rect.y + lh * 2.0;
-        let iw = (rect.width - PAD * 4.0).max(260.0);
-        let ih = lh
-            * if inline.proposed_replacement.is_some() {
-                6.5
-            } else {
-                3.5
-            };
-        let max_chars = ((iw - PAD * 2.0) / cw.max(1.0)).max(16.0) as usize;
+        let layout = self.inline_chat_layout(w, h, lh, inline);
+        let max_chars = ((layout.width - PAD * 2.0) / cw.max(1.0)).max(16.0) as usize;
         let text_color = rgb(Theme::color(Theme::TEXT, 0x1e1e1e));
+        let accent = rgb(Theme::color(Theme::STATUS, 0x007acc));
+        let (x, y) = (layout.x, layout.y);
 
-        r.draw_rect(ix, iy, iw, ih, rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)));
-        r.draw_rect(ix, iy, iw, 2.0, rgb(Theme::color(Theme::STATUS, 0x007acc)));
+        r.draw_rect(
+            x,
+            y,
+            layout.width,
+            layout.height,
+            rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
+        );
+        r.draw_rect(x, y, layout.width, 2.0, accent);
         r.draw_text(
-            &truncate_chars(&format!("Inline Chat: {}|", inline.prompt), max_chars),
-            ix + PAD,
-            iy + PAD * 0.5,
+            &truncate_chars(
+                &format!("{} {}|", self.t("chat.inline.title"), inline.prompt),
+                max_chars,
+            ),
+            x + PAD,
+            y + PAD * 0.5,
             text_color,
         );
         let status = if inline.running {
-            "Generating...".to_owned()
+            self.t("chat.inline.generating").to_owned()
         } else if let Some(err) = &inline.error {
-            format!("Error: {err}")
+            format!("{} {err}", self.t("chat.error_prefix"))
         } else if let Some(rep) = &inline.proposed_replacement {
             rep.lines().next().unwrap_or("").to_owned()
         } else {
-            "Enter to ask, Esc to close".to_owned()
+            self.t("chat.inline.hint").to_owned()
         };
         r.draw_text(
             &truncate_chars(&status, max_chars),
-            ix + PAD,
-            iy + lh * 1.4,
+            x + PAD,
+            y + lh * 1.4,
             text_color,
         );
         if inline.proposed_replacement.is_some() {
-            r.draw_text(
-                "[Keep (Ctrl+Enter)]   [Continue in Chat]   [Close (Esc)]",
-                ix + PAD,
-                iy + ih - lh * 1.2,
-                rgb(Theme::color(Theme::STATUS, 0x007acc)),
-            );
+            let labels = [
+                "chat.inline.keep",
+                "chat.inline.continue",
+                "chat.inline.close",
+            ];
+            let row_y = y + layout.height - lh * 1.3;
+            let third = layout.width / 3.0;
+            for (i, key) in labels.into_iter().enumerate() {
+                let label = self.t(key);
+                let cell_x = x + third * i as f32;
+                r.draw_text(
+                    &truncate_chars(
+                        &format!("[{label}]"),
+                        ((third - PAD) / cw.max(1.0)).max(4.0) as usize,
+                    ),
+                    cell_x + PAD,
+                    row_y + lh * 0.1,
+                    accent,
+                );
+                r.region(PaintRegion {
+                    x: cell_x,
+                    y: row_y,
+                    width: third,
+                    height: lh * 1.3,
+                    role: RegionRole::Button,
+                    label: label.to_owned(),
+                });
+            }
         }
+    }
+
+    /// Where the inline chat is drawn: over the focused editor group, under its tabs.
+    pub(super) fn inline_chat_layout(
+        &self,
+        w: f32,
+        h: f32,
+        lh: f32,
+        inline: &super::InlineChatState,
+    ) -> InlineChatLayout {
+        let rect = self.focused_group_rect(w, h, lh);
+        InlineChatLayout {
+            x: rect.x + PAD * 2.0,
+            y: rect.y + lh * 2.0,
+            width: (rect.width - PAD * 4.0).max(260.0),
+            height: lh
+                * if inline.proposed_replacement.is_some() {
+                    6.5
+                } else {
+                    3.5
+                },
+        }
+    }
+}
+
+/// The box of the inline chat, in workbench pixels.
+#[derive(Clone, Copy)]
+pub(super) struct InlineChatLayout {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl InlineChatLayout {
+    pub(super) fn contains(self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
     }
 }
 
@@ -547,7 +620,7 @@ impl ControlStyle {
     }
 }
 
-pub(super) fn fill(r: &mut Renderer, rect: Rect, color: u32) {
+pub(super) fn fill(r: &mut impl Paint, rect: Rect, color: u32) {
     if rect.w > 0.0 && rect.h > 0.0 {
         r.draw_rect(rect.x, rect.y, rect.w, rect.h, rgb(color));
     }
@@ -571,7 +644,7 @@ pub(super) fn text_capacity(rect: Rect, cw: f32) -> usize {
 }
 
 pub(super) fn draw_label(
-    r: &mut Renderer,
+    r: &mut impl Paint,
     rect: Rect,
     label: &str,
     lh: f32,
@@ -586,7 +659,7 @@ pub(super) fn draw_label(
     );
 }
 
-pub(super) fn paint_control(r: &mut Renderer, rect: Rect, style: ControlStyle) {
+pub(super) fn paint_control(r: &mut impl Paint, rect: Rect, style: ControlStyle) {
     let border = match style {
         ControlStyle::Primary | ControlStyle::Focused => Theme::color(0x539ee3, 0x1767a1),
         ControlStyle::Selected => Theme::color(0x627d96, 0x7898b2),
@@ -608,7 +681,7 @@ pub(super) fn paint_control(r: &mut Renderer, rect: Rect, style: ControlStyle) {
 }
 
 pub(super) fn draw_control(
-    r: &mut Renderer,
+    r: &mut impl Paint,
     rect: Rect,
     label: &str,
     lh: f32,
@@ -616,12 +689,35 @@ pub(super) fn draw_control(
     style: ControlStyle,
 ) {
     paint_control(r, rect, style);
+    if !matches!(
+        style,
+        ControlStyle::Disabled | ControlStyle::Field | ControlStyle::Focused
+    ) && rect.w > 0.0
+        && rect.h > 0.0
+    {
+        r.region(PaintRegion {
+            x: rect.x,
+            y: rect.y,
+            width: rect.w,
+            height: rect.h,
+            role: RegionRole::Button,
+            label: control_name(label),
+        });
+    }
     let color = match style {
         ControlStyle::Primary => rgb(0xffffff),
         ControlStyle::Disabled => muted(),
         _ => foreground(),
     };
     draw_label(r, rect, label, lh, cw, color);
+}
+
+/// The name of a control for assistive technology: its label without the marks drawn before it.
+fn control_name(label: &str) -> String {
+    label
+        .trim_start_matches(['▾', '×', '✓', ' '])
+        .trim()
+        .to_owned()
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {
