@@ -14,18 +14,7 @@ use crate::icons;
 use cosmic_text::{
     Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
 };
-use std::{collections::HashMap, sync::Arc};
-use winit::window::Window;
-
-#[derive(Debug, thiserror::Error)]
-pub enum RenderError {
-    #[error("failed to create surface: {0}")]
-    Surface(#[from] wgpu::CreateSurfaceError),
-    #[error("no suitable GPU adapter: {0}")]
-    Adapter(#[from] wgpu::RequestAdapterError),
-    #[error("failed to create device: {0}")]
-    Device(#[from] wgpu::RequestDeviceError),
-}
+use std::collections::HashMap;
 
 pub type Color = [f32; 4];
 
@@ -70,7 +59,6 @@ struct GlyphEntry {
 }
 
 pub struct Renderer {
-    surface: Option<(wgpu::Surface<'static>, wgpu::SurfaceConfiguration)>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     format: wgpu::TextureFormat,
@@ -108,69 +96,15 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(window: Arc<Window>, font_size: f32) -> Result<Self, RenderError> {
-        let size = window.inner_size();
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance.create_surface(window)?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
-
-        let caps = surface.get_capabilities(&adapter);
-        // Prefer a non-sRGB format so colors are rendered exactly as authored.
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| !f.is_srgb())
-            .unwrap_or(caps.formats[0]);
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format,
-            color_space: wgpu::SurfaceColorSpace::Auto,
-            width: size.width.max(1),
-            height: size.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
-            alpha_mode: caps.alpha_modes[0],
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-        };
-        surface.configure(&device, &config);
-        Ok(Self::from_device(
-            device,
-            queue,
-            format,
-            size.width,
-            size.height,
-            font_size,
-            Some((surface, config)),
-        ))
-    }
-
     /// Creates a renderer that draws into an externally managed `wgpu::TextureView` and
     /// `wgpu::CommandEncoder` (such as a Vitral `GpuSurface`), sharing the host device and queue.
-    pub fn new_embedded(
+    pub fn new(
         device: wgpu::Device,
         queue: wgpu::Queue,
         format: wgpu::TextureFormat,
         width: u32,
         height: u32,
         font_size: f32,
-    ) -> Self {
-        Self::from_device(device, queue, format, width, height, font_size, None)
-    }
-
-    fn from_device(
-        device: wgpu::Device,
-        queue: wgpu::Queue,
-        format: wgpu::TextureFormat,
-        width: u32,
-        height: u32,
-        font_size: f32,
-        surface: Option<(wgpu::Surface<'static>, wgpu::SurfaceConfiguration)>,
     ) -> Self {
         let atlas_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glyph atlas"),
@@ -284,7 +218,6 @@ impl Renderer {
         let char_width = measure_char_width(&mut font_system, metrics);
 
         Self {
-            surface,
             device,
             queue,
             format,
@@ -328,11 +261,6 @@ impl Renderer {
         }
         self.width = width;
         self.height = height;
-        if let Some((surface, config)) = &mut self.surface {
-            config.width = width;
-            config.height = height;
-            surface.configure(&self.device, config);
-        }
     }
 
     pub fn size(&self) -> (f32, f32) {
@@ -433,45 +361,13 @@ impl Renderer {
     }
 
     /// Records all queued quads into an externally provided command encoder and target view,
-    /// without submitting the encoder or presenting a swapchain surface.
+    /// without submitting the encoder; the host submits and shows the frame.
     pub fn render_into(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
         if self.suspended {
             self.quads.clear();
             return;
         }
         self.encode_frame(encoder, view);
-    }
-
-    /// Submits everything drawn since the last call and presents the frame.
-    pub fn present(&mut self) {
-        if self.suspended {
-            self.quads.clear();
-            return;
-        }
-        let Some((surface, config)) = &self.surface else {
-            self.quads.clear();
-            return;
-        };
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-            _ => {
-                // Surface lost/outdated: reconfigure and skip this frame.
-                surface.configure(&self.device, config);
-                self.quads.clear();
-                return;
-            }
-        };
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.encode_frame(&mut encoder, &view);
-        self.queue.submit(Some(encoder.finish()));
-        self.queue.present(frame);
     }
 
     fn encode_frame(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
@@ -530,7 +426,7 @@ impl Renderer {
         self.quads.clear();
     }
 
-    /// Whether the frame just presented left out glyphs or images because an atlas was full.
+    /// Whether the frame just drawn left out glyphs or images because an atlas was full.
     /// The atlas has been emptied, so drawing again shows them; the request is cleared.
     pub fn take_redraw_request(&mut self) -> bool {
         std::mem::take(&mut self.redraw_needed)
@@ -877,7 +773,7 @@ mod tests {
         };
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let mut renderer =
-            super::Renderer::new_embedded(device.clone(), queue.clone(), format, SIZE, SIZE, 14.0);
+            super::Renderer::new(device.clone(), queue.clone(), format, SIZE, SIZE, 14.0);
         assert_eq!(renderer.format(), format);
         assert_eq!(renderer.size(), (SIZE as f32, SIZE as f32));
 

@@ -3225,9 +3225,7 @@ dependencies = [
  "bytemuck",
  "cosmic-text",
  "pollster 1.0.3",
- "thiserror 2.0.21",
  "wgpu",
- "winit",
  "wuff",
 ]
 

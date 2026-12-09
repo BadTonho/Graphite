@@ -5,4 +5,4 @@ mod cache;
 pub mod icons;
 mod renderer;
 
-pub use renderer::{rasterize_icon_glyph, rgb, Color, IconFont, Image, RenderError, Renderer};
+pub use renderer::{rasterize_icon_glyph, rgb, Color, IconFont, Image, Renderer};

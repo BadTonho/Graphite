@@ -261,7 +261,7 @@ impl GpuPainter for GraphiteGpuPainter {
             .as_ref()
             .is_none_or(|renderer| renderer.format() != cx.format);
         if needs_new {
-            self.renderer = Some(Renderer::new_embedded(
+            self.renderer = Some(Renderer::new(
                 cx.device.clone(),
                 cx.queue.clone(),
                 cx.format,
