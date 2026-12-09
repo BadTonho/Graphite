@@ -12,6 +12,10 @@ pub struct IncrementalHighlighter {
     classes: Vec<Option<Class>>,
     tree: Option<Tree>,
     lines: Arc<Vec<Vec<Span>>>,
+    /// Rows whose spans are out of date (sorted, disjoint), in the coordinates of the text the
+    /// tree was last parsed from. They are queried when asked for, so a change re-highlights
+    /// only the rows on screen, however far the syntax it touched reaches.
+    stale: Vec<std::ops::Range<usize>>,
 }
 impl Default for IncrementalHighlighter {
     fn default() -> Self {
@@ -71,6 +75,7 @@ impl IncrementalHighlighter {
             classes: Vec::new(),
             tree: None,
             lines: Arc::default(),
+            stale: Vec::new(),
         }
     }
     pub fn highlight(
@@ -103,10 +108,21 @@ impl IncrementalHighlighter {
         source: &Rope,
         edits: Option<&[TextEdit]>,
     ) -> Arc<Vec<Vec<Span>>> {
+        self.update(language, source, edits);
+        self.highlight_rows(source, &[0..source.len_lines()])
+    }
+
+    /// Brings the syntax tree up to date with `source` after `edits` (see
+    /// [`Self::highlight_rope_edits`]) and marks the rows whose spans the changes may have
+    /// changed, without querying them. [`Self::highlight_rows`] then highlights the rows needed.
+    pub fn update(&mut self, language: Language, source: &Rope, edits: Option<&[TextEdit]>) {
         let ts_language = language.ts_language();
         if self.language != Some(language) {
             if self.parser.set_language(&ts_language).is_err() {
-                return Arc::default();
+                self.tree = None;
+                self.lines = Arc::default();
+                self.stale.clear();
+                return;
             }
             self.query = Query::new(&ts_language, language.highlight_query()).ok();
             self.classes = self
@@ -130,8 +146,9 @@ impl IncrementalHighlighter {
         }
         let line_count = source.len_lines();
         let lines = Arc::make_mut(&mut self.lines);
-        // Rows to query again, in the coordinates of the new text.
-        let mut dirty: Vec<std::ops::Range<usize>> = Vec::new();
+        // Rows to query again, in the coordinates of the new text. Rows still out of date from
+        // earlier changes move with the new ones.
+        let mut dirty: Vec<std::ops::Range<usize>> = std::mem::take(&mut self.stale);
         let old_tree = match (self.tree.take(), edits) {
             (Some(mut tree), Some(edits)) => {
                 for edit in edits {
@@ -194,7 +211,9 @@ impl IncrementalHighlighter {
             old_tree.as_ref(),
             None,
         ) else {
-            return Arc::default();
+            self.tree = None;
+            lines.clear();
+            return;
         };
         if let Some(old_tree) = &old_tree {
             // Nodes whose structure changed, such as everything after a new string quote.
@@ -219,11 +238,27 @@ impl IncrementalHighlighter {
             }
         }
         self.tree = Some(tree);
-        let Some(query) = &self.query else {
+        self.stale = merge_ranges(dirty, line_count);
+    }
+
+    /// Highlights the out-of-date rows among `wanted` (rows of `source`, the text last passed to
+    /// [`Self::update`]) and returns the spans of every row. Rows not wanted keep their earlier
+    /// spans, moved with the edits, until they are asked for.
+    pub fn highlight_rows(
+        &mut self,
+        source: &Rope,
+        wanted: &[std::ops::Range<usize>],
+    ) -> Arc<Vec<Vec<Span>>> {
+        let line_count = self.lines.len();
+        let due = take_overlap(&mut self.stale, wanted, line_count);
+        if due.is_empty() {
+            return self.lines.clone();
+        }
+        let (Some(query), Some(tree)) = (&self.query, &self.tree) else {
             return self.lines.clone();
         };
-        let tree = self.tree.as_ref().expect("parsed above");
-        for rows in merge_ranges(dirty, line_count) {
+        let lines = Arc::make_mut(&mut self.lines);
+        for rows in due {
             for row in rows.clone() {
                 lines[row].clear();
             }
@@ -286,38 +321,79 @@ impl IncrementalHighlighter {
 }
 
 /// The rows of the top-level items of `tree` that overlap `start..=end` (bytes).
+///
+/// A cursor walks the items: a node's siblings are found by scanning its parent's children from
+/// the first, which costs as many steps as a large file has items for each one.
 fn top_level_rows(tree: &Tree, start: usize, end: usize) -> Option<std::ops::Range<usize>> {
-    let root = tree.root_node();
-    let mut node = root.first_child_for_byte(start).or_else(|| {
+    let mut cursor = tree.root_node().walk();
+    if cursor.goto_first_child_for_byte(start).is_none() {
         // Past the last item: the last one may still have grown into the change.
-        root.child(root.child_count().checked_sub(1)?)
-    })?;
-    // The item just before may end where the change begins.
-    if let Some(previous) = node.prev_sibling() {
-        if previous.end_byte() >= start {
-            node = previous;
+        if !cursor.goto_first_child() {
+            return None;
         }
+        while cursor.goto_next_sibling() {}
+    }
+    // The item just before may end where the change begins.
+    let mut previous = cursor.clone();
+    if previous.goto_previous_sibling() && previous.node().end_byte() >= start {
+        cursor = previous;
     }
     // Text before the first item or after the last one belongs to no node (error recovery can
     // leave such text), so the first and last items reach the start and end of the file.
-    let first = if node.prev_sibling().is_some() {
+    let node = cursor.node();
+    let first = if cursor.clone().goto_previous_sibling() {
         node.start_position().row
     } else {
         0
     };
     let mut last = node.end_position().row;
     loop {
-        let Some(next) = node.next_sibling() else {
+        if !cursor.goto_next_sibling() {
             last = usize::MAX - 1;
             break;
-        };
+        }
+        let next = cursor.node();
         if next.start_byte() > end {
             break;
         }
         last = next.end_position().row;
-        node = next;
     }
     Some(first..last + 1)
+}
+
+/// Removes from `stale` (sorted, disjoint) the rows it shares with `wanted`, clipped to
+/// `0..limit`, and returns them sorted and joined.
+fn take_overlap(
+    stale: &mut Vec<std::ops::Range<usize>>,
+    wanted: &[std::ops::Range<usize>],
+    limit: usize,
+) -> Vec<std::ops::Range<usize>> {
+    let wanted = merge_ranges(wanted.to_vec(), limit);
+    if stale.is_empty() || wanted.is_empty() {
+        return Vec::new();
+    }
+    let mut due = Vec::new();
+    let mut kept = Vec::with_capacity(stale.len());
+    for range in stale.drain(..) {
+        let mut rest = range.start;
+        for want in &wanted {
+            let start = want.start.max(rest);
+            let end = want.end.min(range.end);
+            if start >= end {
+                continue;
+            }
+            if rest < start {
+                kept.push(rest..start);
+            }
+            due.push(start..end);
+            rest = end;
+        }
+        if rest < range.end {
+            kept.push(rest..range.end);
+        }
+    }
+    *stale = kept;
+    due
 }
 
 /// `ranges` clipped to `0..limit`, sorted, with overlapping or touching ranges joined.
@@ -420,6 +496,81 @@ mod tests {
                 "round {round}: incremental highlighting differs from a fresh parse"
             );
         }
+    }
+
+    #[test]
+    fn rows_highlighted_only_when_asked_for_match_highlighting_every_row() {
+        let mut rope = Rope::from_str(
+            &"fn main() {\n    let value = \"text\"; // note\n    /* block */ call(1, 'c');\n}\n"
+                .repeat(40),
+        );
+        for seed in [0x1a27, 0x5eed, 0xbeef] {
+            let mut rng = Lcg(seed);
+            let mut lazy = IncrementalHighlighter::new();
+            lazy.update(Language::Rust, &rope, None);
+            let mut every_row = IncrementalHighlighter::new();
+            every_row.highlight_rope(Language::Rust, &rope, None);
+            for round in 0..120 {
+                let edits: Vec<_> = (0..1 + rng.next(4))
+                    .map(|_| random_edit(&mut rope, &mut rng))
+                    .collect();
+                lazy.update(Language::Rust, &rope, Some(&edits));
+                let expected = every_row.highlight_rope_edits(Language::Rust, &rope, Some(&edits));
+                // A window of rows on screen, as an editor asks for.
+                let lines = rope.len_lines();
+                let top = rng.next(lines);
+                let window = top..(top + 1 + rng.next(30)).min(lines);
+                let shown = lazy.highlight_rows(&rope, std::slice::from_ref(&window));
+                assert_eq!(shown.len(), lines, "seed {seed:x} round {round}");
+                assert_eq!(
+                    shown[window.clone()],
+                    expected[window.clone()],
+                    "seed {seed:x} round {round}: rows on screen differ"
+                );
+                if round % 10 == 9 {
+                    let all = lazy.highlight_rows(&rope, &[0..lines]);
+                    assert!(
+                        *all == *expected,
+                        "seed {seed:x} round {round}: rows asked for later differ"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_edit_inside_a_huge_item_queries_only_the_rows_asked_for() {
+        let body = "    let value = compute(1, \"text\"); // note\n".repeat(5_000);
+        let mut rope = Rope::from_str(&format!("fn main() {{\n{body}}}\n"));
+        let mut lazy = IncrementalHighlighter::new();
+        lazy.update(Language::Rust, &rope, None);
+        lazy.highlight_rows(&rope, &[0..rope.len_lines()]);
+        let start_byte = rope.line_to_byte(2_500) + 8;
+        rope.insert(rope.byte_to_char(start_byte), "x");
+        let at = (2_500, 8);
+        lazy.update(
+            Language::Rust,
+            &rope,
+            Some(&[TextEdit {
+                start_byte,
+                old_end_byte: start_byte,
+                new_end_byte: start_byte + 1,
+                start_position: at,
+                old_end_position: at,
+                new_end_position: (2_500, 9),
+            }]),
+        );
+        let shown = 2_490..2_520;
+        lazy.highlight_rows(&rope, std::slice::from_ref(&shown));
+        let still_stale: usize = lazy.stale.iter().map(|rows| rows.len()).sum();
+        assert!(
+            still_stale > 4_000,
+            "the rest of the function waits until it is shown: {still_stale} rows left"
+        );
+        assert!(lazy
+            .stale
+            .iter()
+            .all(|rows| rows.end <= shown.start || rows.start >= shown.end));
     }
 
     #[test]

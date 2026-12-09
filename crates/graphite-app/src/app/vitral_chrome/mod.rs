@@ -20,6 +20,8 @@ pub(crate) mod notices;
 pub(crate) mod outline;
 pub(crate) mod painted;
 pub(crate) mod panel;
+#[cfg(test)]
+mod perf_audit;
 pub(crate) mod quick_input;
 pub(crate) mod scm;
 pub(crate) mod search;

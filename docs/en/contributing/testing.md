@@ -50,6 +50,14 @@ cargo bench -p graphite-workspace  # Quick Open with and without the file index,
 
 Cases marked "(before)" run the approach the editor used earlier, so each run shows the gain on the same machine. The workspace benchmark generates 2,000 files in the system temporary folder and removes them. Typing benchmarks cover both an edit that keeps the code valid and one that leaves a syntax error, since highlighting re-checks everything after the edit while the code has an error. Times depend on the machine; compare runs made on the same one.
 
+The work Graphite does around each event under the Vitral runtime is measured by an audit kept with the tests and skipped by default:
+
+```sh
+cargo test -p graphite-app --release -- --ignored perf_audit --nocapture --test-threads=1
+```
+
+It prints the median and the slowest of many runs for typing a character and turning the wheel in a 100,000-line file, bringing the chrome up to date with and without changes, building the models the chrome and screen readers read, and opening a workspace of 2,000 files. It runs without a window, so it does not include drawing on the GPU.
+
 ## Measuring code coverage
 
 With `cargo-llvm-cov` and the matching Rust `llvm-tools-preview` component available, run `cargo llvm-cov --workspace --locked --html --output-dir target/graphite-coverage`. Open `target/graphite-coverage/html/index.html` to see which lines ran and inspect gaps per file. Coverage depends on the operating system and the scenarios executed, including which optional tests ran.

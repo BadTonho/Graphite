@@ -30,7 +30,7 @@ graphite-app ──► vitral              (window, event loop, native chrome)
 - Text lives in a `ropey::Rope`; the cursor is a character offset. Every edit bumps a `revision` counter.
 - Documents use stable keys and share text/history across views. Each view exclusively owns selections, scroll, IME composition and selection navigation. Borrowed edit sessions remap peers and synchronize LSP; undo/redo preserve focus. See [Document and view](document-view.md). Native UI/GPU verification is pending on Windows and Linux.
 - Visual-line mapping computes wrapped rows and maps Unicode character positions and pointer columns without modifying the document. Rendering, pointer input and vertical cursor movement use this mapping when wrapping is enabled; interactive verification is pending.
-- `graphite-syntax` provides incremental tree-sitter parsing over Rope chunks and a full-document highlighter; both return per-line byte-range spans with a semantic `Class`. The app maps classes to colors and re-highlights only when the revision changes.
+- `graphite-syntax` provides incremental tree-sitter parsing over Rope chunks and a full-document highlighter; both return per-line byte-range spans with a semantic `Class`. The incremental highlighter keeps the syntax tree up to date with every change (`update`) but queries spans only for the rows asked for (`highlight_rows`); rows a change may have affected stay out of date until they are shown. The app asks for the rows its views show, so opening or editing a large file costs the parse plus the rows on screen, not the whole document. The app maps classes to colors.
 
 ## Commands
 
@@ -48,7 +48,7 @@ Never duplicate a TCP connection with `TcpStream::try_clone`. On Windows the dup
 
 ## Known limitations
 
-- Incremental highlighting can invalidate the remainder of a document after an edit.
+- Tree-sitter's incremental parse and its changed ranges scan every child of a node, so an edit inside one very long item (a function of tens of thousands of statements) still costs about 0.1 s.
 - The glyph cache is never evicted.
 - Color glyphs (emoji) render as alpha masks.
 - Interactive verification of the window and GPU recovery is still pending on Windows and Linux.

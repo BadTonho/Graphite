@@ -3,7 +3,7 @@
 use super::ServerConfig;
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(super) struct DefaultServerSpec {
     pub extensions: &'static [&'static str],
@@ -293,53 +293,91 @@ where
     map
 }
 
-pub(crate) fn executable_in_path(command: &str) -> bool {
-    let path_var = std::env::var_os("PATH");
-    let pathext_var = std::env::var_os("PATHEXT");
-    find_in_path(command, path_var.as_deref(), pathext_var.as_deref())
+/// The executables found on `PATH`, for looking up many commands at once.
+///
+/// Each directory is listed once; a lookup then checks only the files whose name matches. Testing
+/// every command against every directory and every `PATHEXT` extension instead takes thousands of
+/// file system calls, which delayed startup by most of a second on Windows.
+pub(crate) struct PathIndex {
+    /// File names on `PATH` (lower case on Windows, where names ignore case), each with the
+    /// paths that have it, in `PATH` order.
+    files: HashMap<String, Vec<PathBuf>>,
+    #[cfg(windows)]
+    extensions: Vec<String>,
 }
 
-fn find_in_path(command: &str, path_var: Option<&OsStr>, pathext_var: Option<&OsStr>) -> bool {
-    let cmd_path = Path::new(command);
-    if cmd_path.components().count() > 1 {
-        return is_executable_file(cmd_path);
+impl PathIndex {
+    /// The index of the current `PATH` (and, on Windows, `PATHEXT`).
+    pub(crate) fn from_env() -> Self {
+        let path_var = std::env::var_os("PATH");
+        let pathext_var = std::env::var_os("PATHEXT");
+        Self::new(path_var.as_deref(), pathext_var.as_deref())
     }
-    let Some(path_var) = path_var else {
-        return false;
-    };
-    #[cfg(windows)]
-    let extensions: Vec<String> = {
-        let mut exts: Vec<String> = pathext_var
-            .and_then(|v| v.to_str())
-            .unwrap_or(".EXE;.CMD;.BAT;.COM")
-            .split(';')
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_ascii_lowercase())
-            .collect();
-        if exts.is_empty() {
-            exts.push(".exe".into());
-        }
-        exts
-    };
-    #[cfg(not(windows))]
-    let _ = pathext_var;
 
-    for dir in std::env::split_paths(path_var) {
-        let candidate = dir.join(command);
-        if is_executable_file(&candidate) {
-            return true;
-        }
-        #[cfg(windows)]
-        if Path::new(command).extension().is_none() {
-            for ext in &extensions {
-                let with_ext = dir.join(format!("{command}{ext}"));
-                if is_executable_file(&with_ext) {
-                    return true;
-                }
+    fn new(path_var: Option<&OsStr>, pathext_var: Option<&OsStr>) -> Self {
+        let mut files: HashMap<String, Vec<PathBuf>> = HashMap::new();
+        for dir in path_var.map(std::env::split_paths).into_iter().flatten() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Some(name) = entry.file_name().to_str().map(file_key) else {
+                    continue;
+                };
+                files.entry(name).or_default().push(entry.path());
             }
         }
+        #[cfg(not(windows))]
+        let _ = pathext_var;
+        Self {
+            files,
+            #[cfg(windows)]
+            extensions: {
+                let mut extensions: Vec<String> = pathext_var
+                    .and_then(|v| v.to_str())
+                    .unwrap_or(".EXE;.CMD;.BAT;.COM")
+                    .split(';')
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_ascii_lowercase())
+                    .collect();
+                if extensions.is_empty() {
+                    extensions.push(".exe".into());
+                }
+                extensions
+            },
+        }
     }
-    false
+
+    /// Whether `command` runs: a path to an executable file, or the name of one on `PATH`
+    /// (on Windows, with or without one of the `PATHEXT` extensions).
+    pub(crate) fn contains(&self, command: &str) -> bool {
+        if Path::new(command).components().count() > 1 {
+            return is_executable_file(Path::new(command));
+        }
+        let mut names = vec![file_key(command)];
+        #[cfg(windows)]
+        if Path::new(command).extension().is_none() {
+            names.extend(
+                self.extensions
+                    .iter()
+                    .map(|extension| file_key(&format!("{command}{extension}"))),
+            );
+        }
+        names.iter().any(|name| {
+            self.files
+                .get(name)
+                .is_some_and(|paths| paths.iter().any(|path| is_executable_file(path)))
+        })
+    }
+}
+
+/// How a file name is looked up: as is, or in lower case where names ignore case.
+fn file_key(name: &str) -> String {
+    if cfg!(windows) {
+        name.to_lowercase()
+    } else {
+        name.to_owned()
+    }
 }
 
 fn is_executable_file(path: &Path) -> bool {
@@ -440,16 +478,21 @@ mod tests {
             std::fs::set_permissions(&bin_path, perms).unwrap();
         }
 
-        let joined = std::env::join_paths([dir.path()]).unwrap();
-        assert!(find_in_path(
-            "mock-gopls",
-            Some(joined.as_os_str()),
-            Some(OsStr::new(".EXE;.CMD"))
-        ));
-        assert!(!find_in_path(
-            "missing-lsp",
-            Some(joined.as_os_str()),
-            Some(OsStr::new(".EXE;.CMD"))
-        ));
+        // A directory that does not exist is skipped.
+        let joined =
+            std::env::join_paths([dir.path().join("missing"), dir.path().to_path_buf()]).unwrap();
+        let index = PathIndex::new(Some(joined.as_os_str()), Some(OsStr::new(".EXE;.CMD")));
+        assert!(index.contains("mock-gopls"));
+        assert!(index.contains(bin_path.to_str().unwrap()), "a full path");
+        assert!(!index.contains("missing-lsp"));
+        #[cfg(windows)]
+        assert!(index.contains("MOCK-GOPLS"), "names ignore case on Windows");
+        std::fs::create_dir(dir.path().join(if cfg!(windows) {
+            "folder.exe"
+        } else {
+            "folder"
+        }))
+        .unwrap();
+        assert!(!index.contains("folder"), "a directory is not a command");
     }
 }

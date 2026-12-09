@@ -28,6 +28,9 @@
 - Os itens da Barra de Atividades podem ser alcançados com Tab e abertos com Enter ou Espaço, Shift+F10 abre o menu da barra pelo teclado, e leitores de tela anunciam a barra como uma lista de abas, a visão ativa como selecionada e os botões de configurações e de perfil pelo nome.
 - A lista de candidatos do método de entrada abre ao lado do cursor do editor, em vez de no canto da janela.
 - O seletor de branches do Controle de Código-Fonte (checkout, merge, rebase, excluir) agora abre na mesma caixa de entrada rápida da paleta de comandos, com seleção pelo mouse, pela roda e pelo teclado.
+- Digitar em arquivos grandes ficou muito mais rápido: uma tecla não copia mais o texto inteiro quando nenhum servidor de linguagem, extensão ou JSON schema precisa dele, e o realce de sintaxe é calculado só para as linhas na tela. Num arquivo de 100.000 linhas, o tratamento da tecla caiu de cerca de 12 ms para cerca de 0,1 ms, e uma edição dentro de uma função longa não realça mais a função inteira de novo.
+- Arquivos grandes abrem mais rápido: só as linhas na tela são realçadas quando o arquivo abre, e as outras conforme a rolagem chega a elas.
+- O Graphite inicia mais rápido, cerca de três quartos de segundo no Windows: a procura pelos servidores de linguagem embutidos lista cada pasta do `PATH` uma vez, em vez de testar cada nome de arquivo possível.
 
 ## Correções
 
@@ -55,3 +58,5 @@
 - O menu Executar lê a configuração de inicialização sempre que abre, então **Iniciar Depuração** acompanha edições no `launch.json` sem reiniciar o Graphite.
 - Um clique no editor volta a fechar um seletor aberto, como a paleta de comandos.
 - Um clique perto da base do editor não é mais tomado como clique na barra de status.
+- Editar um arquivo que não é JSON não o verifica mais contra um JSON schema, o que podia apontar um erro de sintaxe JSON nele.
+- Um servidor de linguagem que encerra logo após iniciar, como um `rust-analyzer` não instalado, não deixa mais um núcleo do processador ocupado enquanto o Graphite estiver aberto.

@@ -3,6 +3,41 @@ pub(super) use super::requests::ServerRequests;
 use super::*;
 use crate::process_util::HideConsole;
 
+/// Passes each non-empty line the server writes to its error output to `emit`, until the output
+/// ends or fails. A server that exits closes it, and the reading stops instead of spinning on the
+/// end of the stream.
+fn forward_stderr_lines(mut reader: impl BufRead, mut emit: impl FnMut(&str)) {
+    let mut line = String::new();
+    while matches!(reader.read_line(&mut line), Ok(read) if read > 0) {
+        let text = line.trim();
+        if !text.is_empty() {
+            emit(text);
+        }
+        line.clear();
+    }
+}
+
+#[cfg(test)]
+mod stderr_tests {
+    use super::*;
+
+    #[test]
+    fn reading_a_servers_error_output_stops_when_the_server_exits() {
+        let (done_tx, done_rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut lines = Vec::new();
+            forward_stderr_lines(std::io::Cursor::new("first\n\n  second  \n"), |text| {
+                lines.push(text.to_owned());
+            });
+            let _ = done_tx.send(lines);
+        });
+        let lines = done_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the reader stops at the end of the output instead of spinning");
+        assert_eq!(lines, ["first", "second"]);
+    }
+}
+
 pub(super) fn run_server(
     config: ServerConfig,
     root: PathBuf,
@@ -75,15 +110,9 @@ pub(super) fn run_server(
         let event_tx = event_tx.clone();
         let language_id = config.language_id.clone();
         thread::spawn(move || {
-            let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
-            while reader.read_line(&mut line).is_ok() {
-                let text = line.trim();
-                if !text.is_empty() {
-                    let _ = event_tx.send(LspUiEvent::Status(format!("{}: {text}", language_id)));
-                }
-                line.clear();
-            }
+            forward_stderr_lines(BufReader::new(stderr), |text| {
+                let _ = event_tx.send(LspUiEvent::Status(format!("{language_id}: {text}")));
+            });
         });
     }
     let mut deferred = Vec::new();

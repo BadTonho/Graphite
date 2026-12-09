@@ -35,16 +35,20 @@ impl App {
             }
             return;
         }
-        let Ok(snapshot) = super::services::snapshot_document(document, &self.documents[document])
+        // Only a document a language server takes is copied into a snapshot: the check runs on
+        // every key press, and the copy costs as much as the whole text.
+        let Ok(path) = super::services::document_uri(document, &self.documents[document])
+            .and_then(|uri| uri.to_path())
         else {
-            return;
-        };
-        let Ok(path) = snapshot.uri.to_path() else {
             return;
         };
         if !self.lsp_manager.supports_path(&path) {
             return;
         }
+        let Ok(snapshot) = super::services::snapshot_document(document, &self.documents[document])
+        else {
+            return;
+        };
         let revision = snapshot.version.unwrap();
         let opened = self.documents[document].lsp_revision;
         if opened == Some(revision) {
@@ -511,15 +515,17 @@ impl App {
         let Some(path) = tab.buffer.path().map(PathBuf::from) else {
             return;
         };
+        if tab.language != Some(Language::Json) {
+            return;
+        }
         let revision = tab.buffer.revision();
         if tab.schema_revision == Some(revision) {
             return;
         }
-        let text = tab.buffer.text();
         let Some(manager) = &self.json_schema_manager else {
             return;
         };
-        manager.validate(path, text, revision);
+        manager.validate(path, tab.buffer.text(), revision);
         self.documents[index].schema_revision = Some(revision);
     }
 
@@ -704,5 +710,55 @@ impl App {
                 self.t("lsp.unavailable").into(),
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+
+    /// An app whose JSON schema checker reports to the returned receiver.
+    fn app_with_schema_checker(
+        dir: &std::path::Path,
+    ) -> (App, std::sync::mpsc::Receiver<LspUiEvent>) {
+        let mut app = App::new_with_options(dir.to_path_buf(), None, true);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.json_schema_manager = Some(crate::json_schema::JsonSchemaManager::new(
+            sender,
+            dir.join("schema-cache"),
+            app.translator,
+        ));
+        (app, receiver)
+    }
+
+    fn checked(receiver: &std::sync::mpsc::Receiver<LspUiEvent>) -> bool {
+        matches!(
+            receiver.recv_timeout(std::time::Duration::from_secs(2)),
+            Ok(LspUiEvent::JsonDiagnostics { .. })
+        )
+    }
+
+    #[test]
+    fn only_json_documents_are_checked_against_a_schema() {
+        let dir = crate::test_support::TempDir::new();
+        let (mut app, receiver) = app_with_schema_checker(dir.path());
+        let rust = dir.path().join("main.rs");
+        std::fs::write(&rust, "fn main() {}\n").unwrap();
+        app.open_file(rust);
+        app.editor_mut().insert("// typed\n");
+        app.sync_lsp_active();
+        assert!(
+            !checked(&receiver),
+            "Rust is not JSON: no copy, no false JSON error"
+        );
+        assert!(app.documents[app.active_document()]
+            .schema_diagnostics
+            .is_empty());
+
+        let json = dir.path().join("data.json");
+        std::fs::write(&json, "{}\n").unwrap();
+        app.open_file(json);
+        app.editor_mut().insert(" ");
+        assert!(checked(&receiver), "a JSON edit is checked");
     }
 }

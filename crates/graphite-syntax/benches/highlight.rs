@@ -72,6 +72,42 @@ fn main() {
         }
     }
 
+    // An editor highlights only the rows on screen: the syntax tree follows every edit, and the
+    // rows are queried when shown. "(before)" queries every row the edit may have changed.
+    for (kind, column) in [("valid code", 16), ("a syntax error", 0)] {
+        let row = 10_004;
+        let mut highlighter = IncrementalHighlighter::new();
+        let mut edited = rope.clone();
+        highlighter.highlight_rope(Language::Rust, &edited, None);
+        measure(
+            &format!("typing, rows on screen only, leaving {kind}"),
+            15,
+            || {
+                let edit = insert_at(&mut edited, row, column, "x");
+                highlighter.update(Language::Rust, &edited, Some(&[edit]));
+                drop(highlighter.highlight_rows(&edited, &[row - 20..row + 30]));
+            },
+        );
+    }
+
+    // One function of 20,000 statements: every edit touches a single top-level item.
+    let body = "    let text = \"string\"; // note\n".repeat(20_000);
+    let flat = Rope::from_str(&format!("fn main() {{\n{body}}}\n"));
+    for (label, rows_on_screen) in [("rows on screen only", true), ("every row (before)", false)] {
+        let mut highlighter = IncrementalHighlighter::new();
+        let mut edited = flat.clone();
+        highlighter.highlight_rope(Language::Rust, &edited, None);
+        measure(&format!("typing in one long function, {label}"), 5, || {
+            let edit = insert_at(&mut edited, 10_000, 16, "x");
+            if rows_on_screen {
+                highlighter.update(Language::Rust, &edited, Some(&[edit]));
+                drop(highlighter.highlight_rows(&edited, &[9_980..10_030]));
+            } else {
+                drop(highlighter.highlight_rope(Language::Rust, &edited, Some(edit)));
+            }
+        });
+    }
+
     let mut highlighter = IncrementalHighlighter::new();
     highlighter.highlight_rope(Language::Rust, &rope, None);
     measure("breadcrumb scopes from the kept tree", 15, || {

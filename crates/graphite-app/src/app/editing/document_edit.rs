@@ -44,6 +44,18 @@ impl Drop for EditorSession<'_> {
         if self.editor.outcomes().is_empty() {
             return;
         }
+        self.publish_change_event();
+        self.publish_to_language_services();
+    }
+}
+
+impl EditorSession<'_> {
+    /// Tells document event subscribers, such as the extension host, about the edit. With none
+    /// listening the text is not copied.
+    fn publish_change_event(&mut self) {
+        if !self.events.is_watched() {
+            return;
+        }
         let uri = self
             .editor
             .path()
@@ -63,11 +75,18 @@ impl Drop for EditorSession<'_> {
                 read_only: self.editor.is_read_only(),
             });
         }
+    }
+
+    /// Sends the edit to the JSON schema checker and the document's language server.
+    fn publish_to_language_services(&mut self) {
         let Some(path) = self.editor.path() else {
             return;
         };
         let revision = self.editor.revision();
-        if let Some(manager) = self.schema_manager {
+        // Only JSON documents are checked against a schema; others would only be copied for
+        // nothing and reported as invalid JSON.
+        let is_json = self.language.as_deref() == Some(graphite_syntax::Language::Json.name());
+        if let Some(manager) = self.schema_manager.filter(|_| is_json) {
             if *self.schema_revision != Some(revision) {
                 manager.validate(path.to_path_buf(), self.editor.text(), revision);
                 *self.schema_revision = Some(revision);

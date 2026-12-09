@@ -28,6 +28,9 @@
 - The Activity Bar items can be reached with Tab and opened with Enter or Space, Shift+F10 opens the bar's menu from the keyboard, and screen readers announce the bar as a tab list, the active view as selected and the settings and profile buttons by name.
 - The input method's candidate list opens beside the editor's caret instead of at the window's corner.
 - The branch picker of Source Control (checkout, merge, rebase, delete) now opens in the same quick-input box as the command palette, with mouse, wheel and keyboard selection.
+- Typing in large files is much faster: a key press no longer copies the whole text when no language server, extension or JSON schema needs it, and syntax highlighting is worked out only for the lines on screen. In a 100,000-line file the key handling fell from about 12 ms to about 0.1 ms, and an edit inside one long function no longer highlights the whole function again.
+- Large files open faster: only the lines on screen are highlighted when the file opens, and the others as they are scrolled to.
+- Graphite starts faster, by about three quarters of a second on Windows: looking for the built-in language servers lists each `PATH` folder once instead of checking every possible file name.
 
 ## Fixes
 
@@ -55,3 +58,5 @@
 - The Run menu reads the launch configuration each time it opens, so **Start Debugging** follows edits to `launch.json` without restarting Graphite.
 - A click in the editor closes an open picker, such as the command palette, again.
 - A click near the bottom of the editor is no longer taken for a click on the status bar.
+- Editing a file that is not JSON no longer checks it against a JSON schema, which could report a JSON syntax error in it.
+- A language server that exits right after starting, such as a `rust-analyzer` that is not installed, no longer keeps one processor core busy for as long as Graphite runs.

@@ -269,6 +269,44 @@ fn document_subscriptions_observe_versions_close_and_release() {
     app.document_events.reap();
 }
 #[test]
+fn unwatched_edits_copy_nothing_and_a_late_subscriber_sees_the_current_documents() {
+    let dir = crate::test_support::TempDir::new();
+    let mut app = App::new_with_options(dir.path().into(), None, true);
+    let closed = dir.path().join("closed.txt");
+    std::fs::write(&closed, "closed").unwrap();
+    app.open_file(closed.clone());
+    app.close_active_tab();
+    app.editor_mut().insert("typed");
+    app.reconcile_document_events();
+    assert_eq!(
+        app.document_events.recorded(),
+        0,
+        "no one listens, so nothing is kept"
+    );
+
+    let subscription = app.subscribe_documents().unwrap();
+    let opened: Vec<_> = subscription
+        .receiver
+        .try_iter()
+        .map(|event| match event {
+            DocumentEvent::Opened(doc) => doc,
+            other => panic!("only open documents are announced: {other:?}"),
+        })
+        .collect();
+    assert_eq!(opened.len(), app.documents.len());
+    assert!(opened.iter().any(|doc| doc.text == "typed"));
+    assert!(opened
+        .iter()
+        .all(|doc| doc.uri != DocumentUri::from_path(&closed).unwrap()));
+
+    app.editor_mut().insert("!");
+    assert!(subscription
+        .receiver
+        .try_iter()
+        .any(|event| matches!(event, DocumentEvent::Changed(doc) if doc.text == "typed!")));
+}
+
+#[test]
 fn slow_document_subscriber_is_bounded_and_reports_overflow() {
     let dir = crate::test_support::TempDir::new();
     let mut app = App::new_with_options(dir.path().into(), None, true);

@@ -47,8 +47,7 @@ impl App {
 }
 impl DocumentService for App {
     fn subscribe_documents(&mut self) -> ServiceResult<DocumentSubscription> {
-        self.reconcile_document_events();
-        self.document_events.subscribe()
+        self.subscribe_document_events()
     }
     fn documents(&self) -> ServiceResult<Vec<DocumentSnapshot>> {
         self.documents

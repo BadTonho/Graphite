@@ -30,7 +30,7 @@ graphite-app ──► vitral              (janela, loop de eventos, chrome nati
 - O texto fica em um `ropey::Rope`; o cursor é um deslocamento em caracteres. Toda edição incrementa um contador `revision`.
 - Documentos usam chaves estáveis e compartilham texto/histórico entre views. Cada view mantém exclusivamente seleções, scroll, composição IME e navegação da seleção. Sessões de edição por empréstimo remapeiam as demais views e sincronizam o LSP; undo/redo preservam o foco. Consulte [Documento e view](document-view.md). A verificação nativa de UI/GPU está pendente no Windows e no Linux.
 - O mapeamento de linhas visuais calcula quebras e converte posições de caracteres Unicode e colunas do ponteiro sem alterar o documento. A renderização, o ponteiro e o movimento vertical do cursor usam esse mapeamento quando a quebra está ativa; a verificação interativa permanece pendente.
-- `graphite-syntax` oferece parsing incremental do tree-sitter sobre blocos da Rope e um mecanismo para o documento completo; ambos devolvem spans por linha (intervalos de bytes) com uma `Class` semântica. O app mapeia classes para cores e só refaz o realce quando a revisão muda.
+- `graphite-syntax` oferece parsing incremental do tree-sitter sobre blocos da Rope e um mecanismo para o documento completo; ambos devolvem spans por linha (intervalos de bytes) com uma `Class` semântica. O realce incremental mantém a árvore sintática em dia a cada mudança (`update`), mas só consulta os spans das linhas pedidas (`highlight_rows`); as linhas que uma mudança pode ter afetado ficam desatualizadas até serem mostradas. O app pede as linhas que suas views mostram, então abrir ou editar um arquivo grande custa o parse mais as linhas na tela, não o documento inteiro. O app mapeia classes para cores.
 
 ## Comandos
 
@@ -48,7 +48,7 @@ Nunca duplique uma conexão TCP com `TcpStream::try_clone`. No Windows a cópia 
 
 ## Limitações conhecidas
 
-- O realce incremental pode invalidar o restante do documento após uma edição.
+- O parse incremental do tree-sitter e seus intervalos alterados percorrem todos os filhos de um nó, então uma edição dentro de um item muito longo (uma função de dezenas de milhares de instruções) ainda custa cerca de 0,1 s.
 - O cache de glifos nunca é limpo.
 - Glifos coloridos (emoji) são desenhados como máscaras de alpha.
 - A verificação interativa da janela e da recuperação da GPU ainda está pendente no Windows e no Linux.

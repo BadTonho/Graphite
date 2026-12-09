@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    /// Re-highlights the buffer only when its text changed since the last run.
+    /// Brings the active document's syntax tree up to date and highlights the rows on screen.
     pub(crate) fn refresh_highlights(&mut self) {
         self.refresh_document_highlights(self.active_document());
     }
@@ -14,13 +14,26 @@ impl App {
             return;
         };
         let revision = tab.buffer.revision();
-        if tab
+        let current = tab
             .highlights
             .as_ref()
-            .is_some_and(|h| h.revision == revision)
-        {
-            return;
+            .is_some_and(|h| h.revision == revision);
+        if !current {
+            self.update_document_syntax(document, lang);
         }
+        // Only the rows on screen are highlighted; the others wait until they are shown.
+        let wanted = self.shown_rows(document);
+        let tab = &mut self.documents[document];
+        // Dropping the previous copy first lets the highlighter update its rows in place.
+        tab.highlights = None;
+        let lines = tab.highlighter.highlight_rows(tab.buffer.rope(), &wanted);
+        tab.highlights = Some(HighlightCache { revision, lines });
+    }
+
+    /// Brings the document's syntax tree up to date with its text, replaying every change since
+    /// the last update.
+    fn update_document_syntax(&mut self, document: DocumentId, lang: Language) {
+        let tab = &mut self.documents[document];
         // Every change since the last highlight, replayed on the syntax tree; `None` (no earlier
         // highlight, or changes no longer known) highlights from scratch.
         let edits: Option<Vec<TextEdit>> = tab
@@ -42,10 +55,39 @@ impl App {
             });
         // Dropping the previous copy first lets the highlighter update its lines in place.
         tab.highlights = None;
-        let lines = tab
-            .highlighter
-            .highlight_rope_edits(lang, tab.buffer.rope(), edits.as_deref());
-        tab.highlights = Some(HighlightCache { revision, lines });
+        tab.highlighter
+            .update(lang, tab.buffer.rope(), edits.as_deref());
+    }
+
+    /// The rows of `document` that its views can show: a window's height of lines from each
+    /// view's top line, past its folded regions. Without a window to size them, every row.
+    fn shown_rows(&self, document: DocumentId) -> Vec<std::ops::Range<usize>> {
+        let tab = &self.documents[document];
+        let buffer = &tab.buffer;
+        let total = buffer.len_lines();
+        let Some((_, height, line_height, _)) = self.viewport_geometry() else {
+            return vec![0..total];
+        };
+        let screen = (height / line_height.max(1.0)).ceil() as usize + 2;
+        let mut rows = Vec::new();
+        for view in self.editor_groups.all_views() {
+            if self.resolve_document(view.document) != Some(document) {
+                continue;
+            }
+            let folds = super::fold_commands::effective_folds(view, buffer.revision());
+            let hidden = super::folding::hidden_ranges(
+                buffer,
+                folds,
+                tab.indentation.tab_size,
+                super::fold_commands::region_source(view, tab),
+            );
+            let lines = super::folding::visible_lines(buffer, &hidden, view.scroll_line, screen);
+            rows.extend(lines.into_iter().map(|line| line..line + 1));
+            // Wrapped rows start at the top line and never reach past a screen of lines.
+            let top = view.scroll_line.min(total);
+            rows.push(top..(top + screen).min(total));
+        }
+        rows
     }
 
     /// Opens `path`, with the custom editor an extension offers for it by default, if any.
@@ -276,5 +318,64 @@ impl App {
         }
         self.register_lsp_active();
         self.refresh_scm_async();
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::*;
+
+    fn spans(app: &App, line: usize) -> Vec<graphite_syntax::Span> {
+        let document = app.active_document();
+        super::super::drawing_helpers::spans_for(&app.documents[document].highlights, line).to_vec()
+    }
+
+    #[test]
+    fn only_the_rows_on_screen_are_highlighted_until_they_are_shown() {
+        let dir = crate::test_support::TempDir::new();
+        let body = "    let value = compute(1, \"text\"); // note\n".repeat(3_000);
+        let path = dir.path().join("long.rs");
+        std::fs::write(&path, format!("fn main() {{\n{body}}}\n")).unwrap();
+        let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
+        app.open_file(path);
+        let reference = {
+            let tab = &app.documents[app.active_document()];
+            graphite_syntax::IncrementalHighlighter::new().highlight_rope(
+                Language::Rust,
+                tab.buffer.rope(),
+                None,
+            )
+        };
+        // A window 40 lines tall.
+        app.viewport_metrics = Some((1000.0, 800.0, 20.0, 9.0));
+        app.refresh_highlights();
+        assert_eq!(spans(&app, 10), reference[10], "a row on screen");
+        assert!(spans(&app, 2_900).is_empty(), "a row far below waits");
+
+        app.editor_groups.active_view_mut().scroll_line = 2_890;
+        app.refresh_highlights();
+        assert_eq!(
+            spans(&app, 2_900),
+            reference[2_900],
+            "shown once scrolled to"
+        );
+
+        // An edit on screen highlights again without the rest of the function.
+        app.editor_mut().set_cursor_line_col(2_900, 8);
+        app.editor_mut().insert("x");
+        app.refresh_highlights();
+        let edited = {
+            let tab = &app.documents[app.active_document()];
+            graphite_syntax::IncrementalHighlighter::new().highlight_rope(
+                Language::Rust,
+                tab.buffer.rope(),
+                None,
+            )
+        };
+        assert_eq!(spans(&app, 2_900), edited[2_900]);
+        assert!(
+            spans(&app, 1_000).is_empty(),
+            "rows never shown stay waiting"
+        );
     }
 }
