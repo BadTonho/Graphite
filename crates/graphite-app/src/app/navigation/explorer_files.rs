@@ -2,7 +2,7 @@
 
 use super::*;
 use std::fs;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 /// A rectangle as `(x, y, width, height)`.
 
@@ -422,7 +422,7 @@ impl App {
     /// Explorer row under the mouse, using the same geometry as the explorer click handler.
     pub(crate) fn explorer_row_at_mouse(&self) -> Option<usize> {
         let lh = self.viewport_line_height()?;
-        let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
+        let (mx, my) = (self.mouse.x, self.mouse.y);
         if mx < 0.0 || mx >= self.sidebar_layout_width_px() {
             return None;
         }

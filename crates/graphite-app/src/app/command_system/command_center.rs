@@ -1,6 +1,6 @@
 use super::go_menu::GoPickerKind;
 use super::*;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum CommandCenterMode {
@@ -141,7 +141,7 @@ impl App {
         if self.command_center.is_none() {
             return false;
         }
-        if self.modifiers.control_key() || self.modifiers.alt_key() {
+        if self.modifiers.control || self.modifiers.alt {
             self.close_command_center();
             return false;
         }

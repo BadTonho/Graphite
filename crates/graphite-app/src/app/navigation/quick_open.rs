@@ -91,8 +91,8 @@ impl App {
             return;
         };
         if !self.editor_groups.active_view_mut().ime_composing
-            && !self.modifiers.control_key()
-            && !self.modifiers.alt_key()
+            && !self.modifiers.control
+            && !self.modifiers.alt
         {
             if let Some(text) = &event.text {
                 if !text.chars().any(char::is_control) {

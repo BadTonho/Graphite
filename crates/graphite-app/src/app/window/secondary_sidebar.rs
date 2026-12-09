@@ -455,10 +455,10 @@ impl App {
                     rgb(Theme::color(Theme::BG, 0xffffff)),
                 );
             }
-            let tab_hovered = self.mouse.x as f32 >= tab_x
-                && (self.mouse.x as f32) < tab_x + slot.width
-                && self.mouse.y as f32 >= top
-                && (self.mouse.y as f32) < body;
+            let tab_hovered = self.mouse.x >= tab_x
+                && (self.mouse.x) < tab_x + slot.width
+                && self.mouse.y >= top
+                && (self.mouse.y) < body;
             let color = if active { fg } else { dim };
             let icon_size = (lh * 0.85).clamp(14.0, 18.0);
             let resolved_plugin_icon = match view {

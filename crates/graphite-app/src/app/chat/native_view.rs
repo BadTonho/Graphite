@@ -8,7 +8,7 @@ use crate::app::focus_regions::FocusRegion;
 use crate::app::menus::menu_bar::ChromeRect;
 use crate::app::navigation::explorer_view::RESIZE_GRIP;
 use crate::app::window::paint::{DrawList, PaintedView};
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 /// The longest text a connection field takes.
 const FIELD_LIMIT: usize = 4_096;
@@ -259,14 +259,14 @@ impl App {
                             | NamedKey::PageDown
                             | NamedKey::ArrowUp
                             | NamedKey::ArrowDown
-                            | NamedKey::F4
-                            | NamedKey::F6
+                            | NamedKey::F(4)
+                            | NamedKey::F(6)
                     )
             }
             ChatField::Inline => matches!(named, NamedKey::Enter | NamedKey::Escape),
             ChatField::Connection(_) => matches!(
                 named,
-                NamedKey::Enter | NamedKey::Escape | NamedKey::F2 | NamedKey::F3
+                NamedKey::Enter | NamedKey::Escape | NamedKey::F(2) | NamedKey::F(3)
             ),
         }
     }

@@ -354,7 +354,7 @@ impl App {
         let (width, height, lh, cw) = self.viewport_geometry()?;
         let cw = cw.max(4.0);
         let scale = self.sidebar_scale_factor.max(0.5);
-        let mouse = (self.mouse.x as f32, self.mouse.y as f32);
+        let mouse = (self.mouse.x, self.mouse.y);
         match self.scm_tip_at(mouse.0, mouse.1, (width, height), lh, cw)? {
             Tip::Button(key) => {
                 let label = self.t(key).to_owned();

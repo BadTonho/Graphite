@@ -472,7 +472,7 @@ mod tests {
     fn the_wheel_scrolls_wrapped_text_without_the_legacy_renderer() {
         let (_dir, mut app) = app_with_lines(200);
         app.word_wrap_setting = Some(true);
-        app.scroll_workbench_editor(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0), 9.0);
+        app.scroll_workbench_editor(ScrollDelta::Lines { x: 0.0, y: 3.0 }, 9.0);
         assert_eq!(app.editor_groups.active_view().scroll_line, 9);
     }
 }

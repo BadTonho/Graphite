@@ -794,7 +794,7 @@ mod tests {
     #[test]
     fn f10_in_the_editor_steps_over_instead_of_opening_a_menu() {
         use crate::app::window::input::AppKeyEvent;
-        use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+        use vitral::view::{Code, Key, NamedKey};
 
         let dir = crate::test_support::TempDir::new();
         let mut command = App::new_with_options(dir.path().to_path_buf(), None, true);
@@ -808,8 +808,8 @@ mod tests {
         let mut key = App::new_with_options(dir.path().to_path_buf(), None, true);
         key.status.clear();
         key.handle_app_key_press(&AppKeyEvent {
-            logical_key: Key::Named(NamedKey::F10),
-            physical_key: PhysicalKey::Code(KeyCode::F10),
+            logical_key: Key::Named(NamedKey::F(10)),
+            physical_key: Code::Named(NamedKey::F(10)),
             text: None,
         });
         assert_eq!(key.status, command.status);

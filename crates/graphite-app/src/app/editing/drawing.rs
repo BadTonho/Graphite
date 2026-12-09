@@ -107,7 +107,7 @@ impl App {
             self.draw_terminal_panel(r, w, h, lh, cw);
             let bounds = self.panel_bounds(w, h, lh);
             let hovered = !self.panel_resize_dragging
-                && self.is_over_terminal_resize_handle(self.mouse.x as f32, self.mouse.y as f32);
+                && self.is_over_terminal_resize_handle(self.mouse.x, self.mouse.y);
             if hovered || self.panel_resize_dragging {
                 r.draw_rect(
                     bounds.x,
@@ -132,8 +132,7 @@ impl App {
         }
         if !self.zen_mode && self.view_preferences.primary_sidebar_visible {
             let split = self.sidebar_width_px();
-            let hovered =
-                !self.sidebar_resize_dragging && (self.mouse.x as f32 - split).abs() <= 4.0;
+            let hovered = !self.sidebar_resize_dragging && (self.mouse.x - split).abs() <= 4.0;
             r.draw_rect(
                 split - 0.5,
                 0.0,

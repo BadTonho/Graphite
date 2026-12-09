@@ -1,7 +1,7 @@
 //! Centered dialog with the GitHub sign-in code, so it is easy to read and to copy.
 
 use super::*;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 /// The code being confirmed on github.com.
 #[derive(Clone, Debug, PartialEq, Eq)]

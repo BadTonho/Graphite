@@ -157,10 +157,10 @@ impl App {
 
         let mx = self
             .viewport_geometry()
-            .map_or(self.mouse.x as f32, |(width, ..)| {
-                self.sidebar_local_x(self.mouse.x as f32, width)
+            .map_or(self.mouse.x, |(width, ..)| {
+                self.sidebar_local_x(self.mouse.x, width)
             });
-        let my = self.sidebar_local_y(self.mouse.y as f32);
+        let my = self.sidebar_local_y(self.mouse.y);
 
         let draw_button = |renderer: &mut P, rect: ScmRect, label: &str| {
             let hovered = rect.contains(mx, my);

@@ -1,7 +1,7 @@
 //! Modal dialog for publishing a local Git repository to GitHub (Public or Private).
 
 use super::*;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 /// A rectangle as `(x, y, width, height)`.
 

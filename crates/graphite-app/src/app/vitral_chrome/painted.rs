@@ -7,7 +7,7 @@
 use super::icons;
 use crate::app::vitral_host::{
     pointer_moved, pointer_pressed, pointer_released, update_cursor, vitral_key_event_to_app,
-    vitral_modifiers_to_winit, wheel_scrolled,
+    wheel_scrolled,
 };
 use crate::app::window::paint::{DrawOp, PaintRegion, PaintedView, RegionRole};
 use std::cell::RefCell;
@@ -193,7 +193,7 @@ impl PaintedHandlers {
     /// Hands `event` to Graphite, as the workbench does with keys it is sent.
     fn key(&self, event: &vitral::view::KeyEvent) {
         self.with_app(|app| {
-            app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+            app.modifiers = event.modifiers;
             app.refresh_command_context();
             app.handle_app_key_press(&vitral_key_event_to_app(event));
         });

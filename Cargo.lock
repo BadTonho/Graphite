@@ -3148,7 +3148,6 @@ dependencies = [
  "vitral",
  "vitral-testing",
  "windows-sys 0.59.0",
- "winit",
  "winresource",
  "zip",
 ]

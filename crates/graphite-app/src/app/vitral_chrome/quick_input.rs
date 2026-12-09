@@ -7,9 +7,7 @@ use super::{icons, run_app_action, ChromeState};
 use crate::app::command_system::quick_input_view::{
     QuickInputIcon, QuickInputKind, QuickInputRowView, QuickInputView,
 };
-use crate::app::vitral_host::{
-    vitral_key_event_to_app, vitral_modifiers_to_winit, vitral_scroll_to_winit,
-};
+use crate::app::vitral_host::{vitral_key_event_to_app, wheel_lines};
 use crate::app::vitral_theme_adapter::{color_from_hex_alpha, color_from_hex_u32};
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
@@ -354,7 +352,7 @@ fn picker_box(
             return Propagation::Continue;
         }
         run_app_action(&key_app, &key_chrome, surface, |app| {
-            app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+            app.modifiers = event.modifiers;
             // Shortcuts are matched against the context keys, which must already say that a
             // picker is open.
             app.refresh_command_context();
@@ -373,7 +371,6 @@ fn picker_box(
     };
     let height = memo(move || view.with(|view| view.as_ref().map_or(h, |view| view.rect.height)));
     let (wheel_app, wheel_chrome) = (Rc::clone(app), chrome.clone());
-    let scale = first.scale;
 
     container((
         // Graphite's soft shadow and one-pixel border around the box.
@@ -424,7 +421,7 @@ fn picker_box(
     .width(Length::Px(w))
     .height(move || Length::Px(height.get()))
     .on_wheel(move |event| {
-        let (_, lines) = vitral_scroll_to_winit(event.delta, scale);
+        let lines = wheel_lines(event.delta);
         let delta = lines.round() as isize;
         if delta != 0 {
             run_app_action(&wheel_app, &wheel_chrome, surface, |app| {

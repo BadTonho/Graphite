@@ -151,10 +151,10 @@ impl App {
 
     /// Keys while the input box has the keyboard.
     pub(crate) fn handle_interactive_key(&mut self, event: &AppKeyEvent) {
-        use winit::keyboard::{Key, NamedKey};
-        let ctrl = self.modifiers.control_key();
-        let shift = self.modifiers.shift_key();
-        let alt = self.modifiers.alt_key();
+        use vitral::view::{Key, NamedKey};
+        let ctrl = self.modifiers.control;
+        let shift = self.modifiers.shift;
+        let alt = self.modifiers.alt;
         let character = event.text.as_deref().unwrap_or("").to_owned();
         let lower = character.to_ascii_lowercase();
         let repl = self

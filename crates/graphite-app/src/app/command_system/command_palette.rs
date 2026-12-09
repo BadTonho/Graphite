@@ -197,7 +197,7 @@ impl App {
                 palette.selected = 0;
             }
             Key::Named(NamedKey::Enter) => self.execute_command_palette_selection(),
-            _ if !self.modifiers.control_key() && !self.modifiers.alt_key() => {
+            _ if !self.modifiers.control && !self.modifiers.alt => {
                 if let Some(text) = event
                     .text
                     .as_ref()
@@ -283,7 +283,6 @@ mod tests {
 
     #[test]
     fn arrow_keys_move_the_palette_selection_not_the_editor_cursor() {
-        use winit::keyboard::{KeyCode, NamedKey, PhysicalKey};
         let dir = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
         app.editor_mut().insert(
@@ -296,7 +295,7 @@ three
         app.open_command_palette();
         let down = AppKeyEvent {
             logical_key: Key::Named(NamedKey::ArrowDown),
-            physical_key: PhysicalKey::Code(KeyCode::ArrowDown),
+            physical_key: Code::Named(NamedKey::ArrowDown),
             text: None,
         };
         app.handle_app_key_press(&down);

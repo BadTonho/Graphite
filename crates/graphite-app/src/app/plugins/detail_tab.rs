@@ -157,10 +157,10 @@ impl App {
                 y + line_height * 0.25,
                 rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
             );
-            let hovered = self.mouse.x as f32 >= close_left
-                && (self.mouse.x as f32) < close_right
-                && self.mouse.y as f32 >= y
-                && (self.mouse.y as f32) < y + line_height * 1.5;
+            let hovered = self.mouse.x >= close_left
+                && (self.mouse.x) < close_right
+                && self.mouse.y >= y
+                && (self.mouse.y) < y + line_height * 1.5;
             if hovered {
                 renderer.draw_rect(
                     close_left + cell_width * 0.2,
@@ -439,7 +439,7 @@ impl App {
         if self.editor_groups.focused() != group {
             return false;
         }
-        if self.modifiers.control_key() || self.modifiers.alt_key() {
+        if self.modifiers.control || self.modifiers.alt {
             return false;
         }
         let Some(tab) = self

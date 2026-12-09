@@ -10,7 +10,7 @@ impl App {
         let Some((window_width, window_height, lh, cw)) = self.viewport_geometry() else {
             return;
         };
-        let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
+        let (mx, my) = (self.mouse.x, self.mouse.y);
         if self.chat.provider_dialog.is_some()
             && self.handle_chat_click(mx, my, window_width, window_height, lh)
         {
@@ -544,9 +544,9 @@ impl App {
         if self.view_preferences.column_selection_mode {
             if let Some((anchor_row, anchor_column)) = self.column_selection_anchor {
                 let row = self.editor_line_at_row(
-                    ((self.mouse.y as f32 - rect.y - tab_strip).max(0.0) / lh) as usize,
+                    ((self.mouse.y - rect.y - tab_strip).max(0.0) / lh) as usize,
                 );
-                let column = (((self.mouse.x as f32 - text_x) / cw).round().max(0.0)) as usize;
+                let column = (((self.mouse.x - text_x) / cw).round().max(0.0)) as usize;
                 let columns = (((rect.x + rect.width - text_x).max(cw)) / cw) as usize;
                 let document = self.active_document();
                 let tab_size = self.documents[document].indentation.tab_size;
@@ -568,8 +568,8 @@ impl App {
         }
         if self.word_wrap() {
             let row = self.editor_groups.active_view_mut().scroll_line
-                + ((self.mouse.y as f32 - rect.y - tab_strip).max(0.0) / lh) as usize;
-            let col = (((self.mouse.x as f32 - text_x) / cw).round().max(0.0)) as usize;
+                + ((self.mouse.y - rect.y - tab_strip).max(0.0) / lh) as usize;
+            let col = (((self.mouse.x - text_x) / cw).round().max(0.0)) as usize;
             let columns = (((rect.x + rect.width - text_x).max(cw)) / cw) as usize;
             let document = self.active_document();
             let tab = &mut self.documents[document];
@@ -592,10 +592,9 @@ impl App {
             );
             return;
         }
-        let line = self.editor_line_at_row(
-            ((self.mouse.y as f32 - rect.y - tab_strip).max(0.0) / lh) as usize,
-        );
-        let col = (((self.mouse.x as f32 - text_x) / cw).round().max(0.0)) as usize;
+        let line =
+            self.editor_line_at_row(((self.mouse.y - rect.y - tab_strip).max(0.0) / lh) as usize);
+        let col = (((self.mouse.x - text_x) / cw).round().max(0.0)) as usize;
         let head = self.documents[self.active_document()]
             .buffer
             .line_start_char(line)
@@ -657,7 +656,7 @@ impl App {
             super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind,
         >,
     ) {
-        if self.modifiers.control_key()
+        if self.modifiers.control
             && my >= panel_top + TERMINAL_HEADER_HEIGHT + 4.0
             && self.open_terminal_link_at(mx, my, panel_x, panel_top, lh, cw)
         {

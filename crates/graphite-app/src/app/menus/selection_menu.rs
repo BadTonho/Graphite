@@ -207,8 +207,8 @@ impl App {
 
     pub(crate) fn multi_cursor_modifier_pressed(&self) -> bool {
         match self.view_preferences.multi_cursor_modifier {
-            config::MultiCursorModifier::Control => self.modifiers.control_key(),
-            config::MultiCursorModifier::Alt => self.modifiers.alt_key(),
+            config::MultiCursorModifier::Control => self.modifiers.control,
+            config::MultiCursorModifier::Alt => self.modifiers.alt,
         }
     }
 

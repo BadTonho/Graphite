@@ -6,7 +6,7 @@ use super::go_menu::{GoPicker, GoPickerKind, GoSymbolItem};
 use super::*;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 /// Lines of the target shown by peek definition.
 const PEEK_LINES: usize = 12;

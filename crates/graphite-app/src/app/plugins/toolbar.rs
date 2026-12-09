@@ -490,8 +490,8 @@ impl App {
         cw: f32,
     ) {
         let (window_width, height) = renderer.size();
-        let x = self.sidebar_local_x(self.mouse.x as f32, window_width);
-        let y = self.sidebar_local_y(self.mouse.y as f32);
+        let x = self.sidebar_local_x(self.mouse.x, window_width);
+        let y = self.sidebar_local_y(self.mouse.y);
         for (index, &(action, glyph)) in HEADER.iter().enumerate() {
             let rect = header_rect(layout, lh, index);
             let focused = self.plugins.toolbar_focus == Some(index)

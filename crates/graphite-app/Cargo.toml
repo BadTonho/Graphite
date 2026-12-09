@@ -14,7 +14,6 @@ graphite-i18n = { path = "../graphite-i18n" }
 graphite-plugins = { path = "../graphite-plugins" }
 graphite-auth = { path = "../graphite-auth" }
 vitral = { path = "../../framework/crates/vitral", features = ["dock", "webview", "svg", "images", "file-dialogs", "notifications", "serde", "theme-fluent", "theme-adwaita", "theme-breeze"] }
-winit = "0.30.13"
 graphite-text = { path = "../graphite-text" }
 graphite-workspace = { path = "../graphite-workspace" }
 graphite-render = { path = "../graphite-render" }

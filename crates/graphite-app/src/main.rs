@@ -58,11 +58,8 @@ use std::{
 };
 use terminal::TerminalSession;
 use tree::FileTree;
-use winit::{
-    dpi::PhysicalPosition,
-    event::MouseScrollDelta,
-    keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
-};
+use vitral::core::Point;
+use vitral::view::{Code, Key, Modifiers, NamedKey, ScrollDelta};
 
 const ACTIVITY_BAR_WIDTH: f32 = 48.0;
 #[cfg(test)]
@@ -99,8 +96,8 @@ struct App {
     ai_mode: Option<app::workbench_mode::AiMode>,
     ai_review_return: Option<app::workbench_mode::ReviewReturn>,
     ai_terminal_layout: (bool, bool),
-    mouse: PhysicalPosition<f64>,
-    modifiers: ModifiersState,
+    mouse: Point,
+    modifiers: Modifiers,
     keymap: keybindings::Keymap,
     context_keys: app::context_keys::ContextKeyService,
     command_runtime: app::command_execution::CommandRuntime,
@@ -653,8 +650,8 @@ impl App {
             ai_mode: None,
             ai_review_return: None,
             ai_terminal_layout: (false, false),
-            mouse: PhysicalPosition::new(0.0, 0.0),
-            modifiers: ModifiersState::empty(),
+            mouse: Point::new(0.0, 0.0),
+            modifiers: Modifiers::NONE,
             keymap,
             context_keys: app::context_keys::ContextKeyService::default(),
             command_runtime: Default::default(),

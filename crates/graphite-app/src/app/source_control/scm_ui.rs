@@ -1552,7 +1552,7 @@ impl App {
                 (layout.repo_pull_request, ScmIcon::PullRequest),
                 (layout.repo_more, ScmIcon::More),
             ] {
-                let hovered = rect.contains(self.mouse.x as f32, self.mouse.y as f32);
+                let hovered = rect.contains(self.mouse.x, self.mouse.y);
                 draw_scm_control_slot(renderer, rect, hovered);
                 draw_scm_icon(renderer, icon, rect, scm_button_color(hovered));
             }
@@ -1580,9 +1580,7 @@ impl App {
                 text,
             );
             let control_size = (row_h * 0.62).round();
-            let picker_hovered = layout
-                .branch_picker
-                .contains(self.mouse.x as f32, self.mouse.y as f32);
+            let picker_hovered = layout.branch_picker.contains(self.mouse.x, self.mouse.y);
             draw_scm_control_slot(renderer, layout.branch_picker, picker_hovered);
             renderer.draw_icon(
                 crate::file_icons::CHEVRON_DOWN,
@@ -1591,9 +1589,7 @@ impl App {
                 control_size,
                 scm_button_color(picker_hovered),
             );
-            let refresh_hovered = layout
-                .refresh
-                .contains(self.mouse.x as f32, self.mouse.y as f32);
+            let refresh_hovered = layout.refresh.contains(self.mouse.x, self.mouse.y);
             draw_scm_control_slot(renderer, layout.refresh, refresh_hovered);
             draw_scm_icon(
                 renderer,
@@ -1830,9 +1826,7 @@ impl App {
                     } else {
                         ScmIcon::Plus
                     };
-                    let action_hovered = row
-                        .action
-                        .contains(self.mouse.x as f32, self.mouse.y as f32);
+                    let action_hovered = row.action.contains(self.mouse.x, self.mouse.y);
                     draw_scm_control_slot(renderer, row.action, action_hovered);
                     draw_scm_icon(
                         renderer,
@@ -1843,7 +1837,7 @@ impl App {
                     if !staged {
                         let (history, stash) = changes_header_buttons(row.action, cell_width);
                         for (rect, icon) in [(history, ScmIcon::History), (stash, ScmIcon::Stash)] {
-                            let hovered = rect.contains(self.mouse.x as f32, self.mouse.y as f32);
+                            let hovered = rect.contains(self.mouse.x, self.mouse.y);
                             draw_scm_control_slot(renderer, rect, hovered);
                             draw_scm_icon(renderer, icon, rect, scm_button_color(hovered));
                         }
@@ -1890,9 +1884,7 @@ impl App {
                         text,
                     );
                     renderer.draw_text(&count.to_string(), right - cell_width, y, accent);
-                    let action_hovered = row
-                        .action
-                        .contains(self.mouse.x as f32, self.mouse.y as f32);
+                    let action_hovered = row.action.contains(self.mouse.x, self.mouse.y);
                     draw_scm_control_slot(renderer, row.action, action_hovered);
                     draw_scm_icon(
                         renderer,
@@ -1972,9 +1964,7 @@ impl App {
                     } else {
                         ScmIcon::Plus
                     };
-                    let action_hovered = row
-                        .action
-                        .contains(self.mouse.x as f32, self.mouse.y as f32);
+                    let action_hovered = row.action.contains(self.mouse.x, self.mouse.y);
                     draw_scm_control_slot(renderer, row.action, action_hovered);
                     draw_scm_icon(
                         renderer,
@@ -1984,7 +1974,7 @@ impl App {
                     );
                     if discardable {
                         let discard = discard_button(row.action, cell_width);
-                        let hovered = discard.contains(self.mouse.x as f32, self.mouse.y as f32);
+                        let hovered = discard.contains(self.mouse.x, self.mouse.y);
                         draw_scm_control_slot(renderer, discard, hovered);
                         draw_scm_icon(
                             renderer,
@@ -2007,7 +1997,7 @@ impl App {
             );
             let hovered = !self.scm.graph_resize_dragging
                 && !self.scm.graph_collapsed
-                && self.is_over_scm_graph_resize_handle(self.mouse.x as f32, self.mouse.y as f32);
+                && self.is_over_scm_graph_resize_handle(self.mouse.x, self.mouse.y);
             if hovered || self.scm.graph_resize_dragging {
                 renderer.draw_rect(divider.x, line_y - 1.5, divider.width, 3.0, accent);
             }
@@ -2144,7 +2134,7 @@ impl App {
             }
         }
         if self.screencast_mode {
-            let (x, y) = (self.mouse.x as f32, self.mouse.y as f32);
+            let (x, y) = (self.mouse.x, self.mouse.y);
             let phase = (self
                 .screencast_shortcut
                 .as_ref()

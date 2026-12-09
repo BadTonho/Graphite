@@ -8,7 +8,7 @@ use super::look::palette;
 use super::painted::{build_painted_view, PaintedHandlers};
 use super::{run_app_action, ChromeState};
 use crate::app::chat::native_view::{ChatField, ChatFieldView};
-use crate::app::vitral_host::{vitral_key_event_to_app, vitral_modifiers_to_winit};
+use crate::app::vitral_host::vitral_key_event_to_app;
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::{Cell, RefCell};
@@ -115,7 +115,7 @@ fn chat_field(
             let mut still_typing = true;
             run_app_action(&key_app, &key_chrome, surface, |app| {
                 app.chat_field_focused(field);
-                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                app.modifiers = event.modifiers;
                 app.refresh_command_context();
                 app.handle_app_key_press(&vitral_key_event_to_app(event));
                 still_typing = app.chat_field_active(field);

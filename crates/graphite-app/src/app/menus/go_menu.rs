@@ -577,7 +577,7 @@ impl App {
                 }
             }
             Key::Named(NamedKey::Enter) => self.accept_go_picker(),
-            _ if !self.modifiers.control_key() && !self.modifiers.alt_key() => {
+            _ if !self.modifiers.control && !self.modifiers.alt => {
                 if let Some(text) = event
                     .text
                     .as_ref()

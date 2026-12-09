@@ -123,8 +123,8 @@ impl App {
         let Some(mut search) = self.local_search.take() else {
             return;
         };
-        let ctrl = self.modifiers.control_key();
-        let alt = self.modifiers.alt_key();
+        let ctrl = self.modifiers.control;
+        let alt = self.modifiers.alt;
         if !self.editor_groups.active_view_mut().ime_composing && !ctrl && !alt {
             if let Some(text) = &event.text {
                 if !text.chars().any(char::is_control) {

@@ -258,12 +258,12 @@ impl App {
     /// Typing into an extension commit box. Returns true when the key was consumed.
     pub(crate) fn handle_extension_scm_input_key(
         &mut self,
-        key: &winit::keyboard::Key,
+        key: &vitral::view::Key,
         text: Option<&str>,
         ctrl: bool,
         alt: bool,
     ) -> bool {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
         let Some(provider) = self.scm.extension_input else {
             return false;
         };

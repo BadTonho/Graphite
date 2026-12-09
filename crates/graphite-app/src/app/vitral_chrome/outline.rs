@@ -5,7 +5,7 @@
 use super::look::palette;
 use super::{run_app_action, ChromeState};
 use crate::app::editing::outline_view::OutlineView;
-use crate::app::vitral_host::{vitral_key_event_to_app, vitral_modifiers_to_winit};
+use crate::app::vitral_host::vitral_key_event_to_app;
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
@@ -151,7 +151,7 @@ pub(crate) fn build_outline(
                 return Propagation::Continue;
             }
             run_app_action(&key_app, &key_chrome, surface, |app| {
-                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                app.modifiers = event.modifiers;
                 app.refresh_command_context();
                 app.handle_app_key_press(&vitral_key_event_to_app(event));
             });

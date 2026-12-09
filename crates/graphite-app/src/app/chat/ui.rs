@@ -4,7 +4,7 @@ use super::layout::{ComposerMenu, PanelLayout, Rect};
 use super::state::{ChatSurface, ProviderDialogState};
 use super::*;
 use graphite_chat::{AgentMode, ApprovalDecision, ChatSession};
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 impl App {
     /// The width the secondary side bar would have for the selected view when the user has not
@@ -436,17 +436,17 @@ impl App {
                     self.choose_composer_option(self.chat.composer_choice)
                 }
                 Key::Named(NamedKey::Escape) => self.chat.composer_menu = None,
-                Key::Named(NamedKey::F4) => self.open_chat_provider_dialog(),
+                Key::Named(NamedKey::F(4)) => self.open_chat_provider_dialog(),
                 _ => {}
             }
             return true;
         }
         match key {
-            Key::Named(NamedKey::F4) => {
+            Key::Named(NamedKey::F(4)) => {
                 self.open_chat_provider_dialog();
                 true
             }
-            Key::Named(NamedKey::F6) if !ctrl && !alt => {
+            Key::Named(NamedKey::F(6)) if !ctrl && !alt => {
                 self.toggle_composer_menu(ComposerMenu::Context);
                 true
             }
@@ -537,7 +537,7 @@ impl App {
             let index = picker.index();
             match key {
                 Key::Named(NamedKey::Escape) => self.close_connection_picker(),
-                Key::Named(NamedKey::F4) => self.open_chat_provider_dialog(),
+                Key::Named(NamedKey::F(4)) => self.open_chat_provider_dialog(),
                 Key::Named(NamedKey::Enter | NamedKey::Space) => {
                     self.pick_connection_option(picker, index)
                 }
@@ -574,8 +574,8 @@ impl App {
                     .provider
                     .cycle(matches!(key, Key::Named(NamedKey::ArrowLeft)));
             }
-            Key::Named(NamedKey::F2) => self.add_chat_connection(),
-            Key::Named(NamedKey::F3) => self.use_chat_connection(),
+            Key::Named(NamedKey::F(2)) => self.add_chat_connection(),
+            Key::Named(NamedKey::F(3)) => self.use_chat_connection(),
             Key::Named(NamedKey::Delete) if field == 0 => self.remove_chat_connection(),
             Key::Named(NamedKey::Enter) if ctrl && dialog.offer_session_key => {
                 self.save_chat_provider_from_dialog(true)

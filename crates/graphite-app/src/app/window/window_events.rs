@@ -181,16 +181,16 @@ impl App {
 
     /// The pointer shape over the point `(x, y)` of the workbench: a resize arrow on the borders
     /// that can be dragged, and while one is dragged; a hand on the links of a hover card.
-    pub(crate) fn workbench_cursor(&self, x: f32, y: f32) -> winit::window::CursorIcon {
-        use winit::window::CursorIcon;
+    pub(crate) fn workbench_cursor(&self, x: f32, y: f32) -> vitral::view::CursorIcon {
+        use vitral::view::CursorIcon;
         if self.panel_resize_dragging || self.scm.graph_resize_dragging {
-            CursorIcon::RowResize
+            CursorIcon::ResizeVertical
         } else if self.sidebar_resize_dragging || self.secondary_resize_dragging {
-            CursorIcon::ColResize
+            CursorIcon::ResizeHorizontal
         } else if self.is_over_row_resize_handle(x, y) {
-            CursorIcon::RowResize
+            CursorIcon::ResizeVertical
         } else if self.is_over_column_resize_handle(x, y) {
-            CursorIcon::ColResize
+            CursorIcon::ResizeHorizontal
         } else if self.commit_hover_link_at(x, y) {
             CursorIcon::Pointer
         } else {
@@ -225,7 +225,7 @@ impl App {
         // A press that reaches the window was not on a page, so the keyboard belongs to
         // the window again.
         self.return_focus_from_webviews();
-        if self.settings_editor_click(self.mouse.x as f32, self.mouse.y as f32) {
+        if self.settings_editor_click(self.mouse.x, self.mouse.y) {
             return;
         }
         if self.ai_mode.is_some() {
@@ -236,31 +236,29 @@ impl App {
             }
             return;
         }
-        if let Some(sash) = self.sash_at(self.mouse.x as f32, self.mouse.y as f32) {
+        if let Some(sash) = self.sash_at(self.mouse.x, self.mouse.y) {
             if self.sash_double_click(sash, std::time::Instant::now()) {
                 self.reset_sash(sash);
                 return;
             }
         }
-        if !self.zen_mode
-            && self.is_over_secondary_resize_handle(self.mouse.x as f32, self.mouse.y as f32)
-        {
+        if !self.zen_mode && self.is_over_secondary_resize_handle(self.mouse.x, self.mouse.y) {
             self.secondary_resize_dragging = true;
             self.selecting = false;
             return;
         }
         let separator_x = self.sidebar_width_px();
-        if !self.zen_mode && (self.mouse.x as f32 - separator_x).abs() <= 4.0 {
+        if !self.zen_mode && (self.mouse.x - separator_x).abs() <= 4.0 {
             self.sidebar_resize_dragging = true;
             self.selecting = false;
             return;
         }
-        if self.is_over_terminal_resize_handle(self.mouse.x as f32, self.mouse.y as f32) {
+        if self.is_over_terminal_resize_handle(self.mouse.x, self.mouse.y) {
             self.panel_resize_dragging = true;
             self.selecting = false;
             return;
         }
-        if self.is_over_scm_graph_resize_handle(self.mouse.x as f32, self.mouse.y as f32) {
+        if self.is_over_scm_graph_resize_handle(self.mouse.x, self.mouse.y) {
             self.scm.graph_resize_dragging = true;
             self.selecting = false;
             return;
@@ -275,21 +273,15 @@ impl App {
             .zip(self.viewport_line_height())
             .map(|((w, h), lh)| (w, h, lh));
         let phase6_hit = panel_geometry.is_some_and(|(width, height, line_height)| {
-            self.phase6_panel_click(
-                self.mouse.x as f32,
-                self.mouse.y as f32,
-                width,
-                height,
-                line_height,
-            )
+            self.phase6_panel_click(self.mouse.x, self.mouse.y, width, height, line_height)
         });
         if !phase6_hit {
             self.click();
         }
-        if !phase6_hit && self.modifiers.control_key() && !self.modifiers.alt_key() {
+        if !phase6_hit && self.modifiers.control && !self.modifiers.alt {
             let in_editor = panel_geometry.is_some_and(|(width, height, lh)| {
                 let rect = self.focused_group_rect(width, height, lh);
-                let (x, y) = (self.mouse.x as f32, self.mouse.y as f32);
+                let (x, y) = (self.mouse.x, self.mouse.y);
                 x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
             });
             // Ctrl+click follows a link an extension reported under the cursor.
@@ -304,8 +296,8 @@ impl App {
 
     pub(crate) fn handle_mouse_right_pressed(&mut self) {
         self.dismiss_workbench_menu();
-        let mx = self.mouse.x as f32;
-        let my = self.mouse.y as f32;
+        let mx = self.mouse.x;
+        let my = self.mouse.y;
         self.scm.graph_menu = None;
         self.scm.more_menu = None;
         self.plugins.context_menu = None;
@@ -316,7 +308,7 @@ impl App {
     }
 
     pub(crate) fn handle_mouse_left_released(&mut self) {
-        self.bar_drag_mouse_up(self.mouse.x as f32, self.mouse.y as f32);
+        self.bar_drag_mouse_up(self.mouse.x, self.mouse.y);
         if self.explorer_drag.is_some() {
             let row = self.explorer_row_at_mouse();
             self.finish_explorer_drag(row);
@@ -358,11 +350,11 @@ impl App {
         }
     }
 
-    fn scroll_ai_panel(&mut self, delta: MouseScrollDelta, lines: f32) {
+    fn scroll_ai_panel(&mut self, delta: ScrollDelta, lines: f32) {
         let Some((width, height, lh, _)) = self.viewport_geometry() else {
             return;
         };
-        let (x, y) = (self.mouse.x as f32, self.mouse.y as f32);
+        let (x, y) = (self.mouse.x, self.mouse.y);
         let layout = self.ai_layout(width, height, lh);
         let contains = |rect: super::editor_groups::GroupRect| {
             x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height
@@ -378,13 +370,14 @@ impl App {
 
     /// Scrolls what is under the pointer by the wheel's `delta`: a picker, a side bar view, the
     /// panel, the debugger, an overlay or the editor.
-    pub(crate) fn handle_mouse_wheel(&mut self, delta: MouseScrollDelta) {
+    pub(crate) fn handle_mouse_wheel(&mut self, delta: ScrollDelta) {
+        // Pixel deltas are logical; Graphite's 20-pixel wheel step counts physical pixels.
         let lines = match delta {
-            MouseScrollDelta::LineDelta(_, y) => -y * 3.0,
-            MouseScrollDelta::PixelDelta(p) => -(p.y as f32) / 20.0,
+            ScrollDelta::Lines { y, .. } => y * 3.0,
+            ScrollDelta::Pixels { y, .. } => y * self.sidebar_scale_factor.max(0.5) / 20.0,
         };
         if let Some((width, _, lh, _)) = self.viewport_geometry() {
-            let pointer = (self.mouse.x as f32, self.mouse.y as f32);
+            let pointer = (self.mouse.x, self.mouse.y);
             if self.quick_input_scroll(lines, pointer, width, lh) {
                 return;
             }
@@ -397,8 +390,8 @@ impl App {
                             width,
                             height,
                             line_height,
-                            self.mouse.x as f32,
-                            self.mouse.y as f32,
+                            self.mouse.x,
+                            self.mouse.y,
                         )
                     });
             if within_diff {
@@ -406,7 +399,7 @@ impl App {
                 return;
             }
         }
-        if self.handle_chat_wheel(self.mouse.x as f32, self.mouse.y as f32, lines) {
+        if self.handle_chat_wheel(self.mouse.x, self.mouse.y, lines) {
             return;
         }
         if self.ai_mode.is_some() {
@@ -434,17 +427,16 @@ impl App {
                 .viewport_geometry()
                 .is_some_and(|(width, height, line_height, _)| {
                     let panel = self.panel_bounds(width, height, line_height);
-                    (self.mouse.x as f32) >= panel.x
-                        && (self.mouse.x as f32) < panel.x + panel.width
-                        && (self.mouse.y as f32) >= panel.y
-                        && (self.mouse.y as f32) < panel.y + panel.height
+                    (self.mouse.x) >= panel.x
+                        && (self.mouse.x) < panel.x + panel.width
+                        && (self.mouse.y) >= panel.y
+                        && (self.mouse.y) < panel.y + panel.height
                 });
         let over_process_panel = self.process_panel_visible
             && self
                 .viewport_geometry()
                 .is_some_and(|(_, height, line_height, _)| {
-                    self.mouse.y as f32 >= line_height
-                        && (self.mouse.y as f32) < height - line_height * 2.0
+                    self.mouse.y >= line_height && (self.mouse.y) < height - line_height * 2.0
                 });
         let (window_width, window_height, line_height) = self
             .viewport_geometry()
@@ -453,8 +445,8 @@ impl App {
             });
         let over_sidebar = !self.zen_mode
             && self.primary_sidebar_contains(
-                self.mouse.x as f32,
-                self.mouse.y as f32,
+                self.mouse.x,
+                self.mouse.y,
                 window_width,
                 window_height,
                 line_height,
@@ -464,10 +456,10 @@ impl App {
             && !over_sidebar)
             .then(|| {
                 let bounds = self.panel_bounds(window_width, window_height, line_height);
-                let inside = (self.mouse.x as f32) >= bounds.x
-                    && (self.mouse.x as f32) < bounds.x + bounds.width
-                    && (self.mouse.y as f32) >= bounds.y
-                    && (self.mouse.y as f32) < bounds.y + bounds.height;
+                let inside = (self.mouse.x) >= bounds.x
+                    && (self.mouse.x) < bounds.x + bounds.width
+                    && (self.mouse.y) >= bounds.y
+                    && (self.mouse.y) < bounds.y + bounds.height;
                 inside.then(|| super::debug_panel::DebugPanelGeometry::new(&bounds, line_height))
             })
             .flatten();
@@ -506,7 +498,7 @@ impl App {
                 && self
                     .scm_graph_layout()
                     .and_then(|layout| layout.graph_divider)
-                    .is_some_and(|divider| self.sidebar_local_y(self.mouse.y as f32) >= divider.y);
+                    .is_some_and(|divider| self.sidebar_local_y(self.mouse.y) >= divider.y);
             if over_graph {
                 self.scroll_scm_graph(lines as i32);
             } else {
@@ -527,7 +519,7 @@ impl App {
         } else if self.plugins.active_installed_detail.is_some() {
             self.scroll_installed_detail(lines as i32);
         } else if let Some(geometry) = debug_geometry {
-            self.debug_panel_scroll(&geometry, self.mouse.x as f32, lines);
+            self.debug_panel_scroll(&geometry, self.mouse.x, lines);
         } else if over_process_panel {
             let max_scroll = self.process_metrics.len().saturating_sub(9);
             self.process_scroll =
@@ -543,15 +535,15 @@ impl App {
         }
     }
 
-    pub(crate) fn scroll_workbench_editor(&mut self, delta: MouseScrollDelta, lines: f32) {
+    pub(crate) fn scroll_workbench_editor(&mut self, delta: ScrollDelta, lines: f32) {
         // A sideways swipe, or the wheel with Shift held, scrolls the text sideways.
         let char_width = self.viewport_char_width().unwrap_or(8.0);
         let mut sideways = match delta {
-            MouseScrollDelta::LineDelta(x, _) => -x * 3.0,
-            MouseScrollDelta::PixelDelta(p) => -(p.x as f32) / char_width,
+            ScrollDelta::Lines { x, .. } => x * 3.0,
+            ScrollDelta::Pixels { x, .. } => x * self.sidebar_scale_factor.max(0.5) / char_width,
         };
         let mut lines = lines;
-        if self.modifiers.shift_key() {
+        if self.modifiers.shift {
             sideways += lines;
             lines = 0.0;
         }
@@ -773,7 +765,7 @@ mod wait_tests {
 #[cfg(test)]
 mod cursor_tests {
     use super::*;
-    use winit::window::CursorIcon;
+    use vitral::view::CursorIcon;
 
     /// An app laid out like the native chrome lays it out: no legacy window, only the size of
     /// the viewport.
@@ -793,11 +785,14 @@ mod cursor_tests {
     fn side_bar_borders_show_a_resize_arrow_without_the_legacy_window() {
         let (app, _dir) = app_without_legacy_window();
         let primary = app.sidebar_width_px();
-        assert_eq!(app.workbench_cursor(primary, 200.0), CursorIcon::ColResize);
+        assert_eq!(
+            app.workbench_cursor(primary, 200.0),
+            CursorIcon::ResizeHorizontal
+        );
         let secondary = app.secondary_separator_x(1400.0);
         assert_eq!(
             app.workbench_cursor(secondary + 2.0, 200.0),
-            CursorIcon::ColResize
+            CursorIcon::ResizeHorizontal
         );
         assert_eq!(app.workbench_cursor(700.0, 200.0), CursorIcon::Default);
     }
@@ -809,7 +804,7 @@ mod cursor_tests {
             .terminal_resize_handle_bounds()
             .expect("the panel's border");
         let middle = x + width / 2.0;
-        assert_eq!(app.workbench_cursor(middle, y), CursorIcon::RowResize);
+        assert_eq!(app.workbench_cursor(middle, y), CursorIcon::ResizeVertical);
 
         let before = app.view_preferences.panel_height_delta;
         app.resize_terminal_panel_from_pointer(y - 100.0);
@@ -821,21 +816,8 @@ mod cursor_tests {
         app.panel_resize_dragging = true;
         assert_eq!(
             app.workbench_cursor(700.0, 100.0),
-            CursorIcon::RowResize,
+            CursorIcon::ResizeVertical,
             "the arrow stays while dragging"
         );
-    }
-
-    #[test]
-    fn graphite_cursors_map_to_vitral_ones() {
-        use crate::app::vitral_host::vitral_cursor;
-        use vitral::view::CursorIcon as Vitral;
-        assert_eq!(
-            vitral_cursor(CursorIcon::ColResize),
-            Vitral::ResizeHorizontal
-        );
-        assert_eq!(vitral_cursor(CursorIcon::RowResize), Vitral::ResizeVertical);
-        assert_eq!(vitral_cursor(CursorIcon::Pointer), Vitral::Pointer);
-        assert_eq!(vitral_cursor(CursorIcon::Default), Vitral::Default);
     }
 }

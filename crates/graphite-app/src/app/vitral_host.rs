@@ -20,9 +20,7 @@ use vitral::prelude::{
     gpu_surface, provide_look, signal, system_look, use_theme_choice, use_window, FocusHandle,
     GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice, View,
 };
-use vitral::view::{
-    Code, CursorIcon, Key, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation, WheelEvent,
-};
+use vitral::view::{CursorIcon, MouseButton, PointerEvent, Propagation, WheelEvent};
 use vitral::WindowOptions;
 
 /// Messages delivered from background threads into [`VitralHostExtension::message`].
@@ -56,141 +54,19 @@ pub(crate) fn vitral_window_options(title: &str) -> WindowOptions {
         .app_id("graphite")
 }
 
-/// Converts a Vitral [`ScrollDelta`] into a `winit::event::MouseScrollDelta` (in physical pixels
-/// when pixel-based) and vertical line delta for Graphite's scroll handlers.
-pub(crate) fn vitral_scroll_to_winit(
-    delta: ScrollDelta,
-    scale: f32,
-) -> (winit::event::MouseScrollDelta, f32) {
+/// The rows a list moves for one turn of the wheel: three per line, one per 20 pixels.
+pub(crate) fn wheel_lines(delta: ScrollDelta) -> f32 {
     match delta {
-        ScrollDelta::Lines { x, y } => (winit::event::MouseScrollDelta::LineDelta(-x, -y), y * 3.0),
-        ScrollDelta::Pixels { x, y } => {
-            let scale = f64::from(scale.max(0.5));
-            let px_x = -f64::from(x) * scale;
-            let px_y = -f64::from(y) * scale;
-            let lines = y / 20.0;
-            (
-                winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
-                    px_x, px_y,
-                )),
-                lines,
-            )
-        }
+        ScrollDelta::Lines { y, .. } => y * 3.0,
+        ScrollDelta::Pixels { y, .. } => y / 20.0,
     }
-}
-
-/// Converts Vitral keyboard modifiers to `winit::keyboard::ModifiersState` for Graphite's
-/// existing keybinding and editing logic.
-pub(crate) fn vitral_modifiers_to_winit(modifiers: Modifiers) -> winit::keyboard::ModifiersState {
-    let mut state = winit::keyboard::ModifiersState::empty();
-    if modifiers.shift {
-        state |= winit::keyboard::ModifiersState::SHIFT;
-    }
-    if modifiers.control {
-        state |= winit::keyboard::ModifiersState::CONTROL;
-    }
-    if modifiers.alt {
-        state |= winit::keyboard::ModifiersState::ALT;
-    }
-    if modifiers.meta {
-        state |= winit::keyboard::ModifiersState::SUPER;
-    }
-    state
-}
-
-/// Converts a Vitral [`MouseButton`] to `winit::event::MouseButton`.
-#[allow(dead_code)]
-pub(crate) fn vitral_mouse_button_to_winit(button: MouseButton) -> winit::event::MouseButton {
-    match button {
-        MouseButton::Left => winit::event::MouseButton::Left,
-        MouseButton::Right => winit::event::MouseButton::Right,
-        MouseButton::Middle => winit::event::MouseButton::Middle,
-        MouseButton::Back => winit::event::MouseButton::Back,
-        MouseButton::Forward => winit::event::MouseButton::Forward,
-        MouseButton::Other(code) => winit::event::MouseButton::Other(code),
-    }
-}
-
-/// Converts a Vitral [`Key`] to `winit::keyboard::Key` so Graphite's keybinding matcher and
-/// editor handlers can process keyboard input from Vitral.
-pub(crate) fn vitral_key_to_winit(key: &Key) -> winit::keyboard::Key {
-    use winit::keyboard::{Key as WKey, NamedKey as WNamed};
-    match key {
-        Key::Character(text) => WKey::Character(text.as_str().into()),
-        Key::Named(named) => match named {
-            NamedKey::Enter => WKey::Named(WNamed::Enter),
-            NamedKey::Tab => WKey::Named(WNamed::Tab),
-            NamedKey::Space => WKey::Named(WNamed::Space),
-            NamedKey::Backspace => WKey::Named(WNamed::Backspace),
-            NamedKey::Delete => WKey::Named(WNamed::Delete),
-            NamedKey::Escape => WKey::Named(WNamed::Escape),
-            NamedKey::Insert => WKey::Named(WNamed::Insert),
-            NamedKey::ArrowLeft => WKey::Named(WNamed::ArrowLeft),
-            NamedKey::ArrowRight => WKey::Named(WNamed::ArrowRight),
-            NamedKey::ArrowUp => WKey::Named(WNamed::ArrowUp),
-            NamedKey::ArrowDown => WKey::Named(WNamed::ArrowDown),
-            NamedKey::Home => WKey::Named(WNamed::Home),
-            NamedKey::End => WKey::Named(WNamed::End),
-            NamedKey::PageUp => WKey::Named(WNamed::PageUp),
-            NamedKey::PageDown => WKey::Named(WNamed::PageDown),
-            NamedKey::Shift => WKey::Named(WNamed::Shift),
-            NamedKey::Control => WKey::Named(WNamed::Control),
-            NamedKey::Alt => WKey::Named(WNamed::Alt),
-            NamedKey::Meta => WKey::Named(WNamed::Super),
-            NamedKey::CapsLock => WKey::Named(WNamed::CapsLock),
-            NamedKey::NumLock => WKey::Named(WNamed::NumLock),
-            NamedKey::ScrollLock => WKey::Named(WNamed::ScrollLock),
-            NamedKey::ContextMenu => WKey::Named(WNamed::ContextMenu),
-            NamedKey::PrintScreen => WKey::Named(WNamed::PrintScreen),
-            NamedKey::Pause => WKey::Named(WNamed::Pause),
-            NamedKey::F(n) => match n {
-                1 => WKey::Named(WNamed::F1),
-                2 => WKey::Named(WNamed::F2),
-                3 => WKey::Named(WNamed::F3),
-                4 => WKey::Named(WNamed::F4),
-                5 => WKey::Named(WNamed::F5),
-                6 => WKey::Named(WNamed::F6),
-                7 => WKey::Named(WNamed::F7),
-                8 => WKey::Named(WNamed::F8),
-                9 => WKey::Named(WNamed::F9),
-                10 => WKey::Named(WNamed::F10),
-                11 => WKey::Named(WNamed::F11),
-                12 => WKey::Named(WNamed::F12),
-                _ => WKey::Unidentified(winit::keyboard::NativeKey::Unidentified),
-            },
-        },
-        Key::Unidentified => WKey::Unidentified(winit::keyboard::NativeKey::Unidentified),
-    }
-}
-
-/// Converts a Vitral physical key [`Code`] to `winit::keyboard::PhysicalKey`.
-pub(crate) fn vitral_code_to_winit(code: Code) -> winit::keyboard::PhysicalKey {
-    use winit::keyboard::{KeyCode, NativeKeyCode, PhysicalKey};
-    let mapped = match code {
-        Code::Backquote => Some(KeyCode::Backquote),
-        Code::Backslash => Some(KeyCode::Backslash),
-        Code::BracketLeft => Some(KeyCode::BracketLeft),
-        Code::BracketRight => Some(KeyCode::BracketRight),
-        Code::Comma => Some(KeyCode::Comma),
-        Code::Equal => Some(KeyCode::Equal),
-        Code::Minus => Some(KeyCode::Minus),
-        Code::Period => Some(KeyCode::Period),
-        Code::Quote => Some(KeyCode::Quote),
-        Code::Semicolon => Some(KeyCode::Semicolon),
-        Code::Slash => Some(KeyCode::Slash),
-        _ => None,
-    };
-    mapped.map_or(
-        PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
-        PhysicalKey::Code,
-    )
 }
 
 /// Converts a Vitral [`vitral::view::KeyEvent`] into Graphite's backend-agnostic [`AppKeyEvent`].
 pub(crate) fn vitral_key_event_to_app(event: &vitral::view::KeyEvent) -> AppKeyEvent {
     AppKeyEvent {
-        logical_key: vitral_key_to_winit(&event.key),
-        physical_key: vitral_code_to_winit(event.code),
+        logical_key: event.key.clone(),
+        physical_key: event.code,
         text: event.text.clone(),
     }
 }
@@ -388,8 +264,8 @@ pub(crate) fn pointer_moved(
     app: &mut crate::App,
     (px, py): (f32, f32),
     surface: GpuSurfaceHandle,
-) -> winit::window::CursorIcon {
-    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+) -> CursorIcon {
+    app.mouse = vitral::core::Point::new(px, py);
     let shape = app.workbench_cursor(px, py);
     if app.bar_drag_pointer_moved(px, py) {
         surface.request_redraw();
@@ -421,7 +297,7 @@ pub(crate) fn pointer_pressed(
     (px, py): (f32, f32),
     button: Option<MouseButton>,
 ) {
-    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+    app.mouse = vitral::core::Point::new(px, py);
     match button {
         Some(MouseButton::Left) => app.handle_mouse_left_pressed(),
         Some(MouseButton::Right) => app.handle_mouse_right_pressed(),
@@ -435,8 +311,8 @@ pub(crate) fn pointer_released(
     app: &mut crate::App,
     (px, py): (f32, f32),
     button: Option<MouseButton>,
-) -> winit::window::CursorIcon {
-    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
+) -> CursorIcon {
+    app.mouse = vitral::core::Point::new(px, py);
     if button == Some(MouseButton::Left) {
         app.handle_mouse_left_released();
     }
@@ -445,31 +321,16 @@ pub(crate) fn pointer_released(
 
 /// The wheel turned over `(px, py)`, physical pixels of the workbench.
 pub(crate) fn wheel_scrolled(app: &mut crate::App, (px, py): (f32, f32), event: &WheelEvent) {
-    let scale = app.sidebar_scale_factor.max(0.5);
-    app.modifiers = vitral_modifiers_to_winit(event.modifiers);
-    app.mouse = winit::dpi::PhysicalPosition::new(f64::from(px), f64::from(py));
-    let (delta, _) = vitral_scroll_to_winit(event.delta, scale);
+    app.modifiers = event.modifiers;
+    app.mouse = vitral::core::Point::new(px, py);
     // Graphite scrolls what is under the pointer, as the wheel over its own window does.
-    app.handle_mouse_wheel(delta);
+    app.handle_mouse_wheel(event.delta);
 }
 
 /// Shows `shape`, Graphite's pointer shape, over the viewport.
-pub(crate) fn update_cursor(cursor: Signal<CursorIcon>, shape: winit::window::CursorIcon) {
-    let next = vitral_cursor(shape);
-    if cursor.get_untracked() != next {
-        cursor.set(next);
-    }
-}
-
-/// The Vitral pointer shape for Graphite's `shape`.
-pub(crate) fn vitral_cursor(shape: winit::window::CursorIcon) -> CursorIcon {
-    use winit::window::CursorIcon as Winit;
-    match shape {
-        Winit::ColResize | Winit::EwResize => CursorIcon::ResizeHorizontal,
-        Winit::RowResize | Winit::NsResize => CursorIcon::ResizeVertical,
-        Winit::Pointer => CursorIcon::Pointer,
-        Winit::Text => CursorIcon::Text,
-        _ => CursorIcon::Default,
+pub(crate) fn update_cursor(cursor: Signal<CursorIcon>, shape: CursorIcon) {
+    if cursor.get_untracked() != shape {
+        cursor.set(shape);
     }
 }
 
@@ -614,7 +475,7 @@ pub(crate) fn run_vitral_host(
                 })
                 .on_key_down(move |event| {
                     if let Ok(mut app) = key_app.try_borrow_mut() {
-                        app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                        app.modifiers = event.modifiers;
                         let key_event = vitral_key_event_to_app(event);
                         app.handle_app_key_press(&key_event);
                         view_surface.request_redraw();
@@ -673,6 +534,7 @@ pub(crate) fn run_vitral_host(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vitral::view::{Code, Key, Modifiers};
 
     #[test]
     fn window_options_match_graphite_defaults() {
@@ -690,74 +552,6 @@ mod tests {
     }
 
     #[test]
-    fn maps_vitral_scroll_delta_to_winit() {
-        let (delta, lines) = vitral_scroll_to_winit(ScrollDelta::Lines { x: 1.0, y: 2.0 }, 1.0);
-        assert_eq!(delta, winit::event::MouseScrollDelta::LineDelta(-1.0, -2.0));
-        assert_eq!(lines, 6.0);
-
-        let (px_delta, px_lines) =
-            vitral_scroll_to_winit(ScrollDelta::Pixels { x: 10.0, y: 40.0 }, 2.0);
-        assert_eq!(
-            px_delta,
-            winit::event::MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
-                -20.0, -80.0
-            ))
-        );
-        assert_eq!(px_lines, 2.0);
-    }
-
-    #[test]
-    fn maps_vitral_modifiers_and_mouse_buttons_to_winit() {
-        let mods = vitral_modifiers_to_winit(Modifiers {
-            shift: true,
-            control: true,
-            alt: false,
-            meta: true,
-        });
-        assert!(mods.shift_key());
-        assert!(mods.control_key());
-        assert!(!mods.alt_key());
-        assert!(mods.super_key());
-
-        assert_eq!(
-            vitral_mouse_button_to_winit(MouseButton::Left),
-            winit::event::MouseButton::Left
-        );
-        assert_eq!(
-            vitral_mouse_button_to_winit(MouseButton::Right),
-            winit::event::MouseButton::Right
-        );
-        assert_eq!(
-            vitral_mouse_button_to_winit(MouseButton::Middle),
-            winit::event::MouseButton::Middle
-        );
-        assert_eq!(
-            vitral_mouse_button_to_winit(MouseButton::Other(7)),
-            winit::event::MouseButton::Other(7)
-        );
-    }
-
-    #[test]
-    fn maps_vitral_keys_to_winit_keys() {
-        assert_eq!(
-            vitral_key_to_winit(&Key::character("a")),
-            winit::keyboard::Key::Character("a".into())
-        );
-        assert_eq!(
-            vitral_key_to_winit(&Key::Named(NamedKey::Enter)),
-            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter)
-        );
-        assert_eq!(
-            vitral_key_to_winit(&Key::Named(NamedKey::Escape)),
-            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape)
-        );
-        assert_eq!(
-            vitral_key_to_winit(&Key::Named(NamedKey::F(12))),
-            winit::keyboard::Key::Named(winit::keyboard::NamedKey::F12)
-        );
-    }
-
-    #[test]
     fn maps_vitral_key_event_including_physical_codes() {
         let vitral_event = vitral::view::KeyEvent {
             key: Key::character("`"),
@@ -770,18 +564,8 @@ mod tests {
             text: Some("`".into()),
         };
         let mapped = vitral_key_event_to_app(&vitral_event);
-        assert_eq!(
-            mapped.logical_key,
-            winit::keyboard::Key::Character("`".into())
-        );
-        assert_eq!(
-            mapped.physical_key,
-            winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Backquote)
-        );
+        assert_eq!(mapped.logical_key, vitral::view::Key::Character("`".into()));
+        assert_eq!(mapped.physical_key, Code::Backquote);
         assert_eq!(mapped.text.as_deref(), Some("`"));
-        assert_eq!(
-            vitral_code_to_winit(Code::Backslash),
-            winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Backslash)
-        );
     }
 }

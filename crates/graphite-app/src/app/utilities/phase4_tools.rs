@@ -214,23 +214,23 @@ impl App {
     }
 }
 
-fn format_screencast_shortcut(modifiers: ModifiersState, key: &Key) -> Option<String> {
+fn format_screencast_shortcut(modifiers: Modifiers, key: &Key) -> Option<String> {
     let mut parts = Vec::new();
-    if modifiers.control_key() {
+    if modifiers.control {
         parts.push("Ctrl");
     }
-    if modifiers.shift_key() {
+    if modifiers.shift {
         parts.push("Shift");
     }
-    if modifiers.alt_key() {
+    if modifiers.alt {
         parts.push("Alt");
     }
-    if modifiers.super_key() {
+    if modifiers.meta {
         parts.push("Super");
     }
     let key = match key {
         Key::Character(value) => value.to_uppercase(),
-        Key::Named(named) => format!("{named:?}"),
+        Key::Named(named) => crate::app::window::input::named_key_name(*named),
         _ => return None,
     };
     parts.push(&key);
@@ -243,11 +243,28 @@ mod tests {
 
     #[test]
     fn screencast_shortcut_formats_modifier_chords() {
-        let modifiers = ModifiersState::CONTROL | ModifiersState::SHIFT;
+        let modifiers = Modifiers {
+            control: true,
+            shift: true,
+            ..Modifiers::NONE
+        };
         let key = Key::Character("p".into());
         assert_eq!(
             format_screencast_shortcut(modifiers, &key).as_deref(),
             Some("Ctrl+Shift+P")
+        );
+    }
+
+    #[test]
+    fn screencast_shortcut_spells_function_keys_like_keybindings() {
+        let key = Key::Named(NamedKey::F(10));
+        assert_eq!(
+            format_screencast_shortcut(Modifiers::NONE, &key).as_deref(),
+            Some("F10")
+        );
+        assert_eq!(
+            crate::app::window::input::named_key_name(NamedKey::ArrowDown),
+            "ArrowDown"
         );
     }
 }

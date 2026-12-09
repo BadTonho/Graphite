@@ -4,7 +4,7 @@
 use super::*;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsScope {
@@ -722,8 +722,8 @@ impl App {
             return false;
         };
         let modal = modal_bounds(w, h);
-        let mx = self.mouse.x as f32;
-        let my = self.mouse.y as f32;
+        let mx = self.mouse.x;
+        let my = self.mouse.y;
         if !modal.contains(mx, my) {
             return true;
         }

@@ -412,7 +412,7 @@ fn forward_pointer(
         return;
     };
     if let Ok(mut app) = app.try_borrow_mut() {
-        app.mouse = winit::dpi::PhysicalPosition::new(f64::from(x), f64::from(y));
+        app.mouse = vitral::core::Point::new(x, y);
         if handle(&mut app, x, y) {
             chrome.sync_from_app(&app);
             surface.request_redraw();

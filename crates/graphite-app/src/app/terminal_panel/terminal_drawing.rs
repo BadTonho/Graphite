@@ -511,7 +511,7 @@ impl App {
         } else {
             TerminalHeaderTab::Terminal
         };
-        let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
+        let (mx, my) = (self.mouse.x, self.mouse.y);
         let text_y = top + ((TERMINAL_HEADER_HEIGHT - line_height) * 0.5).max(2.0);
 
         for rect in &layout.tabs {

@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn secondary_sidebar_keyboard_provider_dialog_and_code_block_navigation_work() {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
 
         let dir = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
@@ -310,9 +310,9 @@ mod tests {
         assert_ne!(app.chat.active_session().mode, initial_mode);
 
         // Provider setup dialog editing & saving
-        assert!(app.handle_chat_key(&Key::Named(NamedKey::F4), None, false, false));
+        assert!(app.handle_chat_key(&Key::Named(NamedKey::F(4)), None, false, false));
         assert!(app.chat.provider_dialog.is_some());
-        assert!(app.handle_chat_key(&Key::Named(NamedKey::F2), None, false, false));
+        assert!(app.handle_chat_key(&Key::Named(NamedKey::F(2)), None, false, false));
         assert!(app.handle_chat_key(&Key::Character("test".into()), Some("test"), false, false));
         let dialog = app.chat.provider_dialog.as_mut().unwrap();
         dialog.draft.model = "demo-model".into();
@@ -548,7 +548,7 @@ mod tests {
     #[test]
     fn configuration_selector_reaches_the_new_providers_and_can_cycle_backwards() {
         use connections::Provider;
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
 
         let dir = crate::test_support::TempDir::new();
         for (language, compatible) in [
@@ -559,7 +559,7 @@ mod tests {
             app.translator =
                 graphite_i18n::Translator::new(graphite_i18n::Language::parse(language).unwrap());
             app.open_chat_sidebar();
-            for key in [NamedKey::F4, NamedKey::ArrowDown] {
+            for key in [NamedKey::F(4), NamedKey::ArrowDown] {
                 assert!(app.handle_chat_key(&Key::Named(key), None, false, false));
             }
             for expected in [
@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn narrow_chat_controls_open_setup_attach_context_and_stop_the_live_turn() {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
 
         let dir = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(dir.path().into(), None, true);
@@ -648,7 +648,7 @@ mod tests {
         click(&mut app, chip);
         assert!(app.chat.attachments.active_file.is_none());
 
-        assert!(app.handle_chat_key(&Key::Named(NamedKey::F6), None, false, false));
+        assert!(app.handle_chat_key(&Key::Named(NamedKey::F(6)), None, false, false));
         assert!(app.handle_chat_key(&Key::Named(NamedKey::Enter), None, false, false));
         assert!(app.chat.attachments.active_file.is_some());
 

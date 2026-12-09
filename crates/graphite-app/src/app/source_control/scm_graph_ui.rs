@@ -418,10 +418,10 @@ impl App {
         let [fetch, pull, push, refresh] = graph_header_buttons(row.action, cell_width);
         let mx = self
             .viewport_geometry()
-            .map_or(self.mouse.x as f32, |(width, ..)| {
-                self.sidebar_local_x(self.mouse.x as f32, width)
+            .map_or(self.mouse.x, |(width, ..)| {
+                self.sidebar_local_x(self.mouse.x, width)
             });
-        let my = self.sidebar_local_y(self.mouse.y as f32);
+        let my = self.sidebar_local_y(self.mouse.y);
         let hover_bg = rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d));
         let buttons = [
             (fetch, ScmIcon::Fetch),

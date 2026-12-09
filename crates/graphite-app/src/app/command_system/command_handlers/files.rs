@@ -119,7 +119,7 @@ pub(super) fn register(registry: &mut CommandRegistry) {
 mod tests {
     use super::*;
     use crate::test_support::TempDir;
-    use winit::keyboard::{Key, NamedKey};
+    use vitral::view::{Key, NamedKey};
 
     fn app() -> (App, TempDir) {
         let dir = TempDir::new();

@@ -3,7 +3,7 @@
 
 use super::*;
 use std::collections::BTreeSet;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum OutlineSort {

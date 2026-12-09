@@ -119,14 +119,14 @@ impl App {
 
     /// Keys of a notebook: cell commands in command mode, text editing in edit mode.
     pub(crate) fn handle_notebook_key(&mut self, event: &AppKeyEvent) {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
         if self.interactive_context().1 {
             self.handle_interactive_key(event);
             return;
         }
-        let ctrl = self.modifiers.control_key();
-        let shift = self.modifiers.shift_key();
-        let alt = self.modifiers.alt_key();
+        let ctrl = self.modifiers.control;
+        let shift = self.modifiers.shift;
+        let alt = self.modifiers.alt;
         let editing = self.notebook_context().1;
         let character = event.text.as_deref().unwrap_or("").to_owned();
         let lower = character.to_ascii_lowercase();
@@ -214,7 +214,7 @@ impl App {
         alt: bool,
         character: &str,
     ) {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
         let tab_text = " ".repeat(self.tab_size.max(1));
         let lower = character.to_ascii_lowercase();
         // Moves the caret, extending the selection when Shift is held.

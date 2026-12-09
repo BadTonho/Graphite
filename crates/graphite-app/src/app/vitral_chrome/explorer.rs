@@ -9,9 +9,7 @@ use crate::app::menus::workbench_dialog_view::DialogSource;
 use crate::app::navigation::explorer_view::{
     EntryIconView, ExplorerRowKey, ExplorerRowView, ExplorerView,
 };
-use crate::app::vitral_host::{
-    vitral_key_event_to_app, vitral_modifiers_to_winit, vitral_scroll_to_winit,
-};
+use crate::app::vitral_host::{vitral_key_event_to_app, wheel_lines};
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::{Cell, RefCell};
@@ -256,10 +254,7 @@ fn name_field(
     )
     .on_key_down(move |event| match &event.key {
         Key::Named(named @ (NamedKey::Enter | NamedKey::Escape)) => {
-            let key = winit::keyboard::Key::Named(match named {
-                NamedKey::Enter => winit::keyboard::NamedKey::Enter,
-                _ => winit::keyboard::NamedKey::Escape,
-            });
+            let key = Key::Named(*named);
             run_app_action(&key_app, &key_chrome, surface, |app| {
                 app.handle_explorer_prompt_key(&key, None);
             });
@@ -394,7 +389,7 @@ pub(crate) fn build_explorer(
             });
         })
         .on_wheel(move |event| {
-            let (_, lines) = vitral_scroll_to_winit(event.delta, scale.get_untracked());
+            let lines = wheel_lines(event.delta);
             let rows = if lines.round() == 0.0 && lines != 0.0 {
                 lines.signum() as isize
             } else {
@@ -412,7 +407,7 @@ pub(crate) fn build_explorer(
                 return Propagation::Continue;
             }
             run_app_action(&key_app, &key_chrome, surface, |app| {
-                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                app.modifiers = event.modifiers;
                 app.refresh_command_context();
                 app.handle_app_key_press(&vitral_key_event_to_app(event));
             });

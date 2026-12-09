@@ -6,9 +6,7 @@
 
 use super::look::palette;
 use super::{run_app_action, ChromeState};
-use crate::app::vitral_host::{
-    pointer_pressed, pointer_released, vitral_key_event_to_app, vitral_modifiers_to_winit,
-};
+use crate::app::vitral_host::{pointer_pressed, pointer_released, vitral_key_event_to_app};
 use crate::app::window::surface_regions::{SurfaceRegion, SurfaceRole};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -107,7 +105,7 @@ fn control(region: &SurfaceRegion, actions: &Actions) -> Element {
             // Other keys reach Graphite, as over the surface itself.
             _ => {
                 actions.run(|app| {
-                    app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                    app.modifiers = event.modifiers;
                     app.refresh_command_context();
                     app.handle_app_key_press(&vitral_key_event_to_app(event));
                 });

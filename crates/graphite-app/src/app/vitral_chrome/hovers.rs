@@ -372,7 +372,7 @@ mod tests {
                 copy_sha_rect: rect,
                 open_github_rect: None,
             });
-            app.mouse = winit::dpi::PhysicalPosition::new(150.0, 150.0);
+            app.mouse = vitral::core::Point::new(150.0, 150.0);
         }
         sync(&app, &chrome);
         assert!(ui.has_text("Jane Doe"));

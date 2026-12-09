@@ -163,7 +163,7 @@ impl App {
 impl App {
     /// Keys of the merge editor. Every key runs the command that does the same from the palette.
     pub(crate) fn handle_merge_key(&mut self, event: &AppKeyEvent) {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => self.run_ui_command("graphite.merge.close"),
             Key::Named(NamedKey::ArrowDown) => {
@@ -191,7 +191,7 @@ impl App {
                     }
                     "c" => self.run_ui_command("graphite.merge.acceptCurrent"),
                     "i" => self.run_ui_command("graphite.merge.acceptIncoming"),
-                    "b" if self.modifiers.shift_key() => {
+                    "b" if self.modifiers.shift => {
                         self.run_ui_command("graphite.merge.acceptBothIncomingFirst")
                     }
                     "b" => self.run_ui_command("graphite.merge.acceptBoth"),

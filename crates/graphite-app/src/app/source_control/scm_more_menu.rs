@@ -457,7 +457,7 @@ impl App {
             0.0
         };
         let _ = bottom_inset;
-        let anchor = (self.mouse.x as f32, self.mouse.y as f32 + lh * 0.6);
+        let anchor = (self.mouse.x, self.mouse.y + lh * 0.6);
         self.open_more_menu(
             MoreMenuKind::Actions,
             anchor,

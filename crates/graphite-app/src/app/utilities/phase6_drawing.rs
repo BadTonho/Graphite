@@ -422,8 +422,8 @@ mod tests {
         assert_eq!(view.list.regions.len(), 9);
         assert!(view.list.regions[0].label.starts_with("worker-0, pid 0"));
 
-        app.mouse = winit::dpi::PhysicalPosition::new(500.0, 100.0);
-        app.handle_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -1.0));
+        app.mouse = vitral::core::Point::new(500.0, 100.0);
+        app.handle_mouse_wheel(ScrollDelta::Lines { x: 0.0, y: 1.0 });
         assert_eq!(app.process_scroll, 3, "the wheel scrolls the list under it");
         let view = app.process_explorer_view().unwrap();
         assert!(view.list.regions[0].label.starts_with("worker-3"));

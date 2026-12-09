@@ -163,10 +163,10 @@ impl App {
                         rgb(label_color),
                     );
                     let (close_left, close_right) = tab_close_area(x, width, cw);
-                    let hovered = self.mouse.x as f32 >= close_left
-                        && (self.mouse.x as f32) < close_right
-                        && self.mouse.y as f32 >= rect.y
-                        && (self.mouse.y as f32) < rect.y + lh * 1.5;
+                    let hovered = self.mouse.x >= close_left
+                        && (self.mouse.x) < close_right
+                        && self.mouse.y >= rect.y
+                        && (self.mouse.y) < rect.y + lh * 1.5;
                     if hovered {
                         r.draw_rect(
                             close_left + cw * 0.2,

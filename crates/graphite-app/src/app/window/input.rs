@@ -1,21 +1,20 @@
 use super::*;
 
 /// Backend-agnostic key press passed to Graphite's keyboard handlers.
-/// Both `winit::event::KeyEvent` and `vitral::view::KeyEvent` convert into this type.
+/// Built from a `vitral::view::KeyEvent` by `vitral_key_event_to_app`.
 #[derive(Clone, Debug)]
 pub(crate) struct AppKeyEvent {
-    pub(crate) logical_key: winit::keyboard::Key,
-    pub(crate) physical_key: winit::keyboard::PhysicalKey,
+    pub(crate) logical_key: Key,
+    pub(crate) physical_key: Code,
     pub(crate) text: Option<String>,
 }
 
-impl From<&winit::event::KeyEvent> for AppKeyEvent {
-    fn from(event: &winit::event::KeyEvent) -> Self {
-        Self {
-            logical_key: event.logical_key.clone(),
-            physical_key: event.physical_key,
-            text: event.text.as_deref().map(str::to_owned),
-        }
+/// The name of a named key as keybindings and the screencast overlay spell it: `F10`,
+/// `ArrowDown`, `PageUp`.
+pub(crate) fn named_key_name(key: NamedKey) -> String {
+    match key {
+        NamedKey::F(n) => format!("F{n}"),
+        other => format!("{other:?}"),
     }
 }
 
@@ -59,11 +58,11 @@ impl App {
         if self.ai_file_group().is_some() && !self.chat.focused && !self.terminal_focused {
             return false;
         }
-        let ctrl = self.modifiers.control_key();
-        let alt = self.modifiers.alt_key();
+        let ctrl = self.modifiers.control;
+        let alt = self.modifiers.alt;
         if ctrl
             && !alt
-            && !self.modifiers.shift_key()
+            && !self.modifiers.shift
             && matches!(&event.logical_key, Key::Character(key) if key.eq_ignore_ascii_case("o"))
         {
             self.open_file_dialog();
@@ -71,8 +70,8 @@ impl App {
         }
         if (ctrl
             || alt
-            || self.modifiers.shift_key()
-            || matches!(event.logical_key, Key::Named(NamedKey::F6)))
+            || self.modifiers.shift
+            || matches!(event.logical_key, Key::Named(NamedKey::F(6))))
             && self.handle_custom_keybinding(event)
         {
             return true;
@@ -86,7 +85,7 @@ impl App {
     }
 
     fn handle_open_diff_key(&mut self, event: &AppKeyEvent) {
-        if self.chat_review_open() && self.modifiers.control_key() {
+        if self.chat_review_open() && self.modifiers.control {
             match &event.logical_key {
                 Key::Named(NamedKey::Enter) => self.decide_chat_review(true),
                 Key::Named(NamedKey::Backspace) => self.decide_chat_review(false),
@@ -116,7 +115,7 @@ impl App {
         if self.help_modal_key(
             &event.logical_key,
             event.text.as_deref(),
-            self.modifiers.control_key(),
+            self.modifiers.control,
         ) {
             return;
         }
@@ -127,8 +126,8 @@ impl App {
             && self.handle_chat_key(
                 &event.logical_key,
                 event.text.as_deref(),
-                self.modifiers.control_key(),
-                self.modifiers.alt_key(),
+                self.modifiers.control,
+                self.modifiers.alt,
             )
         {
             return;
@@ -138,7 +137,7 @@ impl App {
         }
         if self.handle_branch_name_prompt_key(
             &event.logical_key,
-            (!self.modifiers.control_key() && !self.modifiers.alt_key())
+            (!self.modifiers.control && !self.modifiers.alt)
                 .then_some(event.text.as_deref())
                 .flatten(),
         ) {
@@ -146,7 +145,7 @@ impl App {
         }
         if self.handle_rename_prompt_key(
             &event.logical_key,
-            (!self.modifiers.control_key() && !self.modifiers.alt_key())
+            (!self.modifiers.control && !self.modifiers.alt)
                 .then_some(event.text.as_deref())
                 .flatten(),
         ) {
@@ -160,7 +159,7 @@ impl App {
         }
         if self.handle_explorer_prompt_key(
             &event.logical_key,
-            (!self.modifiers.control_key() && !self.modifiers.alt_key())
+            (!self.modifiers.control && !self.modifiers.alt)
                 .then_some(event.text.as_deref())
                 .flatten(),
         ) {
@@ -168,7 +167,7 @@ impl App {
         }
         if self.handle_outline_key(
             &event.logical_key,
-            (!self.modifiers.control_key() && !self.modifiers.alt_key())
+            (!self.modifiers.control && !self.modifiers.alt)
                 .then_some(event.text.as_deref())
                 .flatten(),
         ) {
@@ -176,7 +175,7 @@ impl App {
         }
         if self.handle_breakpoint_prompt_key(
             &event.logical_key,
-            (!self.modifiers.control_key() && !self.modifiers.alt_key())
+            (!self.modifiers.control && !self.modifiers.alt)
                 .then_some(event.text.as_deref())
                 .flatten(),
         ) {
@@ -195,7 +194,7 @@ impl App {
                 if self.quick_input_open() && self.handle_ai_focus_key(event) {
                     return;
                 }
-                let ctrl = self.modifiers.control_key();
+                let ctrl = self.modifiers.control;
                 let review_approval = ctrl
                     && matches!(
                         event.logical_key,
@@ -203,9 +202,9 @@ impl App {
                     );
                 if !review_approval
                     && (ctrl
-                        || self.modifiers.alt_key()
-                        || self.modifiers.shift_key()
-                        || matches!(event.logical_key, Key::Named(NamedKey::F6)))
+                        || self.modifiers.alt
+                        || self.modifiers.shift
+                        || matches!(event.logical_key, Key::Named(NamedKey::F(6))))
                     && self.handle_custom_keybinding(event)
                 {
                     return;
@@ -229,12 +228,12 @@ impl App {
         if self.handle_chat_key(
             &event.logical_key,
             event.text.as_deref(),
-            self.modifiers.control_key(),
-            self.modifiers.alt_key(),
+            self.modifiers.control,
+            self.modifiers.alt,
         ) {
             return;
         }
-        let ctrl = self.modifiers.control_key();
+        let ctrl = self.modifiers.control;
         if self
             .file_shortcut_chord
             .is_some_and(|deadline| std::time::Instant::now() <= deadline)
@@ -255,7 +254,7 @@ impl App {
                     .as_deref()
                     .is_some_and(|text| text.eq_ignore_ascii_case("s"))
             {
-                if self.modifiers.shift_key() {
+                if self.modifiers.shift {
                     self.open_preference_file("keybindings.json");
                 } else {
                     self.run_ui_command("workbench.action.files.saveAll");
@@ -277,13 +276,13 @@ impl App {
         if ctrl && !self.editor_groups.active_view_mut().ime_composing {
             if let Key::Character(key) = &event.logical_key {
                 match key.to_ascii_lowercase().as_str() {
-                    "k" if !self.modifiers.shift_key() => {
+                    "k" if !self.modifiers.shift => {
                         self.file_shortcut_chord =
                             Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
                         self.status = self.t("status.waiting_chord").into();
                         return;
                     }
-                    "n" if self.modifiers.shift_key() => {
+                    "n" if self.modifiers.shift => {
                         self.spawn_window(None);
                         return;
                     }
@@ -291,15 +290,15 @@ impl App {
                         self.new_untitled_document();
                         return;
                     }
-                    "o" if !self.modifiers.shift_key() => {
+                    "o" if !self.modifiers.shift => {
                         self.open_file_dialog();
                         return;
                     }
-                    "s" if self.modifiers.shift_key() => {
+                    "s" if self.modifiers.shift => {
                         self.save_as_dialog();
                         return;
                     }
-                    "s" if !self.modifiers.shift_key() => {
+                    "s" if !self.modifiers.shift => {
                         if self.documents[self.active_document()]
                             .buffer
                             .path()
@@ -314,7 +313,7 @@ impl App {
                     _ => {}
                 }
             }
-            if matches!(event.logical_key, Key::Named(NamedKey::F4)) && !self.modifiers.alt_key() {
+            if matches!(event.logical_key, Key::Named(NamedKey::F(4))) && !self.modifiers.alt {
                 self.run_ui_command("workbench.action.closeActiveEditor");
                 return;
             }
@@ -324,7 +323,7 @@ impl App {
                 &event.logical_key,
                 event.text.as_deref(),
                 ctrl,
-                self.modifiers.alt_key(),
+                self.modifiers.alt,
             )
         {
             return;
@@ -352,7 +351,7 @@ impl App {
                 Key::Named(NamedKey::ArrowDown) => {
                     self.cycle_scm_commit_history(false);
                 }
-                _ if !ctrl && !self.modifiers.alt_key() => {
+                _ if !ctrl && !self.modifiers.alt => {
                     if let Some(text) = event
                         .text
                         .as_ref()
@@ -435,7 +434,7 @@ impl App {
                 Key::Named(NamedKey::Backspace) => {
                     self.debug_input.pop();
                 }
-                _ if !ctrl && !self.modifiers.alt_key() => {
+                _ if !ctrl && !self.modifiers.alt => {
                     if let Some(text) = event
                         .text
                         .as_ref()
@@ -485,7 +484,7 @@ impl App {
             }
             return;
         }
-        if self.scm_keys_active() && !ctrl && !self.modifiers.alt_key() {
+        if self.scm_keys_active() && !ctrl && !self.modifiers.alt {
             if let Some(command) = Self::scm_letter_command(event.text.as_deref().unwrap_or("")) {
                 self.run_ui_command(command);
                 return;
@@ -568,7 +567,7 @@ impl App {
             return;
         }
         if self.snippet_query.is_some() {
-            if !ctrl && !self.modifiers.alt_key() {
+            if !ctrl && !self.modifiers.alt {
                 if let Some(text) = event
                     .text
                     .as_ref()
@@ -584,10 +583,7 @@ impl App {
             return;
         }
         if self.search_query.is_some() {
-            if !self.editor_groups.active_view_mut().ime_composing
-                && !ctrl
-                && !self.modifiers.alt_key()
-            {
+            if !self.editor_groups.active_view_mut().ime_composing && !ctrl && !self.modifiers.alt {
                 if let Some(text) = &event.text {
                     if !text.chars().any(char::is_control) {
                         self.push_project_search_text(text);
@@ -605,8 +601,8 @@ impl App {
             return;
         }
         if !ctrl
-            && !self.modifiers.alt_key()
-            && !self.modifiers.shift_key()
+            && !self.modifiers.alt
+            && !self.modifiers.shift
             && matches!(event.logical_key, Key::Named(NamedKey::Insert))
         {
             self.overtype_mode = !self.overtype_mode;

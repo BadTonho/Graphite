@@ -403,17 +403,17 @@ impl App {
 
     pub(crate) fn handle_breakpoint_prompt_key(
         &mut self,
-        key: &winit::keyboard::Key,
+        key: &vitral::view::Key,
         text: Option<&str>,
     ) -> bool {
         let Some(prompt) = self.run_breakpoint_prompt.as_mut() else {
             return false;
         };
         match key {
-            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) => {
+            vitral::view::Key::Named(vitral::view::NamedKey::Escape) => {
                 self.run_breakpoint_prompt = None
             }
-            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter) => {
+            vitral::view::Key::Named(vitral::view::NamedKey::Enter) => {
                 let prompt = self.run_breakpoint_prompt.take().unwrap();
                 let value = match prompt.kind {
                     BreakpointPromptKind::Conditional => {
@@ -439,7 +439,7 @@ impl App {
                     self.run_breakpoint_prompt = Some(prompt);
                 }
             }
-            winit::keyboard::Key::Named(winit::keyboard::NamedKey::Backspace) => {
+            vitral::view::Key::Named(vitral::view::NamedKey::Backspace) => {
                 prompt.value.pop();
             }
             _ => {
@@ -489,7 +489,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use winit::keyboard::{Key, NamedKey};
+    use vitral::view::{Key, NamedKey};
 
     fn app() -> (crate::test_support::TempDir, App) {
         let root = crate::test_support::TempDir::new();

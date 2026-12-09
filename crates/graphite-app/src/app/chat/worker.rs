@@ -8,7 +8,7 @@ use graphite_chat::{
 };
 use std::sync::{atomic::AtomicBool, mpsc, Arc};
 
-/// Events posted back to the main winit event loop by background chat workers.
+/// Events posted back to the main event loop by background chat workers.
 #[derive(Debug)]
 pub(crate) enum ChatUiEvent {
     TurnEvent {

@@ -506,7 +506,7 @@ mod tests {
         let (_dir, mut app) = app();
         app.viewport_metrics = Some((1000.0, 700.0, 20.0, 9.0));
         app.open_command_palette();
-        app.mouse = winit::dpi::PhysicalPosition::new(500.0, 400.0);
+        app.mouse = vitral::core::Point::new(500.0, 400.0);
         app.click();
         assert!(app.command_palette.is_none());
     }

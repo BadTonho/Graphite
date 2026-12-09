@@ -3,7 +3,7 @@ use super::*;
 impl App {
     pub(crate) fn handle_terminal_key(&mut self, event: &AppKeyEvent) {
         let mut bytes = Vec::new();
-        let ctrl = self.modifiers.control_key();
+        let ctrl = self.modifiers.control;
         match &event.logical_key {
             Key::Named(NamedKey::Enter) => bytes.extend_from_slice(b"\r"),
             Key::Named(NamedKey::Backspace) => bytes.push(0x7f),

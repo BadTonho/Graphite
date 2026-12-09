@@ -6,7 +6,7 @@ use super::field_skin::FieldHandlers;
 use super::look::palette;
 use super::painted::{build_painted_view, PaintedHandlers};
 use super::{run_app_action, ChromeState};
-use crate::app::vitral_host::{vitral_key_event_to_app, vitral_modifiers_to_winit};
+use crate::app::vitral_host::vitral_key_event_to_app;
 use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
@@ -80,7 +80,7 @@ fn commit_field(
             let mut still_typing = true;
             run_app_action(&key_app, &key_chrome, surface, |app| {
                 app.scm.commit_prompt = true;
-                app.modifiers = vitral_modifiers_to_winit(event.modifiers);
+                app.modifiers = event.modifiers;
                 app.refresh_command_context();
                 app.handle_app_key_press(&vitral_key_event_to_app(event));
                 still_typing = app.scm.commit_prompt;
