@@ -5,3 +5,4 @@
 
 mod layout;
 mod regressions;
+mod themes;

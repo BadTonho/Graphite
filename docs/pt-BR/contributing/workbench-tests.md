@@ -44,6 +44,7 @@ Os testes da bancada ficam em `app/workbench_tests/`, um módulo por assunto.
 |---|---|
 | `regressions` | Um teste para cada regressão da mudança para o Vitral que a 0.2.0 corrigiu, com o nome da entrada do changelog: a roda com quebra de linha, tela cheia, setas nos seletores, os botões do Workspace Trust, a seta de redimensionar, texto composto com um método de entrada, a borda do painel, Page Down no Explorer, a roda sobre o Explorer e sobre seletores, F10, um clique fechando um seletor, um clique na última linha do editor, Customize Layout, e grupos de editor e cursores em qualquer tamanho de janela. |
 | `layout` | Invariantes da geometria da janela em quatro tamanhos e quatro fatores de escala: a superfície preenche o espaço entre a barra de título e a barra de status e ocupa o espaço da barra de status quando ela some, as partes da superfície nunca se sobrepõem e desenham dentro dela, seletores, menus e diálogos ficam dentro da janela, a menor janela na maior escala ainda mostra o editor, e os controles da barra de título nunca se sobrepõem. |
+| `themes` | Todos os temas embutidos (as duas paletas embutidas, todos os temas visuais embutidos, os temas de cores que vêm com o Graphite e o alto contraste): todo texto que a superfície e o chrome desenham mantém contraste de pelo menos 3:1 com o que está embaixo dele, também com a paleta de comandos e um menu de contexto abertos; uma paleta clara dá menus e seletores claros, e uma escura, escuros; trocar de tema recolore a barra lateral na hora; e o tema de um teste nunca chega a outro. |
 
 Algumas correções são protegidas em outro lugar, no nível em que podem ser alcançadas: a verificação de JSON schema só em arquivos JSON (`schema_tests`), o leitor de erros do servidor de linguagem (`stderr_tests`), o menu Run lendo o `launch.json` (`vitral_chrome::menus`) e a recuperação de rascunhos após uma falha (`draft_recovery`, com processos reais). Redimensionar a janela pelas bordas é feito pela camada de plataforma do Vitral, fora do conteúdo da janela; o seletor de **Install from VSIX** é um diálogo do sistema; e as páginas web precisam do web view do sistema. Esses continuam na [lista de verificação manual](manual-verification.md).
 
@@ -54,6 +55,10 @@ cargo test -p graphite-app --bin graphite workbench_
 ```
 
 Os testes da bancada são testes unitários comuns: `cargo test --workspace` e `graphite-xtask verify` os executam. Cada um leva milissegundos e não precisa de GPU, rede nem servidor de linguagem instalado.
+
+## Temas em testes paralelos
+
+No editor, o tema ativo (as chaves de escuro e de alto contraste, as cores do tema e o tema visual) é compartilhado por todo o processo. Os testes rodam em threads paralelas, então nos testes cada thread guarda sua própria cópia: um teste que escolhe um tema nunca muda as cores de outro. As cores do chrome leem a escolha de tema da janela, então todas as partes dele são redesenhadas quando o tema muda.
 
 ## Limites
 

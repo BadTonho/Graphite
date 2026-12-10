@@ -13,31 +13,54 @@ pub(crate) use model::VisualTheme;
 pub(crate) use registry::Registry;
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+#[cfg(not(test))]
+use std::sync::RwLock;
+use std::sync::{Arc, OnceLock};
 
+#[cfg(not(test))]
 static ACTIVE: OnceLock<RwLock<Arc<VisualTheme>>> = OnceLock::new();
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(test)]
+thread_local! {
+    /// Tests run in parallel threads; each keeps its own visual theme.
+    static ACTIVE: std::cell::RefCell<Arc<VisualTheme>> =
+        std::cell::RefCell::new(Arc::new(graphite_simple::theme()));
+}
+
+#[cfg(not(test))]
 fn slot() -> &'static RwLock<Arc<VisualTheme>> {
     ACTIVE.get_or_init(|| RwLock::new(Arc::new(graphite_simple::theme())))
 }
 
 /// The visual theme the workbench is drawn with. Graphite Simple until another is applied.
 pub(crate) fn active() -> Arc<VisualTheme> {
-    slot()
+    #[cfg(not(test))]
+    return slot()
         .read()
         .map(|theme| Arc::clone(&theme))
-        .unwrap_or_else(|_| Arc::new(graphite_simple::theme()))
+        .unwrap_or_else(|_| Arc::new(graphite_simple::theme()));
+    #[cfg(test)]
+    ACTIVE.with(|theme| Arc::clone(&theme.borrow()))
 }
 
 /// Makes `theme` the active visual theme.
 pub(crate) fn set_active(theme: Arc<VisualTheme>) {
+    #[cfg(not(test))]
     if let Ok(mut current) = slot().write() {
         if **current != *theme {
             *current = theme;
             GENERATION.fetch_add(1, Ordering::Relaxed);
         }
     }
+    #[cfg(test)]
+    ACTIVE.with(|current| {
+        let mut current = current.borrow_mut();
+        if **current != *theme {
+            *current = theme;
+            GENERATION.fetch_add(1, Ordering::Relaxed);
+        }
+    });
 }
 
 /// Changes each time a different visual theme becomes active, so views can tell when to

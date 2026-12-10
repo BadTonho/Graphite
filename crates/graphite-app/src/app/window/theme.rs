@@ -1,9 +1,57 @@
 use super::*;
 
 pub(crate) struct Theme;
-pub(crate) static DARK_THEME: AtomicBool = AtomicBool::new(true);
+/// Whether the dark palette is active.
+pub(crate) static DARK_THEME: ThemeFlag = theme_flag!(DARK_LOCAL, true);
 /// High contrast uses the dark palette with near-black and near-white surfaces.
-pub(crate) static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
+pub(crate) static HIGH_CONTRAST: ThemeFlag = theme_flag!(HIGH_CONTRAST_LOCAL, false);
+
+/// A switch of the active theme, shared by the whole process. Tests run in parallel threads,
+/// so there each thread keeps its own value and one test's theme never leaks into another.
+pub(crate) struct ThemeFlag {
+    #[cfg(not(test))]
+    value: AtomicBool,
+    #[cfg(test)]
+    value: &'static std::thread::LocalKey<std::cell::Cell<bool>>,
+}
+
+macro_rules! theme_flag {
+    ($local:ident, $initial:expr) => {{
+        #[cfg(test)]
+        thread_local! {
+            static $local: std::cell::Cell<bool> = const { std::cell::Cell::new($initial) };
+        }
+        ThemeFlag {
+            #[cfg(not(test))]
+            value: AtomicBool::new($initial),
+            #[cfg(test)]
+            value: &$local,
+        }
+    }};
+}
+use theme_flag;
+
+impl ThemeFlag {
+    pub(crate) fn load(&self, ordering: Ordering) -> bool {
+        #[cfg(not(test))]
+        return self.value.load(ordering);
+        #[cfg(test)]
+        {
+            let _ = ordering;
+            self.value.get()
+        }
+    }
+
+    pub(crate) fn store(&self, value: bool, ordering: Ordering) {
+        #[cfg(not(test))]
+        self.value.store(value, ordering);
+        #[cfg(test)]
+        {
+            let _ = ordering;
+            self.value.set(value);
+        }
+    }
+}
 
 /// Maps one palette color to its high-contrast value. Dark surfaces become pure black and light
 /// text becomes pure white; mid-tones (syntax colors, dim text) are kept. The active row gets a
@@ -53,7 +101,34 @@ impl Overrides {
     }
 }
 
+#[cfg(not(test))]
 static THEME_OVERRIDES: OnceLock<RwLock<Overrides>> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// Tests run in parallel threads; each keeps its own colors (see [`ThemeFlag`]).
+    static THEME_OVERRIDES: std::cell::RefCell<Overrides> = std::cell::RefCell::default();
+}
+
+fn with_overrides<T>(read: impl FnOnce(&Overrides) -> T) -> Option<T> {
+    #[cfg(not(test))]
+    return THEME_OVERRIDES
+        .get_or_init(Default::default)
+        .read()
+        .ok()
+        .map(|overrides| read(&overrides));
+    #[cfg(test)]
+    THEME_OVERRIDES.with(|overrides| Some(read(&overrides.borrow())))
+}
+
+fn replace_overrides(overrides: Overrides) {
+    #[cfg(not(test))]
+    if let Ok(mut current) = THEME_OVERRIDES.get_or_init(Default::default).write() {
+        *current = overrides;
+    }
+    #[cfg(test)]
+    THEME_OVERRIDES.with(|current| *current.borrow_mut() = overrides);
+}
 impl Theme {
     pub(crate) const BG: u32 = 0x1e1e1e;
     pub(crate) const ACTIVITY_BAR: u32 = 0x333333;
@@ -69,10 +144,7 @@ impl Theme {
             return high_contrast_color(dark);
         }
         let dark_palette = DARK_THEME.load(Ordering::Relaxed);
-        THEME_OVERRIDES
-            .get_or_init(Default::default)
-            .read()
-            .map(|overrides| overrides.resolve(dark_palette, dark, light))
+        with_overrides(|overrides| overrides.resolve(dark_palette, dark, light))
             .unwrap_or(if dark_palette { dark } else { light })
     }
 
@@ -95,10 +167,7 @@ impl Theme {
     }
 
     pub(crate) fn set_imported_colors(colors: HashMap<String, String>) {
-        let overrides = Overrides::from_colors(&colors);
-        if let Ok(mut current) = THEME_OVERRIDES.get_or_init(Default::default).write() {
-            *current = overrides;
-        }
+        replace_overrides(Overrides::from_colors(&colors));
     }
 
     /// Applies a resolved theme: its colors, its visual theme and, when the visual theme fixes

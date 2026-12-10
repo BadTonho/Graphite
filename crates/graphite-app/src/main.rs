@@ -50,9 +50,11 @@ use graphite_workspace::SearchResult;
 use graphite_workspace::Workspace;
 use lsp::{LspManager, LspUiEvent};
 use std::collections::HashMap;
+#[cfg(not(test))]
+use std::sync::RwLock;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    OnceLock, RwLock,
+    OnceLock,
 };
 use std::{
     path::{Path, PathBuf},

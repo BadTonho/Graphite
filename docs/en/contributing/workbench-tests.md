@@ -44,6 +44,7 @@ Workbench tests live in `app/workbench_tests/`, one module per concern.
 |---|---|
 | `regressions` | One test for each regression of the move to Vitral that 0.2.0 fixed, named after its changelog entry: the wheel with word wrap, full screen, arrow keys in pickers, the Workspace Trust buttons, the resize arrow, text composed with an input method, the panel's border, Page Down in the Explorer, the wheel over the Explorer and over pickers, F10, a click closing a picker, a click on the editor's last row, Customize Layout, and editor groups and cursors at any window size. |
 | `layout` | Invariants of the window's geometry at four window sizes and four scale factors: the surface fills the space between the title bar and the status bar and takes the status bar's space when it hides, the parts of the surface never overlap and draw inside it, pickers, menus and dialogs stay inside the window, the smallest window at the largest scale still shows the editor, and the title bar's controls never overlap. |
+| `themes` | Every built-in theme (both built-in palettes, every built-in visual theme, the bundled color themes and high contrast): every text the surface and the chrome draw keeps a contrast of at least 3:1 with what lies under it, with the command palette and a context menu open too; a light palette gives light menus and pickers and a dark one dark ones; switching the theme recolors the side bar at once; and one test's theme never reaches another. |
 
 Some fixes are guarded elsewhere, at the level where they can be reached: JSON schema checks only for JSON files (`schema_tests`), the language server error reader (`stderr_tests`), the Run menu reading `launch.json` (`vitral_chrome::menus`) and draft recovery after a crash (`draft_recovery`, with real processes). Resizing the window from its edges is done by Vitral's platform layer, outside the window's content; the **Install from VSIX** picker is a system dialog; and web pages need the system's web view. Those stay in the [manual verification checklist](manual-verification.md).
 
@@ -54,6 +55,10 @@ cargo test -p graphite-app --bin graphite workbench_
 ```
 
 Workbench tests are ordinary unit tests: `cargo test --workspace` and `graphite-xtask verify` run them. They take milliseconds each and need no GPU, network or installed language server.
+
+## Themes in parallel tests
+
+The active theme (the dark and high contrast switches, the theme's colors and the visual theme) is shared by the whole process in the editor. Tests run in parallel threads, so in tests each thread keeps its own copy: a test that picks a theme never changes the colors of another. The chrome's colors read the window's theme choice, so every part of it redraws when the theme changes.
 
 ## Limits
 
