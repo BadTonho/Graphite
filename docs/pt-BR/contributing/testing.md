@@ -60,6 +60,8 @@ cargo test -p graphite-app --release -- --ignored perf_audit --nocapture --test-
 
 Ela mostra a mediana e a execução mais lenta de muitas rodadas para digitar um caractere e girar a roda num arquivo de 100.000 linhas, atualizar o chrome com e sem mudanças, montar os modelos que o chrome e os leitores de tela leem e abrir um workspace de 2.000 arquivos. Ela roda sem janela, então não inclui o desenho na GPU.
 
+Os limites de `workbench_tests::performance` rodam em todo `cargo test`, em builds de depuração, e pegam regressões sem uma execução à parte; veja [testes da bancada](workbench-tests.md).
+
 ## Medindo a cobertura de código
 
 Com `cargo-llvm-cov` e o componente `llvm-tools-preview` da toolchain Rust disponíveis, execute `cargo llvm-cov --workspace --locked --html --output-dir target/graphite-coverage`. Abra `target/graphite-coverage/html/index.html` para ver as linhas executadas e investigar lacunas por arquivo. A cobertura depende do sistema operacional e dos cenários executados, incluindo quais testes opcionais rodaram.

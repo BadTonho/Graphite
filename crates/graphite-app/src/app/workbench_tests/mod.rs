@@ -9,5 +9,6 @@ mod fuzz;
 mod i18n;
 mod keybindings;
 mod layout;
+mod performance;
 mod regressions;
 mod themes;

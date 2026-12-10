@@ -60,6 +60,8 @@ cargo test -p graphite-app --release -- --ignored perf_audit --nocapture --test-
 
 It prints the median and the slowest of many runs for typing a character and turning the wheel in a 100,000-line file, bringing the chrome up to date with and without changes, building the models the chrome and screen readers read, and opening a workspace of 2,000 files. It runs without a window, so it does not include drawing on the GPU.
 
+The budgets in `workbench_tests::performance` run with every `cargo test`, in debug builds, so they catch regressions without a separate run; see [workbench tests](workbench-tests.md).
+
 ## Measuring code coverage
 
 With `cargo-llvm-cov` and the matching Rust `llvm-tools-preview` component available, run `cargo llvm-cov --workspace --locked --html --output-dir target/graphite-coverage`. Open `target/graphite-coverage/html/index.html` to see which lines ran and inspect gaps per file. Coverage depends on the operating system and the scenarios executed, including which optional tests ran.
