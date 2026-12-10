@@ -8,7 +8,6 @@ use super::look::palette;
 use super::painted::{build_painted_view, PaintedHandlers};
 use super::{run_app_action, ChromeState};
 use crate::app::vitral_host::vitral_key_event_to_app;
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::paint::PaintedView;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
@@ -102,7 +101,7 @@ fn debug_input(
         .align_items(Align::Center)
         .clip()
         .color(palette::text)
-        .background(|| color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::SIDEBAR, 0xf3f3f3)))
+        .background(|| palette::of(GraphiteTheme::SIDEBAR, 0xf3f3f3))
         .absolute(move || {
             let rect = rect();
             Inset {

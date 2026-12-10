@@ -6,7 +6,6 @@
 use super::look::palette;
 use super::{icons, menus, run_app_action, ChromeState};
 use crate::app::menus::menu_bar::ChromeRect;
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::activity_bar_view::{ActivityBarView, ActivityIconView, ActivityItemView};
 use crate::app::window::theme::Theme as GraphiteTheme;
 use crate::config::{ActivityBarPosition, ActivityBarSize};
@@ -103,12 +102,11 @@ fn item_element(
     let active = item.active;
     let preview_target = item.preview_target;
     let color = if active {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::TEXT, 0x1e1e1e))
+        palette::of(GraphiteTheme::TEXT, 0x1e1e1e)
     } else {
-        color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x616161))
+        palette::of(GraphiteTheme::DIM, 0x616161)
     };
-    let highlight =
-        || color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff));
+    let highlight = || palette::of(GraphiteTheme::ACTIVE_ROW, 0xd6ebff);
     let mut layers = vec![
         // The hover and drop-preview background.
         container(vitral::view::empty())
@@ -193,12 +191,12 @@ fn bottom_button_skin(
             dynamic(move || {
                 let hovered = state.is_hovered();
                 let foreground = if hovered {
-                    color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::TEXT, 0xcccccc))
+                    palette::of(GraphiteTheme::TEXT, 0xcccccc)
                 } else {
                     palette::dim()
                 };
                 let background = if hovered {
-                    color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
+                    palette::of(GraphiteTheme::ACTIVE_ROW, 0xd6ebff)
                 } else {
                     palette::activity_bar()
                 };
@@ -211,7 +209,7 @@ fn bottom_button_skin(
         .height(Length::Percent(1.0))
         .background(move || {
             if state.is_hovered() {
-                color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
+                palette::of(GraphiteTheme::ACTIVE_ROW, 0xd6ebff)
             } else {
                 Color::TRANSPARENT
             }
@@ -504,7 +502,7 @@ pub(crate) fn build_drag_ghost(chrome: ChromeState) -> Element {
             .with(|ghost| ghost.as_ref().map(|ghost| ghost.rect))
             .unwrap_or_default()
     };
-    let foreground = || color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::TEXT, 0x1e1e1e));
+    let foreground = || palette::of(GraphiteTheme::TEXT, 0x1e1e1e);
     let pill = dynamic(move || {
         let Some(ghost) = ghost.get() else {
             return vitral::view::empty();
@@ -533,7 +531,7 @@ pub(crate) fn build_drag_ghost(chrome: ChromeState) -> Element {
     .width(move || Length::Px(rect().width))
     .height(move || Length::Px(rect().height))
     .hidden(move || ghost.with(Option::is_none))
-    .background(|| color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff)))
+    .background(|| palette::of(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
     .border(|| Border::new(1.0, palette::accent()))
 }
 

@@ -63,7 +63,7 @@ fn pickable(
         .semantics(semantics)
         .background(move || {
             if selected() {
-                color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xe4e6f1))
+                palette::of(GraphiteTheme::ACTIVE_ROW, 0xe4e6f1)
             } else if interaction.is_hovered() {
                 palette::hover()
             } else {

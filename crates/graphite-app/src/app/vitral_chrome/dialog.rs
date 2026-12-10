@@ -52,9 +52,7 @@ pub(crate) fn button_skin(style: ButtonStyle) -> impl Fn(ButtonParts) -> Element
             ButtonStyle::Primary => palette::accent(),
             ButtonStyle::Danger => color_from_hex_u32(DANGER),
             ButtonStyle::Secondary if state.is_hovered() => palette::hover(),
-            ButtonStyle::Secondary => {
-                color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xe4e6f1))
-            }
+            ButtonStyle::Secondary => palette::of(GraphiteTheme::ACTIVE_ROW, 0xe4e6f1),
         };
         let foreground = move || match style {
             ButtonStyle::Primary | ButtonStyle::Danger => Color::WHITE,
@@ -258,9 +256,7 @@ fn panel(
                 .height(Length::Px(BUTTON_HEIGHT))
                 .padding(Edges::symmetric(0.0, 6.0))
                 .color(palette::text)
-                .background(|| {
-                    color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::BG, 0xffffff))
-                })
+                .background(|| palette::of(GraphiteTheme::BG, 0xffffff))
                 .border(|| Border::new(1.0, palette::accent()))
                 .into_element(),
         );

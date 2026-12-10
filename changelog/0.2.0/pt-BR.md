@@ -62,3 +62,4 @@
 - Um servidor de linguagem que encerra logo após iniciar, como um `rust-analyzer` não instalado, não deixa mais um núcleo do processador ocupado enquanto o Graphite estiver aberto.
 - O editor, o painel, a visão de diferenças e as listas da barra lateral voltam a chegar até a barra de status; antes, uma faixa da altura de uma linha ficava vazia acima dela, e os menus se afastavam dela. No modo zen, a última linha do editor não é mais coberta.
 - Em janelas estreitas, o campo de busca da barra de título não cobre mais os botões de layout: ele vai para a esquerda deles e some quando não há espaço. Os menus sempre guardam espaço para o botão "More".
+- Trocar de tema recolore na hora a barra lateral, o painel, os seletores e as demais partes em volta do editor; antes, algumas mantinham o fundo do tema anterior até serem redesenhadas por outro motivo, mostrando texto escuro numa barra lateral escura.

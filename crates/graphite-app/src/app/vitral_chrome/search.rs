@@ -8,7 +8,6 @@ use super::quick_input::forwarded;
 use super::{run_app_action, ChromeState};
 use crate::app::navigation::search_view::{SearchField, SearchToggleView};
 use crate::app::vitral_host::vitral_key_event_to_app;
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,7 +22,7 @@ use vitral::view::{Interaction, Key, KeyEvent, NamedKey, Propagation, Role, Sema
 type App = Rc<RefCell<crate::App>>;
 
 fn surface_color(dark: u32, light: u32) -> Color {
-    color_from_hex_u32(GraphiteTheme::color(dark, light))
+    palette::of(dark, light)
 }
 
 /// Hands `event` to Graphite, as the editor area would, while a search field has the focus.

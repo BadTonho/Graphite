@@ -22,44 +22,83 @@ fn metrics() -> (MenuMetrics, f32) {
 }
 
 /// Graphite's colors, resolved for the active theme each time they are read.
+///
+/// Graphite's palette is not reactive, so each color also reads the window's theme choice,
+/// which the painter sets whenever the palette changes (see [`palette::follow`]). Every
+/// element colored through here then redraws when the theme changes.
 pub(crate) mod palette {
     use super::*;
+    use std::cell::Cell;
+    use vitral::reactive::Signal;
+    use vitral::view::ThemeChoice;
+
+    thread_local! {
+        static THEME_CHOICE: Cell<Option<Signal<ThemeChoice>>> = const { Cell::new(None) };
+    }
+
+    /// Makes every color follow `choice`, the theme choice of the window being drawn.
+    pub(crate) fn follow(choice: Signal<ThemeChoice>) {
+        THEME_CHOICE.set(Some(choice));
+    }
+
+    /// Makes the running effect depend on the window's theme choice.
+    fn track() {
+        if let Some(choice) = THEME_CHOICE.get().filter(|choice| choice.is_alive()) {
+            choice.with(|_| ());
+        }
+    }
+
+    /// The color `dark` of the dark palette, or `light` of the light one, as the active theme
+    /// resolves it.
+    pub(crate) fn of(dark: u32, light: u32) -> Color {
+        track();
+        color_from_hex_u32(GraphiteTheme::color(dark, light))
+    }
 
     pub(crate) fn sidebar() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::SIDEBAR, 0xf3f3f3))
     }
 
     pub(crate) fn border() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x616161))
     }
 
     pub(crate) fn text() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::TEXT, 0x1e1e1e))
     }
 
     pub(crate) fn dim() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x616161))
     }
 
     /// Background of the row or button under the pointer.
     pub(crate) fn hover() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
     }
 
     /// Background of the open top-level menu.
     pub(crate) fn selected() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVE_ROW, 0xd6ebff))
     }
 
     pub(crate) fn activity_bar() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::ACTIVITY_BAR, 0xe8e8e8))
     }
 
     pub(crate) fn status() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::STATUS, 0x005a9e))
     }
 
     pub(crate) fn accent() -> Color {
+        track();
         color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::STATUS, 0x005a9e))
     }
 }

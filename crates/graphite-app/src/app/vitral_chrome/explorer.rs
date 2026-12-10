@@ -24,7 +24,7 @@ use vitral::view::{Key, NamedKey, Propagation, Role, Semantics};
 use vitral::widgets::TextFieldParts;
 
 fn color(dark: u32, light: u32) -> Color {
-    color_from_hex_u32(GraphiteTheme::color(dark, light))
+    palette::of(dark, light)
 }
 
 /// Places `element` at `(x, y)` with the given size, relative to its parent.

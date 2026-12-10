@@ -6,7 +6,6 @@ use super::look::palette;
 use super::{run_app_action, ChromeState};
 use crate::app::editing::outline_view::OutlineView;
 use crate::app::vitral_host::vitral_key_event_to_app;
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -59,12 +58,7 @@ fn contents(view: &OutlineView) -> Element {
                 container(vitral::view::empty())
                     .width(Length::Percent(1.0))
                     .height(Length::Percent(1.0))
-                    .background(|| {
-                        color_from_hex_u32(GraphiteTheme::color(
-                            GraphiteTheme::ACTIVE_ROW,
-                            0xd6ebff,
-                        ))
-                    }),
+                    .background(|| palette::of(GraphiteTheme::ACTIVE_ROW, 0xd6ebff)),
             );
         }
         row_layers.push(line(view, 0.0, entry.label.clone(), palette::text()));

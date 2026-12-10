@@ -7,7 +7,6 @@ use super::look::palette;
 use super::painted::{build_painted_view, PaintedHandlers};
 use super::{run_app_action, ChromeState};
 use crate::app::vitral_host::vitral_key_event_to_app;
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -106,7 +105,7 @@ fn search_field(
         .padding(Edges::new(0.0, 0.0, 0.0, 2.0))
         .clip()
         .color(palette::text)
-        .background(|| color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::BG, 0xffffff)))
+        .background(|| palette::of(GraphiteTheme::BG, 0xffffff))
         .absolute(move || {
             let rect = rect();
             Inset {

@@ -3,6 +3,7 @@
 //! selection, clipboard, undo and input methods); the items, the selection and every command
 //! stay Graphite's own, so keyboard shortcuts and accepting work as before.
 
+use super::look::palette;
 use super::{icons, run_app_action, ChromeState};
 use crate::app::command_system::quick_input_view::{
     QuickInputIcon, QuickInputKind, QuickInputRowView, QuickInputView,
@@ -23,7 +24,7 @@ use vitral::view::{Key, KeyEvent, NamedKey, Role, Semantics};
 use vitral::widgets::TextFieldParts;
 
 fn color(dark: u32, light: u32) -> Color {
-    color_from_hex_u32(GraphiteTheme::color(dark, light))
+    palette::of(dark, light)
 }
 
 fn text_color() -> Color {

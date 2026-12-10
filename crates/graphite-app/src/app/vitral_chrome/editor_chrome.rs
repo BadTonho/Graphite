@@ -7,7 +7,6 @@ use super::{run_app_action, ChromeState};
 use crate::app::editing::editor_chrome_view::{
     BreadcrumbView, GroupChromeView, ScrollbarView, SuggestListView,
 };
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -51,7 +50,7 @@ fn place(element: Element, x: f32, y: f32) -> Element {
 }
 
 fn dim() -> Color {
-    color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::DIM, 0x858585))
+    palette::of(GraphiteTheme::DIM, 0x858585)
 }
 
 /// One breadcrumb: a button that opens what it leads to.
@@ -107,7 +106,7 @@ fn breadcrumbs(group: u64, view: &BreadcrumbView, actions: &Actions) -> Element 
             .gap(2.0)
             .padding(Edges::symmetric(0.0, 4.0))
             .clip()
-            .background(|| color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::BG, 0xffffff)))
+            .background(|| palette::of(GraphiteTheme::BG, 0xffffff))
             .semantics(Semantics::new(Role::Group).label(view.label.clone()))
             .width(Length::Px(view.rect.width))
             .height(Length::Px(view.rect.height)),
@@ -272,10 +271,7 @@ fn suggest_list(view: &SuggestListView, actions: &Actions) -> Element {
                 )
                 .background(move || {
                     if selected {
-                        color_from_hex_u32(GraphiteTheme::color(
-                            GraphiteTheme::ACTIVE_ROW,
-                            0xd6ebff,
-                        ))
+                        palette::of(GraphiteTheme::ACTIVE_ROW, 0xd6ebff)
                     } else if interaction.is_hovered() {
                         palette::hover()
                     } else {

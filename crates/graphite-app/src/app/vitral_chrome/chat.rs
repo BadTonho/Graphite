@@ -9,7 +9,6 @@ use super::painted::{build_painted_view, PaintedHandlers};
 use super::{run_app_action, ChromeState};
 use crate::app::chat::native_view::{ChatField, ChatFieldView};
 use crate::app::vitral_host::vitral_key_event_to_app;
-use crate::app::vitral_theme_adapter::color_from_hex_u32;
 use crate::app::window::theme::Theme as GraphiteTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -130,7 +129,7 @@ fn chat_field(
         .padding(Edges::new(0.0, 0.0, 0.0, 4.0))
         .clip()
         .color(palette::text)
-        .background(|| color_from_hex_u32(GraphiteTheme::color(GraphiteTheme::BG, 0xffffff)))
+        .background(|| palette::of(GraphiteTheme::BG, 0xffffff))
         .absolute(move || {
             let rect = rect();
             Inset {

@@ -91,6 +91,7 @@ impl WorkbenchPainter {
         theme_choice: Signal<ThemeChoice>,
         theme_mode: GraphiteVitralThemeMode,
     ) -> Self {
+        crate::app::vitral_chrome::look::palette::follow(theme_choice);
         Self {
             app,
             renderer: None,
