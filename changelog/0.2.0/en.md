@@ -22,6 +22,7 @@
 
 ## Improvements
 
+- Typing in a very large file brings its colors up to date sooner: the rows off screen, which are colored when shown, are no longer searched again after every key (about an eighth less work per key in a 100,000-line file).
 - Graphite now runs only on the Vitral runtime; the old window and its separate accessibility tree are gone. Background work reaches the window as it did before: file search and Quick Open results, language servers, terminals, source control, tasks, chat, notebook kernels, updates and files opened from the command line. Debug sessions are followed, autosave waits for its deadlines, and closing the window stops running processes, language servers and terminals.
 
 - Graphite Simple is no longer a separate color theme: the name now selects the built-in visual theme, and the old color theme file is removed from the profile. With the dark palette and no theme selected, Graphite Simple is active and `workbench.colorCustomizations` no longer changes its colors.

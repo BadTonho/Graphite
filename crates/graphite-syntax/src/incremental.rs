@@ -197,6 +197,10 @@ impl IncrementalHighlighter {
         // Rows to query again, in the coordinates of the new text. Rows still out of date from
         // earlier changes move with the new ones.
         let mut dirty: Vec<std::ops::Range<usize>> = std::mem::take(&mut self.stale);
+        // The first `still_stale` entries are rows left out of date by earlier changes. They
+        // move with the new changes like the rest, but are not searched for the items around
+        // a change: they can span most of a large file, and are queried when shown anyway.
+        let still_stale = dirty.len();
         let old_tree = match (self.tree.take(), edits) {
             (Some(mut tree), Some(edits)) => {
                 for edit in edits {
@@ -241,11 +245,13 @@ impl IncrementalHighlighter {
             }
             _ => None,
         };
+        let mut earlier: Vec<std::ops::Range<usize>> = dirty.drain(..still_stale).collect();
         if old_tree.is_none() || lines.len() != line_count {
             // From scratch: no earlier tree, unknown changes, or rows that no longer line up.
             lines.clear();
             lines.resize(line_count, Vec::new());
             dirty.clear();
+            earlier.clear();
             dirty.push(0..line_count);
         }
         let Some(tree) = self.parser.parse_with_options(
@@ -286,6 +292,7 @@ impl IncrementalHighlighter {
             }
         }
         self.tree = Some(tree);
+        dirty.append(&mut earlier);
         self.stale = merge_ranges(dirty, line_count);
     }
 

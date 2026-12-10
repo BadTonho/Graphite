@@ -22,6 +22,7 @@
 
 ## Melhorias
 
+- Digitar num arquivo muito grande atualiza as cores mais cedo: as linhas fora da tela, que são coloridas quando aparecem, não são mais percorridas de novo a cada tecla (cerca de um oitavo a menos de trabalho por tecla num arquivo de 100.000 linhas).
 - O Graphite agora roda só no runtime do Vitral; a janela antiga e sua árvore de acessibilidade separada foram removidas. O trabalho em segundo plano chega à janela como antes: resultados da busca de arquivos e da Abertura Rápida, servidores de linguagem, terminais, controle de código-fonte, tarefas, chat, kernels de notebook, atualizações e arquivos abertos pela linha de comando. Sessões de depuração são acompanhadas, o autosave espera seus prazos, e fechar a janela encerra processos, servidores de linguagem e terminais.
 
 - O Graphite Simple não é mais um tema de cores separado: o nome agora seleciona o tema visual embutido, e o arquivo antigo do tema de cores é removido do perfil. Com a paleta escura e nenhum tema selecionado, o Graphite Simple fica ativo e `workbench.colorCustomizations` não altera mais as cores dele.
