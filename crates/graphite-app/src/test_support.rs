@@ -12,7 +12,9 @@ impl TempDir {
         let root = canonical_root(std::env::temp_dir());
         loop {
             let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-            let path = root.join(format!("graphite-test-{}-{id}", std::process::id()));
+            // Always as long, so a window that shows the folder's name lays out the same in
+            // every run (the snapshot tests compare its layout).
+            let path = root.join(format!("graphite-test-{:010}-{id:06}", std::process::id()));
             match std::fs::create_dir(&path) {
                 Ok(()) => return Self(path),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,

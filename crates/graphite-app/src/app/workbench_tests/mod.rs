@@ -11,4 +11,5 @@ mod keybindings;
 mod layout;
 mod performance;
 mod regressions;
+mod snapshots;
 mod themes;

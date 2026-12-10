@@ -44,6 +44,7 @@ Workbench tests live in `app/workbench_tests/`, one module per concern.
 |---|---|
 | `regressions` | One test for each regression of the move to Vitral that 0.2.0 fixed, named after its changelog entry: the wheel with word wrap, full screen, arrow keys in pickers, the Workspace Trust buttons, the resize arrow, text composed with an input method, the panel's border, Page Down in the Explorer, the wheel over the Explorer and over pickers, F10, a click closing a picker, a click on the editor's last row, Customize Layout, and editor groups and cursors at any window size. |
 | `layout` | Invariants of the window's geometry at four window sizes and four scale factors: the surface fills the space between the title bar and the status bar and takes the status bar's space when it hides, the parts of the surface never overlap and draw inside it, pickers, menus and dialogs stay inside the window, the smallest window at the largest scale still shows the editor, and the title bar's controls never overlap. |
+| `snapshots` | What the window shows in ten states (as it opens, a file open, the command palette, the File menu, the Explorer's context menu, Find, the problems panel with two editor groups, settings, the light theme and the window in Portuguese) is compared with a text file in `workbench_tests/snapshots/`: every text the surface draws with its place and color, every text of the chrome with its box, and the role and name of every node screen readers get. See [snapshots](#snapshots). |
 | `themes` | Every built-in theme (both built-in palettes, every built-in visual theme, the bundled color themes and high contrast): every text the surface and the chrome draw keeps a contrast of at least 3:1 with what lies under it, with the command palette and a context menu open too; a light palette gives light menus and pickers and a dark one dark ones; switching the theme recolors the side bar at once; and one test's theme never reaches another. |
 | `accessibility` | What screen readers and keyboard users get, in fourteen states of the window (pickers, menus, side bar views, the panel, settings and dialogs): everything a user can act on has a name, a role that says it acts, and can be reached from the keyboard; the title bar's and status bar's buttons are named, Enter and Space press them, Tab goes through them, and a click on them leaves the keys with the editor. |
 | `commands` | Every registered command, except those that would leave the test (quitting, new windows, the browser, the network, shells, tasks, debuggers and kernels), runs once in a fresh window and once more after all the others in the same window: none panics and the window still draws. |
@@ -71,6 +72,16 @@ GRAPHITE_FUZZ_STEPS=15000 GRAPHITE_FUZZ_SEED=1000 cargo test -p graphite-app --b
 ```
 
 A failure names its seed; the same variables repeat it. The runs skip what `commands` skips, plus the command palette, the menus and Ctrl+Shift+N, where a stray key could start another program, and click only in the editor's text.
+
+## Snapshots
+
+A snapshot test fails on any change to what the window shows and prints the first lines that differ. When the change is intended, write the files again and review them in the diff before committing:
+
+```sh
+GRAPHITE_UPDATE_SNAPSHOTS=1 cargo test -p graphite-app --bin graphite workbench_tests::snapshots
+```
+
+The files are the same on every machine: the chrome measures text with the fonts Graphite ships and the surface's recording renderer with a fixed cell, test workspaces have names of one length, the workspace's name becomes `<workspace>`, paths use `/`, and the status message, which names the full path of an opened file, is cleared first. `the_same_window_gives_the_same_snapshot` checks that two identical windows give the same file.
 
 ## Themes in parallel tests
 

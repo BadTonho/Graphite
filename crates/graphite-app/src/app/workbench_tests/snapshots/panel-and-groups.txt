@@ -1,0 +1,142 @@
+# surface
+  337     5 #d4d4d4ff " main.rs "
+  483     5 #d4d4d4ff "×"
+  526     5 #d4d4d4ff " lib.rs "
+  655     5 #d4d4d4ff "×"
+  316    32 #d4d4d4ff "  1"
+  359    32 #569cd6ff "pub"
+  386    32 #d4d4d4ff " "
+  395    32 #569cd6ff "fn"
+  413    32 #d4d4d4ff " "
+  422    32 #dcdcaaff "add"
+  449    32 #ffd700ff "("
+  458    32 #9cdcfeff "a"
+  467    32 #d4d4d4ff ":"
+  476    32 #d4d4d4ff " "
+  485    32 #4ec9b0ff "i32"
+  512    32 #d4d4d4ff ","
+  521    32 #d4d4d4ff " "
+  530    32 #9cdcfeff "b"
+  539    32 #d4d4d4ff ":"
+  548    32 #d4d4d4ff " "
+  557    32 #4ec9b0ff "i32"
+  584    32 #ffd700ff ")"
+  593    32 #d4d4d4ff " -> "
+  629    32 #4ec9b0ff "i32"
+  656    32 #d4d4d4ff " "
+  665    32 #ffd700ff "{"
+  316    53 #858585ff "  2"
+  359    53 #d4d4d4ff "    a + b"
+  316    74 #858585ff "  3"
+  359    74 #ffd700ff "}"
+  316    95 #858585ff "  4"
+# chrome
+   46     5    25    21 "File"
+   98     5    27    21 "Edit"
+  150     5    66    21 "Selection"
+  247     5    37    21 "More"
+  335     5    15    21 "←"
+  367     5    15    21 "→"
+  398     5   251    21 "Search files, commands, symbols..."
+ 1016     5    15    21 "AI"
+ 1172     5    10    21 "×"
+   56    37   248    21 "<WORKSPACE>"
+   57    66    15    15 "\u{eab6}"
+   74    65    18    18 "\u{e5ff}"
+   97    63    22    21 "src"
+   74    86    18    18 "\u{ec5e}"
+   97    84    62    21 "notes.txt"
+   74   107    18    18 "\u{eda4}"
+   97   105    90    21 "README.md"
+  326   518    67    21 "Problems"
+  420   518    49    21 "Output"
+  496   518   110    21 "Debug Console"
+  635   518    61    21 "Terminal"
+  729   518    38    21 "Ports"
+  796   518    77    21 "Comments"
+  965   518    33    21 "shell"
+  332   549   106    21 "No diagnostics"
+   16    52    16    24 "\u{eaf0}"
+   16   100    16    24 "\u{ea6d}"
+   16   148    16    24 "\u{ea68}"
+   16   196    16    24 "\u{eae6}"
+    0   739    87    21 "    Ln 1, Col 1"
+   87   739    13    21 "   "
+  100   739    44    21 "Git: —"
+  144   739    13    21 "   "
+  157   739    46    21 "UTF-8"
+  203   739    13    21 "   "
+  216   739    18    21 "LF"
+  234   739    13    21 "   "
+  247   739    71    21 "Spaces: 4"
+  318   739    13    21 "   "
+  331   739   111    21 "Screencast: Off"
+# accessibility
+Window ""
+Button "File" focusable
+Button "Edit" focusable
+Button "Selection" focusable
+Button "More" focusable
+Button "Go back" focusable
+Button "Go forward" focusable
+Button "Quick access search" focusable
+Button "Customize Layout..." focusable
+Button "Toggle Primary Side Bar (Ctrl+B)" focusable
+Button "Toggle Panel (Ctrl+J)" focusable
+Button "Toggle Secondary Side Bar (Ctrl+Alt+B)" focusable
+Button "AI" focusable
+Button "Minimize" focusable
+Button "Maximize" focusable
+Button "Close" focusable
+MultilineTextInput "Editor, lib.rs" focusable
+Tab "main.rs" focusable
+Button "Close main.rs" focusable
+Tab "lib.rs" focusable
+Button "Close lib.rs" focusable
+Slider "Vertical scroll bar"
+Tree "Explorer" focusable
+Label "<WORKSPACE>"
+TreeItem "src"
+TreeItem "notes.txt"
+TreeItem "README.md"
+Group "Panel" focusable
+Label "Problems"
+Label "Output"
+Label "Debug Console"
+Label "Terminal"
+Label "Ports"
+Label "Comments"
+Label "shell"
+Label "No diagnostics"
+Tab "Problems" focusable
+Tab "Output" focusable
+Tab "Debug Console" focusable
+Tab "Terminal" focusable
+Tab "Ports" focusable
+Tab "Comments" focusable
+Button "Shell: shell" focusable
+Button "New Terminal" focusable
+Button "Launch Profile..." focusable
+Button "Split Terminal" focusable
+Button "Kill Terminal" focusable
+Button "More Actions..." focusable
+Button "Maximize Panel Size" focusable
+Button "Close Panel" focusable
+TabList "Activity bar"
+Tab "Explorer" focusable
+Tab "Search" focusable
+Tab "Source Control" focusable
+Tab "Plugins" focusable
+Button "Profile: Default" focusable
+Button "Manage" focusable
+Label "    Ln 1, Col 1"
+Label "   "
+Button "Git: —" focusable
+Label "   "
+Button "UTF-8" focusable
+Label "   "
+Button "LF" focusable
+Label "   "
+Button "Spaces: 4" focusable
+Label "   "
+Button "Screencast: Off" focusable

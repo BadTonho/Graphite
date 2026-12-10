@@ -44,6 +44,7 @@ Os testes da bancada ficam em `app/workbench_tests/`, um módulo por assunto.
 |---|---|
 | `regressions` | Um teste para cada regressão da mudança para o Vitral que a 0.2.0 corrigiu, com o nome da entrada do changelog: a roda com quebra de linha, tela cheia, setas nos seletores, os botões do Workspace Trust, a seta de redimensionar, texto composto com um método de entrada, a borda do painel, Page Down no Explorer, a roda sobre o Explorer e sobre seletores, F10, um clique fechando um seletor, um clique na última linha do editor, Customize Layout, e grupos de editor e cursores em qualquer tamanho de janela. |
 | `layout` | Invariantes da geometria da janela em quatro tamanhos e quatro fatores de escala: a superfície preenche o espaço entre a barra de título e a barra de status e ocupa o espaço da barra de status quando ela some, as partes da superfície nunca se sobrepõem e desenham dentro dela, seletores, menus e diálogos ficam dentro da janela, a menor janela na maior escala ainda mostra o editor, e os controles da barra de título nunca se sobrepõem. |
+| `snapshots` | O que a janela mostra em dez estados (ao abrir, com um arquivo aberto, a paleta de comandos, o menu Arquivo, o menu de contexto do Explorer, Localizar, o painel de problemas com dois grupos de editores, configurações, o tema claro e a janela em português) é comparado com um arquivo de texto em `workbench_tests/snapshots/`: todo texto que a superfície desenha, com posição e cor, todo texto do chrome, com sua caixa, e o papel e o nome de cada nó que os leitores de tela recebem. Veja [snapshots](#snapshots). |
 | `themes` | Todos os temas embutidos (as duas paletas embutidas, todos os temas visuais embutidos, os temas de cores que vêm com o Graphite e o alto contraste): todo texto que a superfície e o chrome desenham mantém contraste de pelo menos 3:1 com o que está embaixo dele, também com a paleta de comandos e um menu de contexto abertos; uma paleta clara dá menus e seletores claros, e uma escura, escuros; trocar de tema recolore a barra lateral na hora; e o tema de um teste nunca chega a outro. |
 | `accessibility` | O que leitores de tela e quem usa o teclado recebem, em catorze estados da janela (seletores, menus, visões da barra lateral, o painel, configurações e diálogos): tudo em que o usuário pode agir tem nome, um papel que diz que age e pode ser alcançado pelo teclado; os botões da barra de título e da barra de status têm nome, Enter e Espaço os pressionam, o Tab passa por eles, e um clique neles deixa as teclas com o editor. |
 | `commands` | Todos os comandos registrados, menos os que sairiam do teste (sair, novas janelas, o navegador, a rede, shells, tarefas, depuradores e kernels), rodam uma vez numa janela nova e outra depois de todos os outros na mesma janela: nenhum entra em pânico e a janela continua desenhando. |
@@ -71,6 +72,16 @@ GRAPHITE_FUZZ_STEPS=15000 GRAPHITE_FUZZ_SEED=1000 cargo test -p graphite-app --b
 ```
 
 Uma falha diz a semente; as mesmas variáveis a repetem. As sequências pulam o que `commands` pula, além da paleta de comandos, dos menus e do Ctrl+Shift+N, onde uma tecla perdida poderia iniciar outro programa, e só clicam no texto do editor.
+
+## Snapshots
+
+Um teste de snapshot falha com qualquer mudança no que a janela mostra e imprime as primeiras linhas diferentes. Quando a mudança é intencional, grave os arquivos de novo e revise-os no diff antes do commit:
+
+```sh
+GRAPHITE_UPDATE_SNAPSHOTS=1 cargo test -p graphite-app --bin graphite workbench_tests::snapshots
+```
+
+Os arquivos são iguais em toda máquina: o chrome mede o texto com as fontes que o Graphite traz e o renderizador de gravação da superfície com uma célula fixa, os workspaces de teste têm nomes do mesmo tamanho, o nome do workspace vira `<workspace>`, os caminhos usam `/`, e a mensagem de status, que traz o caminho completo de um arquivo aberto, é limpa antes. `the_same_window_gives_the_same_snapshot` verifica que duas janelas idênticas dão o mesmo arquivo.
 
 ## Temas em testes paralelos
 
