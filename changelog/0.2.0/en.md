@@ -67,6 +67,7 @@
 - Screen readers again read the title bar's and the status bar's buttons as buttons with their names, such as Go back, Toggle Panel, Minimize and the line ending; Tab stops at them and Enter or Space press them.
 - A click on the title bar or the status bar, such as on a layout button or the line ending, no longer takes the keyboard away from the editor.
 - The key chords that start with Ctrl+K work: folding (Ctrl+K Ctrl+0, Ctrl+K Ctrl+J, Ctrl+K Ctrl+[ and the others), moving between editor groups, Zen mode (Ctrl+K Z), the centered layout and the rest. Before, Ctrl+K waited only for the few keys of the File menu, and any other second key ran its own shortcut instead.
+- With more than one folder in the workspace, the Explorer is titled "Untitled (Workspace)" in the interface language instead of showing the name of a missing translation.
 - Moving, reversing, duplicating or deleting lines in a document with a line that ends in a lone carriage return (or another line break, such as a line separator) no longer closes Graphite or merges lines, and End stops before such a line break.
 - The last lines a task prints are no longer lost when the computer is busy, and a task that prints bytes that are not UTF-8 shows the rest of its output instead of stopping there.
 - Splitting the editor, or moving to another editor group, while a group is maximized no longer closes Graphite; the other groups show again, and the maximized group fills the editor once more when it gets the focus back.

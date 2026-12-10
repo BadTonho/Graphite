@@ -470,6 +470,7 @@
   "workspace.cannot_open": "Cannot open workspace: {error}",
   "workspace.changed_waiting": "Documents changed while waiting; operation cancelled",
   "workspace.decision_pending": "A window or workspace decision is already pending",
+  "workspace.multi_root_title": "Untitled (Workspace)",
   "workspace.no_transition": "No workspace transition",
   "workspace.switch_cancelled": "Workspace switch cancelled",
   "workspace.switch_failed": "Cannot switch workspace: save failed or documents changed",

@@ -470,6 +470,7 @@
   "workspace.cannot_open": "Não foi possível abrir o workspace: {error}",
   "workspace.changed_waiting": "Os documentos mudaram durante a espera; operação cancelada",
   "workspace.decision_pending": "Já existe uma decisão de janela ou workspace pendente",
+  "workspace.multi_root_title": "Sem Título (Workspace)",
   "workspace.no_transition": "Nenhuma transição de workspace",
   "workspace.switch_cancelled": "Troca de workspace cancelada",
   "workspace.switch_failed": "Não foi possível trocar o workspace: falha ao salvar ou documentos alterados",

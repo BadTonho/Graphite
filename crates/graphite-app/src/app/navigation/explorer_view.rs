@@ -355,6 +355,22 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_of_several_folders_is_titled_in_the_interface_language() {
+        let (mut app, dir) = app();
+        let second = TempDir::new();
+        assert!(app
+            .tree
+            .add_workspace_root(second.path().to_path_buf())
+            .unwrap());
+        let title = app.explorer_view().expect("the explorer is shown").title;
+        assert_eq!(title, "UNTITLED (WORKSPACE)");
+        app.set_interface_language(graphite_i18n::Language::parse("pt-BR").unwrap());
+        let title = app.explorer_view().expect("the explorer is shown").title;
+        assert_eq!(title, "SEM TÍTULO (WORKSPACE)");
+        drop(dir);
+    }
+
+    #[test]
     fn the_view_lists_the_rows_in_view_in_logical_pixels() {
         let (mut app, _dir) = app();
         let view = app.explorer_view().expect("the explorer is shown");
