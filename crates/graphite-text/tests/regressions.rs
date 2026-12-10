@@ -1071,3 +1071,74 @@ fn derived_text_keeps_the_saved_baseline_and_drops_history() {
     buffer.mark_saved_snapshot("three");
     assert!(!buffer.is_dirty());
 }
+
+#[test]
+fn moving_reversing_and_duplicating_lines_that_end_in_a_lone_carriage_return_keeps_the_line_count()
+{
+    use graphite_text::{SelectionState, ViewId};
+    // The rope ends a line at a lone `\r`, as at a tab typed between the two halves of a
+    // `\r\n`. Moving such a line used to move its content without its break, so the document
+    // lost a line and putting the cursors back read past the last line.
+    for text in ["one\r\ttwo\nthree", "one\rtwo\r\nthree\r", "a\u{2028}b\nc"] {
+        let mut document = Buffer::from_text("unused.txt", text);
+        let lines = document.len_lines();
+        let mut view = SelectionState::default();
+        let mut editor = document.edit(&mut view, ViewId(1));
+        editor.set_selections(vec![
+            Selection { anchor: 0, head: 0 },
+            Selection { anchor: 5, head: 5 },
+        ]);
+        editor.move_line(1);
+        assert_eq!(
+            editor.len_lines(),
+            lines,
+            "moving the lines of {text:?} down"
+        );
+        editor.move_line(-1);
+        assert_eq!(editor.len_lines(), lines, "moving the lines of {text:?} up");
+
+        editor.set_selection(0, 0);
+        let before = editor.text();
+        editor.reverse_lines();
+        assert_eq!(editor.len_lines(), lines, "reversing the lines of {text:?}");
+        editor.reverse_lines();
+        assert_eq!(
+            editor.text(),
+            before,
+            "reversing the lines of {before:?} twice"
+        );
+
+        editor.set_selection(0, 0);
+        editor.duplicate_line(true);
+        assert_eq!(
+            editor.len_lines(),
+            lines + 1,
+            "duplicating the first line of {text:?}"
+        );
+        let len = editor.len_chars();
+        for selection in editor.selections() {
+            assert!(selection.anchor <= len && selection.head <= len);
+        }
+    }
+}
+
+#[test]
+fn end_stops_before_a_lone_carriage_return() {
+    use graphite_text::{SelectionState, ViewId};
+    for (text, end) in [
+        ("ab\rcd", 2),
+        ("ab\u{2028}cd", 2),
+        ("ab\r\ncd", 2),
+        ("ab\ncd", 2),
+    ] {
+        let mut document = Buffer::from_text("unused.txt", text);
+        let mut view = SelectionState::default();
+        let mut editor = document.edit(&mut view, ViewId(1));
+        editor.move_end();
+        assert_eq!(
+            editor.cursor().char_idx,
+            end,
+            "End on the first line of {text:?}"
+        );
+    }
+}

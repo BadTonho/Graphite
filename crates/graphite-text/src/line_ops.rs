@@ -126,7 +126,8 @@ impl Editor<'_> {
             let line = blocks
                 .iter()
                 .find(|block| block.contains(&line))
-                .map_or(line, |block| block.start + block.end - 1 - line);
+                .map_or(line, |block| block.start + block.end - 1 - line)
+                .min(self.len_lines().saturating_sub(1));
             self.rope.line_to_char(line) + column.min(self.line_content_len(line))
         };
         let selections = positions

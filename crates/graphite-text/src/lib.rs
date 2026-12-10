@@ -32,6 +32,12 @@ pub use multicursor::CursorMotion;
 mod search;
 pub use search::{SearchMatch, SearchOptions};
 
+/// Characters the rope ends a line with on their own, besides `\r\n`: line feed, carriage
+/// return, vertical tab, form feed, next line, line separator and paragraph separator.
+pub(crate) const LINE_BREAKS: [char; 7] = [
+    '\n', '\r', '\u{0B}', '\u{0C}', '\u{85}', '\u{2028}', '\u{2029}',
+];
+
 #[derive(Debug, thiserror::Error)]
 pub enum BufferError {
     #[error("I/O error: {0}")]
@@ -356,6 +362,7 @@ impl Buffer {
         self.read_only = read_only;
     }
 
+    /// The characters of `line` without the line break that ends it.
     pub(crate) fn line_content_len(&self, line: usize) -> usize {
         let slice = self.rope.line(line);
         let mut len = slice.len_chars();
@@ -364,6 +371,8 @@ impl Buffer {
             if len > 0 && slice.char(len - 1) == '\r' {
                 len -= 1;
             }
+        } else if len > 0 && LINE_BREAKS.contains(&slice.char(len - 1)) {
+            len -= 1;
         }
         len
     }
