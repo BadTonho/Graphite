@@ -6,6 +6,7 @@
 mod accessibility;
 mod commands;
 mod fuzz;
+mod i18n;
 mod keybindings;
 mod layout;
 mod regressions;

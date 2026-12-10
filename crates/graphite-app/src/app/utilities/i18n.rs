@@ -55,9 +55,15 @@ impl App {
         self.translator.language()
     }
 
+    /// Switches the interface language, as if the app had started in it: the status text the
+    /// app starts with is translated again too.
     #[cfg(test)]
     pub(crate) fn set_interface_language(&mut self, language: graphite_i18n::Language) {
+        let previous = self.translator;
         self.translator = graphite_i18n::Translator::new(language);
+        if self.status == previous.text("status.save_hint") {
+            self.status = self.t("status.save_hint").to_owned();
+        }
     }
 }
 
@@ -93,6 +99,49 @@ mod tests {
         }
     }
 
+    /// Every key the code passes to a translation call as a literal exists in the English
+    /// catalog. A missing key shows the key itself, such as `workspace.multi_root_title`, in
+    /// every language.
+    #[test]
+    fn every_translation_key_in_the_code_is_in_the_catalog() {
+        let call = regex::Regex::new(
+            r#"(?:\.t|\.tf|\.text|\.text_or|\.format|\.format_or|\.has|\btranslate|\blabel|\bt|\btr)\(\s*"([a-z][a-zA-Z0-9_]*(?:\.[A-Za-z0-9_]+)+)""#,
+        )
+        .unwrap();
+        let english = graphite_i18n::Translator::english();
+        // Literals such as file names (`notes.txt`) also look like keys; only names under a
+        // prefix the catalog uses are keys.
+        let prefixes: std::collections::BTreeSet<&str> = english
+            .keys()
+            .filter_map(|key| key.split('.').next())
+            .collect();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut uses = 0;
+        let mut missing = Vec::new();
+        for entry in ignore::WalkBuilder::new(&src).build().flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(path).unwrap();
+            for found in call.captures_iter(&source) {
+                let key = &found[1];
+                uses += 1;
+                let prefix = key.split('.').next().unwrap_or_default();
+                if prefixes.contains(prefix) && english.keys().all(|known| known != key) {
+                    let line = source[..found.get(0).unwrap().start()].lines().count();
+                    missing.push(format!("{key} at {}:{line}", path.display()));
+                }
+            }
+        }
+        assert!(uses > 1000, "only {uses} translation calls found");
+        assert!(
+            missing.is_empty(),
+            "keys missing from the catalog:\n  {}",
+            missing.join("\n  ")
+        );
+    }
+
     #[test]
     fn interface_language_can_be_switched_for_tests() {
         let temp = crate::test_support::TempDir::new();
@@ -101,5 +150,6 @@ mod tests {
         app.set_interface_language(portuguese);
         assert_eq!(app.interface_language(), portuguese);
         assert_eq!(app.t("common.cancel"), "Cancelar");
+        assert_eq!(app.status, app.t("status.save_hint"));
     }
 }

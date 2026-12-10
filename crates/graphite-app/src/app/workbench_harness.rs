@@ -44,6 +44,8 @@ pub(crate) struct WorkbenchOptions {
     pub scale: f32,
     /// Files of the workspace, by path relative to its root.
     pub files: Vec<(String, String)>,
+    /// The interface language, as chosen at startup; the machine's own when `None`.
+    pub language: Option<graphite_i18n::Language>,
 }
 
 impl Default for WorkbenchOptions {
@@ -69,6 +71,7 @@ impl Default for WorkbenchOptions {
                     "first line\nsecond line\nthird line\n".into(),
                 ),
             ],
+            language: None,
         }
     }
 }
@@ -86,6 +89,13 @@ impl WorkbenchOptions {
 
     pub(crate) fn file(mut self, path: &str, contents: &str) -> Self {
         self.files.push((path.to_owned(), contents.to_owned()));
+        self
+    }
+
+    /// Starts the window in `language`, as the editor does when the language is chosen in the
+    /// settings or the environment.
+    pub(crate) fn language(mut self, language: graphite_i18n::Language) -> Self {
+        self.language = Some(language);
         self
     }
 
@@ -141,6 +151,9 @@ impl Workbench {
             true,
         );
         app.tree.refresh();
+        if let Some(language) = options.language {
+            app.set_interface_language(language);
+        }
         let language = app.translator.language();
         let app = Rc::new(RefCell::new(app));
         let chrome = ChromeState::new();

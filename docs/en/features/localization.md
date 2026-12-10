@@ -169,7 +169,18 @@ placeholders.
 ## Verification
 
 - `cargo test -p graphite-i18n` checks catalog parity, fallback behavior,
-  interpolation and language-tag parsing.
+  interpolation and language-tag parsing. It also fails when a Portuguese text is
+  the same as the English one, unless the key is listed in `SAME_IN_PORTUGUESE`
+  in `crates/graphite-i18n/src/lib.rs` (names such as Git and VSIX, and terms
+  Portuguese interfaces keep in English, such as Terminal and Commit).
+- `every_translation_key_in_the_code_is_in_the_catalog` reads the application's
+  source and fails when a literal key passed to a translation call is missing from
+  the English catalog, which would show the key itself on screen.
+- `workbench_tests::i18n` starts the whole window in Portuguese and visits menus,
+  pickers, side bar views, panels and the Settings editor. No text it draws or
+  gives screen readers may be the English of a key that Portuguese translates
+  differently. Key names such as Tab and Delete are written the same in every
+  language and are not counted.
 - `cargo test -p graphite-app` exercises the localized UI with English defaults
   and includes tests that switch the interface language for individual cases.
 - `cargo test --workspace` and `cargo build --workspace` validate the complete
