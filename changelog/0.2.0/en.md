@@ -61,3 +61,4 @@
 - Editing a file that is not JSON no longer checks it against a JSON schema, which could report a JSON syntax error in it.
 - A language server that exits right after starting, such as a `rust-analyzer` that is not installed, no longer keeps one processor core busy for as long as Graphite runs.
 - The editor, the panel, the diff view and the side bar lists reach the status bar again; before, a strip one line tall stayed empty above it, and menus kept away from it. In zen mode the editor's last line is no longer painted over.
+- In narrow windows the title bar's search field no longer covers the layout buttons: it moves left of them, and hides when there is no room for it. The menus always keep room for their "More" button.

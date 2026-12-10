@@ -30,10 +30,12 @@ fn titlebar_geometry_keeps_icon_menus_and_controls_separate_at_common_scales() {
             layout.command_center.forward.x + layout.command_center.forward.width
                 <= layout.command_center.field.x
         );
-        assert_eq!(
-            layout.command_center.field.x + layout.command_center.field.width * 0.5,
-            width * 0.5
-        );
+        if width >= 1280.0 {
+            assert_eq!(
+                layout.command_center.field.x + layout.command_center.field.width * 0.5,
+                width * 0.5
+            );
+        }
         assert!(
             layout.command_center.field.x + layout.command_center.field.width
                 <= layout.controls.minimize.x
@@ -46,6 +48,58 @@ fn titlebar_geometry_keeps_icon_menus_and_controls_separate_at_common_scales() {
             layout.controls.maximize.x + layout.controls.maximize.width <= layout.controls.close.x
         );
         assert!(layout.controls.close.x + layout.controls.close.width <= width);
+    }
+}
+
+#[test]
+fn narrow_windows_keep_the_search_field_clear_of_the_layout_controls_and_the_menus() {
+    for width in [420.0, 520.0, 600.0, 700.0, 800.0, 900.0, 1000.0] {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let layout = layout(width, scale);
+            let center = &layout.command_center;
+            let controls_left = layout.layout_controls[0].1 .0;
+            let case = format!("{width} at {scale}");
+            let room_for_more = (MENU_START_X + 38.0 + 5.0) * scale + 4.0 * 8.0 * scale;
+            if controls_left >= room_for_more {
+                assert!(!layout.menus.is_empty(), "{case}: no menu is reachable");
+            }
+            let Some(last) = layout.menus.last() else {
+                assert_eq!(
+                    center.field.width, 0.0,
+                    "{case}: the field shows without menus"
+                );
+                continue;
+            };
+            if center.field.width > 0.0 {
+                assert!(
+                    center.field.width >= COMMAND_CENTER_MIN_WIDTH * scale.min(1.0),
+                    "{case}: the field is too narrow to use"
+                );
+                assert!(
+                    center.field.x + center.field.width <= controls_left,
+                    "{case}: the field covers the layout controls"
+                );
+                assert!(
+                    center.back.x + center.back.width <= center.forward.x,
+                    "{case}"
+                );
+                assert!(
+                    center.forward.x + center.forward.width <= center.field.x,
+                    "{case}"
+                );
+                assert!(
+                    last.x + last.width <= center.back.x,
+                    "{case}: a menu is under ←"
+                );
+            } else {
+                assert_eq!(center.back.width, 0.0, "{case}: ← shows without the field");
+                assert_eq!(
+                    center.forward.width, 0.0,
+                    "{case}: → shows without the field"
+                );
+                assert!(last.x + last.width <= controls_left, "{case}");
+            }
+        }
     }
 }
 

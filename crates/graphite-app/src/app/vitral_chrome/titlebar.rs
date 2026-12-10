@@ -52,6 +52,11 @@ fn place_with(
         .hidden(move || geometry.with(|geometry| pick(geometry)).is_none())
 }
 
+/// `rect`, unless the title bar had no room for it.
+fn shown(rect: ChromeRect) -> Option<ChromeRect> {
+    (rect.width > 0.0).then_some(rect)
+}
+
 /// Tracks whether the pointer is over `element` in `hovered`.
 fn hoverable(element: Element, hovered: Signal<bool>) -> Element {
     element
@@ -283,13 +288,13 @@ pub(crate) fn build_titlebar(
     // Back and Forward.
     for (pick, glyph, enabled, command) in [
         (
-            (|geometry: &TitlebarGeometry| Some(geometry.back)) as Pick,
+            (|geometry: &TitlebarGeometry| shown(geometry.back)) as Pick,
             "←",
             chrome.can_go_back,
             "workbench.action.navigateBack",
         ),
         (
-            (|geometry: &TitlebarGeometry| Some(geometry.forward)) as Pick,
+            (|geometry: &TitlebarGeometry| shown(geometry.forward)) as Pick,
             "→",
             chrome.can_go_forward,
             "workbench.action.navigateForward",
@@ -326,7 +331,7 @@ pub(crate) fn build_titlebar(
         let (app, chrome) = (Rc::clone(&app), chrome.clone());
         parts.push(place(
             geometry,
-            |geometry| Some(geometry.search_field),
+            |geometry| shown(geometry.search_field),
             hoverable(
                 container(
                     text(move || center.with(|center| center.text.clone())).color(move || {

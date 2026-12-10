@@ -171,27 +171,45 @@ impl TitlebarLayout {
             None
         };
         let right = update_button.map_or(layout_controls[0].1 .0, |btn| btn.x) - 5.0 * scale;
-        let center_x = (width * 0.5).min(right.max(0.0));
-        let max_field_width = ((right - center_x - 4.0 * scale) * 2.0).max(0.0);
-        let preferred_field_width = (COMMAND_CENTER_WIDTH * scale)
-            .min(width * 0.4)
-            .min(max_field_width);
+        let overflow_width =
+            (4.0 * char_width + MENU_HORIZONTAL_PADDING * 2.0 * scale).max(38.0 * scale);
+        let full_button_width = COMMAND_CENTER_BUTTON_WIDTH * scale;
+        // The field never reaches into the room kept for the "More" menu and the two
+        // navigation buttons, nor past the controls on its right.
+        let field_left = (MENU_START_X * scale + overflow_width + 5.0 * scale)
+            .max(icon.x + icon.width + 10.0 * scale)
+            + full_button_width * 2.0;
+        let field_right = right - 4.0 * scale;
+        let preferred_field_width = (COMMAND_CENTER_WIDTH * scale).min(width * 0.4);
         let minimum_field_width = COMMAND_CENTER_MIN_WIDTH * scale.min(1.0);
-        let field_width = if max_field_width >= minimum_field_width {
-            preferred_field_width.max(minimum_field_width)
+        let center_x = width * 0.5;
+        let centered_width = preferred_field_width
+            .max(minimum_field_width)
+            .min(((field_right - center_x) * 2.0).max(0.0))
+            .min(((center_x - field_left) * 2.0).max(0.0));
+        let (field_x, field_width) = if centered_width >= minimum_field_width {
+            (center_x - centered_width * 0.5, centered_width)
         } else {
-            max_field_width
+            let room = (field_right - field_left).max(0.0);
+            let slid_width = preferred_field_width.max(minimum_field_width).min(room);
+            if slid_width >= minimum_field_width {
+                (field_right - slid_width, slid_width)
+            } else {
+                (field_left.min(field_right.max(0.0)), 0.0)
+            }
         };
         let field = MenuItemRectLike {
-            x: center_x - field_width * 0.5,
+            x: field_x,
             y: (height - 26.0 * scale) * 0.5,
             width: field_width,
             height: (26.0 * scale).min(height),
         };
-        let button_width = COMMAND_CENTER_BUTTON_WIDTH * scale;
+        let button_width = if field_width > 0.0 {
+            full_button_width
+        } else {
+            0.0
+        };
         let button_height = field.height;
-        let left_space = (field.x - (icon.x + icon.width) - 10.0 * scale).max(0.0);
-        let button_width = button_width.min((left_space * 0.5).max(0.0));
         let command_center = CommandCenterRects {
             back: MenuItemRectLike {
                 x: field.x - button_width * 2.0,
@@ -211,8 +229,6 @@ impl TitlebarLayout {
         let widths = localized_widths.to_vec();
         let available = (command_center.back.x - 5.0 * scale - MENU_START_X * scale).max(0.0);
         let total: f32 = widths.iter().sum();
-        let overflow_width =
-            (4.0 * char_width + MENU_HORIZONTAL_PADDING * 2.0 * scale).max(38.0 * scale);
         let visible_count = if total <= available {
             WorkbenchMenu::ALL.len()
         } else {

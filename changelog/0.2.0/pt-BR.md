@@ -61,3 +61,4 @@
 - Editar um arquivo que não é JSON não o verifica mais contra um JSON schema, o que podia apontar um erro de sintaxe JSON nele.
 - Um servidor de linguagem que encerra logo após iniciar, como um `rust-analyzer` não instalado, não deixa mais um núcleo do processador ocupado enquanto o Graphite estiver aberto.
 - O editor, o painel, a visão de diferenças e as listas da barra lateral voltam a chegar até a barra de status; antes, uma faixa da altura de uma linha ficava vazia acima dela, e os menus se afastavam dela. No modo zen, a última linha do editor não é mais coberta.
+- Em janelas estreitas, o campo de busca da barra de título não cobre mais os botões de layout: ele vai para a esquerda deles e some quando não há espaço. Os menus sempre guardam espaço para o botão "More".
