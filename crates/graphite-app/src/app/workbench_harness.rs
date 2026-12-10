@@ -215,20 +215,31 @@ impl Workbench {
             deliver_user_event(&mut self.app.borrow_mut(), &self.chrome, event);
         }
         self.idle();
-        let rect = self.surface_rect();
-        let physical = [
-            (rect.size.width * self.scale).round() as u32,
-            (rect.size.height * self.scale).round() as u32,
-        ];
-        {
-            let mut painter = self.painter.borrow_mut();
-            if let Some(renderer) =
-                painter.draw_frame(physical, self.scale, |_| false, Renderer::recording)
-            {
-                self.drawn = renderer.take_recording();
+        // A frame can change the chrome, such as the status bar's height at a new scale, and
+        // with it the surface's size; the window then draws again at the new size.
+        let mut drawn_for = None;
+        for _ in 0..3 {
+            let rect = self.surface_rect();
+            let physical = [
+                (rect.size.width * self.scale).round() as u32,
+                (rect.size.height * self.scale).round() as u32,
+            ];
+            if drawn_for == Some(physical) {
+                break;
             }
+            self.draw(physical);
+            drawn_for = Some(physical);
+            self.idle();
         }
-        self.idle();
+    }
+
+    fn draw(&mut self, physical: [u32; 2]) {
+        let mut painter = self.painter.borrow_mut();
+        if let Some(renderer) =
+            painter.draw_frame(physical, self.scale, |_| false, Renderer::recording)
+        {
+            self.drawn = renderer.take_recording();
+        }
     }
 
     fn idle(&mut self) {
