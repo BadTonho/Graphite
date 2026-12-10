@@ -80,6 +80,6 @@ Graphite's own themes are written in code. Add a module next to [graphite_simple
 | Keyword / function / type | `#569cd6` / `#dcdcaa` / `#4ec9b0` | `#0000ff` / `#795e26` / `#267f99` |
 | String / number / comment | `#ce9178` / `#b5cea8` / `#6a9955` | `#a31515` / `#098658` / `#008000` |
 | Variable / property | `#9cdcfe` | `#001080` |
-| Bracket levels 1 / 2 / 3 | `#ffd700` / `#da70d6` / `#179fff` | `#b8860b` / `#9932cc` / `#1f6fd0` |
+| Bracket levels 1 / 2 / 3 | `#ffd700` / `#da70d6` / `#179fff` | `#946c00` / `#9932cc` / `#1f6fd0` |
 
 To select either variant directly, set `"workbench.colorTheme"` to `"Graphite Classic Dark"` or `"Graphite Classic Light"`.

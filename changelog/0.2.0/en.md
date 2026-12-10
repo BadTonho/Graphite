@@ -63,3 +63,4 @@
 - The editor, the panel, the diff view and the side bar lists reach the status bar again; before, a strip one line tall stayed empty above it, and menus kept away from it. In zen mode the editor's last line is no longer painted over.
 - In narrow windows the title bar's search field no longer covers the layout buttons: it moves left of them, and hides when there is no room for it. The menus always keep room for their "More" button.
 - Changing the theme recolors the side bar, the panel, pickers and the other parts around the editor at once; before, some kept the previous theme's background until they were redrawn for another reason, showing dark text on a dark side bar.
+- In the built-in light palette, the first level of bracket colors is darker, so brackets stay readable on the current line's highlight.

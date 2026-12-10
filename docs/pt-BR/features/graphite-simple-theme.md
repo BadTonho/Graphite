@@ -80,6 +80,6 @@ Os temas do próprio Graphite são escritos em código. Adicione um módulo ao l
 | Palavra-chave / função / tipo | `#569cd6` / `#dcdcaa` / `#4ec9b0` | `#0000ff` / `#795e26` / `#267f99` |
 | String / número / comentário | `#ce9178` / `#b5cea8` / `#6a9955` | `#a31515` / `#098658` / `#008000` |
 | Variável / propriedade | `#9cdcfe` | `#001080` |
-| Colchetes nível 1 / 2 / 3 | `#ffd700` / `#da70d6` / `#179fff` | `#b8860b` / `#9932cc` / `#1f6fd0` |
+| Colchetes nível 1 / 2 / 3 | `#ffd700` / `#da70d6` / `#179fff` | `#946c00` / `#9932cc` / `#1f6fd0` |
 
 Para selecionar qualquer uma das variantes diretamente, defina `"workbench.colorTheme"` como `"Graphite Classic Dark"` ou `"Graphite Classic Light"`.
