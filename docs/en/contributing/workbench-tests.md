@@ -46,6 +46,8 @@ Workbench tests live in `app/workbench_tests/`, one module per concern.
 | `layout` | Invariants of the window's geometry at four window sizes and four scale factors: the surface fills the space between the title bar and the status bar and takes the status bar's space when it hides, the parts of the surface never overlap and draw inside it, pickers, menus and dialogs stay inside the window, the smallest window at the largest scale still shows the editor, and the title bar's controls never overlap. |
 | `themes` | Every built-in theme (both built-in palettes, every built-in visual theme, the bundled color themes and high contrast): every text the surface and the chrome draw keeps a contrast of at least 3:1 with what lies under it, with the command palette and a context menu open too; a light palette gives light menus and pickers and a dark one dark ones; switching the theme recolors the side bar at once; and one test's theme never reaches another. |
 | `accessibility` | What screen readers and keyboard users get, in fourteen states of the window (pickers, menus, side bar views, the panel, settings and dialogs): everything a user can act on has a name, a role that says it acts, and can be reached from the keyboard; the title bar's and status bar's buttons are named, Enter and Space press them, Tab goes through them, and a click on them leaves the keys with the editor. |
+| `commands` | Every registered command, except those that would leave the test (quitting, new windows, the browser, the network, shells, tasks, debuggers and kernels), runs once in a fresh window and once more after all the others in the same window: none panics and the window still draws. |
+| `keybindings` | Every default key binding is pressed in the window, and the command the key map gives for it in that state must run, so no part of the window takes keys it should pass on. |
 
 Some fixes are guarded elsewhere, at the level where they can be reached: JSON schema checks only for JSON files (`schema_tests`), the language server error reader (`stderr_tests`), the Run menu reading `launch.json` (`vitral_chrome::menus`) and draft recovery after a crash (`draft_recovery`, with real processes). Resizing the window from its edges is done by Vitral's platform layer, outside the window's content; the **Install from VSIX** picker is a system dialog; and web pages need the system's web view. Those stay in the [manual verification checklist](manual-verification.md).
 
@@ -60,6 +62,10 @@ Workbench tests are ordinary unit tests: `cargo test --workspace` and `graphite-
 ## Themes in parallel tests
 
 The active theme (the dark and high contrast switches, the theme's colors and the visual theme) is shared by the whole process in the editor. Tests run in parallel threads, so in tests each thread keeps its own copy: a test that picks a theme never changes the colors of another. The chrome's colors read the window's theme choice, so every part of it redraws when the theme changes.
+
+## Dialogs and the clipboard in tests
+
+In tests, the system's file dialogs never open: `app::file_dialog` records each request on the thread that made it and answers as if the person cancelled, and `take_requests` lists them. The system clipboard is a clipboard in memory, one per thread, so tests never read or replace what the person running them copied. `command_execution::take_executed` lists the commands a thread asked to run.
 
 ## Limits
 

@@ -176,6 +176,8 @@ impl App {
         request: CommandRequest,
         cancellation: CancellationToken,
     ) -> CommandTicket {
+        #[cfg(test)]
+        EXECUTED.with(|executed| executed.borrow_mut().push(request.id.to_string()));
         if let Some(owner) = self
             .plugins
             .hosts
@@ -537,4 +539,16 @@ fn validate_arguments(
     } else {
         Err(CommandError::InvalidArguments(invalid_message.into()))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static EXECUTED: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
+}
+
+/// The ids of the commands this thread asked to run since the last call, oldest first, in
+/// tests.
+#[cfg(test)]
+pub(crate) fn take_executed() -> Vec<String> {
+    EXECUTED.with(|executed| std::mem::take(&mut *executed.borrow_mut()))
 }

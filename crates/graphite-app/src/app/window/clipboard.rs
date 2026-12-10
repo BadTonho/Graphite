@@ -5,16 +5,32 @@ pub(crate) trait ClipboardAccess {
     fn set_text(&mut self, text: &str) -> Result<(), ()>;
 }
 
+/// The system's clipboard. In tests it is a clipboard in memory, one per thread, so a test
+/// neither reads nor replaces what the person running it copied.
 pub(crate) struct SystemClipboard;
+
+#[cfg(test)]
+thread_local! {
+    static TEST_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 impl ClipboardAccess for SystemClipboard {
     fn get_text(&mut self) -> Result<String, ()> {
+        #[cfg(test)]
+        return TEST_CLIPBOARD.with(|clipboard| clipboard.borrow().clone().ok_or(()));
+        #[cfg(not(test))]
         arboard::Clipboard::new()
             .and_then(|mut clipboard| clipboard.get_text())
             .map_err(|_| ())
     }
 
     fn set_text(&mut self, text: &str) -> Result<(), ()> {
+        #[cfg(test)]
+        {
+            TEST_CLIPBOARD.with(|clipboard| *clipboard.borrow_mut() = Some(text.to_owned()));
+            Ok(())
+        }
+        #[cfg(not(test))]
         arboard::Clipboard::new()
             .and_then(|mut clipboard| clipboard.set_text(text.to_owned()))
             .map_err(|_| ())

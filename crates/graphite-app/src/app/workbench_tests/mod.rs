@@ -4,6 +4,8 @@
 //! component that breaks another shows up here. See `docs/en/contributing/workbench-tests.md`.
 
 mod accessibility;
+mod commands;
+mod keybindings;
 mod layout;
 mod regressions;
 mod themes;

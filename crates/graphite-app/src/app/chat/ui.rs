@@ -601,7 +601,9 @@ impl App {
                     input.pop();
                 } else if ctrl && matches!(key, Key::Character(ch) if ch.eq_ignore_ascii_case("v"))
                 {
-                    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+                    match crate::app::clipboard::ClipboardAccess::get_text(
+                        &mut crate::app::clipboard::SystemClipboard,
+                    ) {
                         Ok(value) => input.extend(
                             value
                                 .chars()

@@ -422,7 +422,7 @@ impl App {
             C::CloseWindow | C::Exit => self.run_ui_command("workbench.action.quit"),
             C::Profiles => {
                 if self.file_menu_innermost() == Some(FileMenuSubmenu::Profiles) {
-                    if let Some(path) = rfd::FileDialog::new()
+                    if let Some(path) = crate::app::file_dialog::FileDialog::new()
                         .set_directory(&self.profile_root)
                         .save_file()
                     {
@@ -460,7 +460,7 @@ impl App {
     }
 
     pub(crate) fn open_file_dialog(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
+        if let Some(path) = crate::app::file_dialog::FileDialog::new()
             .set_directory(self.tree.root())
             .pick_file()
         {
@@ -469,7 +469,7 @@ impl App {
     }
 
     pub(crate) fn open_folder_dialog(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
+        if let Some(path) = crate::app::file_dialog::FileDialog::new()
             .set_directory(self.tree.root())
             .pick_folder()
         {
@@ -479,7 +479,7 @@ impl App {
     }
 
     fn open_workspace_dialog(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
+        if let Some(path) = crate::app::file_dialog::FileDialog::new()
             .add_filter("VS Code Workspace", &["code-workspace"])
             .pick_file()
         {
@@ -496,7 +496,7 @@ impl App {
     }
 
     fn add_folder_dialog(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().pick_folder() {
+        if let Some(path) = crate::app::file_dialog::FileDialog::new().pick_folder() {
             match self.tree.add_workspace_root(path.clone()) {
                 Ok(true) => {
                     self.status = self.tf("file.folder_added", &[("folder", &path.display())])
@@ -527,7 +527,7 @@ impl App {
     }
 
     fn create_new_file_dialog(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
+        if let Some(path) = crate::app::file_dialog::FileDialog::new()
             .set_directory(self.tree.root())
             .save_file()
         {
@@ -546,7 +546,7 @@ impl App {
             .buffer
             .path()
             .map(Path::to_path_buf);
-        let mut dialog = rfd::FileDialog::new();
+        let mut dialog = crate::app::file_dialog::FileDialog::new();
         if let Some(path) = current.as_ref() {
             if let Some(file_name) = path.file_name().and_then(|name| name.to_str()) {
                 dialog = dialog.set_file_name(file_name.to_owned());
@@ -625,7 +625,10 @@ impl App {
         } else {
             "workspace.code-workspace"
         };
-        if let Some(mut path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+        if let Some(mut path) = crate::app::file_dialog::FileDialog::new()
+            .set_file_name(name)
+            .save_file()
+        {
             if path.extension().is_none() {
                 path.set_extension("code-workspace");
             }

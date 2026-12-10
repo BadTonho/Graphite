@@ -248,11 +248,21 @@ fn the_wheel_scrolls_an_open_picker_not_the_editor() {
     workbench.open("long.txt");
     workbench.focus_editor();
     workbench.press("Ctrl+P");
-    assert!(workbench.frame_until(Duration::from_secs(5), |w| {
-        w.app
-            .borrow()
-            .quick_input_view()
-            .is_some_and(|view| view.rows.len() >= 8)
+    // The file index fills the list from another thread; wait until it stops changing, so
+    // only the wheel moves it.
+    let (mut last, mut steady) = (None, 0);
+    assert!(workbench.frame_until(Duration::from_secs(20), |w| {
+        let rows = w.app.borrow().quick_input_view().map(|view| {
+            let first = view.rows.first().map(|row| row.accessible.clone());
+            (view.rows.len(), first)
+        });
+        if rows.as_ref().is_some_and(|(count, _)| *count >= 8) && rows == last {
+            steady += 1;
+        } else {
+            steady = 0;
+            last = rows;
+        }
+        steady >= 5
     }));
     let view = workbench.app.borrow().quick_input_view().unwrap();
     let first_row = view.rows[0].accessible.clone();

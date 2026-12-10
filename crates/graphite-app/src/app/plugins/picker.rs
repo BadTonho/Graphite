@@ -12,7 +12,8 @@ impl App {
         // The shell's window is not shared with other threads; the dialog opens without an owner.
         let directory = self.plugins.vsix_picker_directory.clone();
         let workspace = self.tree.root().to_path_buf();
-        let dialog = rfd::FileDialog::new().set_title(self.t("plugins.toolbar.install"));
+        let dialog =
+            crate::app::file_dialog::FileDialog::new().set_title(self.t("plugins.toolbar.install"));
         #[cfg(windows)]
         let dialog = dialog
             .add_filter("VSIX", &["vsix"])

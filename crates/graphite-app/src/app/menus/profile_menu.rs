@@ -90,7 +90,7 @@ impl App {
                 }
             }
             ProfileMenuRow::Create => {
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = crate::app::file_dialog::FileDialog::new()
                     .set_directory(&self.profile_root)
                     .save_file()
                 {

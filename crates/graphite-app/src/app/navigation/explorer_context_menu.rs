@@ -436,7 +436,7 @@ impl App {
                 }
             }
             ExplorerContextAction::AddFolderToWorkspace => {
-                if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                if let Some(folder) = crate::app::file_dialog::FileDialog::new().pick_folder() {
                     if let Err(error) = self.tree.add_workspace_root(folder) {
                         self.status = error.to_string();
                     }

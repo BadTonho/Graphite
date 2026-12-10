@@ -46,6 +46,8 @@ Os testes da bancada ficam em `app/workbench_tests/`, um módulo por assunto.
 | `layout` | Invariantes da geometria da janela em quatro tamanhos e quatro fatores de escala: a superfície preenche o espaço entre a barra de título e a barra de status e ocupa o espaço da barra de status quando ela some, as partes da superfície nunca se sobrepõem e desenham dentro dela, seletores, menus e diálogos ficam dentro da janela, a menor janela na maior escala ainda mostra o editor, e os controles da barra de título nunca se sobrepõem. |
 | `themes` | Todos os temas embutidos (as duas paletas embutidas, todos os temas visuais embutidos, os temas de cores que vêm com o Graphite e o alto contraste): todo texto que a superfície e o chrome desenham mantém contraste de pelo menos 3:1 com o que está embaixo dele, também com a paleta de comandos e um menu de contexto abertos; uma paleta clara dá menus e seletores claros, e uma escura, escuros; trocar de tema recolore a barra lateral na hora; e o tema de um teste nunca chega a outro. |
 | `accessibility` | O que leitores de tela e quem usa o teclado recebem, em catorze estados da janela (seletores, menus, visões da barra lateral, o painel, configurações e diálogos): tudo em que o usuário pode agir tem nome, um papel que diz que age e pode ser alcançado pelo teclado; os botões da barra de título e da barra de status têm nome, Enter e Espaço os pressionam, o Tab passa por eles, e um clique neles deixa as teclas com o editor. |
+| `commands` | Todos os comandos registrados, menos os que sairiam do teste (sair, novas janelas, o navegador, a rede, shells, tarefas, depuradores e kernels), rodam uma vez numa janela nova e outra depois de todos os outros na mesma janela: nenhum entra em pânico e a janela continua desenhando. |
+| `keybindings` | Cada atalho padrão é pressionado na janela, e o comando que o mapa de teclas dá para ele naquele estado precisa rodar, para nenhuma parte da janela tomar teclas que deveria repassar. |
 
 Algumas correções são protegidas em outro lugar, no nível em que podem ser alcançadas: a verificação de JSON schema só em arquivos JSON (`schema_tests`), o leitor de erros do servidor de linguagem (`stderr_tests`), o menu Run lendo o `launch.json` (`vitral_chrome::menus`) e a recuperação de rascunhos após uma falha (`draft_recovery`, com processos reais). Redimensionar a janela pelas bordas é feito pela camada de plataforma do Vitral, fora do conteúdo da janela; o seletor de **Install from VSIX** é um diálogo do sistema; e as páginas web precisam do web view do sistema. Esses continuam na [lista de verificação manual](manual-verification.md).
 
@@ -60,6 +62,10 @@ Os testes da bancada são testes unitários comuns: `cargo test --workspace` e `
 ## Temas em testes paralelos
 
 No editor, o tema ativo (as chaves de escuro e de alto contraste, as cores do tema e o tema visual) é compartilhado por todo o processo. Os testes rodam em threads paralelas, então nos testes cada thread guarda sua própria cópia: um teste que escolhe um tema nunca muda as cores de outro. As cores do chrome leem a escolha de tema da janela, então todas as partes dele são redesenhadas quando o tema muda.
+
+## Diálogos e a área de transferência nos testes
+
+Nos testes, os diálogos de arquivo do sistema nunca abrem: `app::file_dialog` registra cada pedido na thread que o fez e responde como se a pessoa tivesse cancelado, e `take_requests` os lista. A área de transferência do sistema é uma área em memória, uma por thread, então os testes nunca leem nem substituem o que a pessoa que os roda copiou. `command_execution::take_executed` lista os comandos que uma thread pediu para rodar.
 
 ## Limites
 
