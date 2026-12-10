@@ -6,7 +6,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 
@@ -538,8 +541,10 @@ impl TaskFile {
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
         let (tx, rx) = std::sync::mpsc::channel::<String>();
-        spawn_task_reader(stdout, tx.clone());
-        spawn_task_reader(stderr, tx.clone());
+        let readers = [
+            spawn_task_reader(stdout, tx.clone()),
+            spawn_task_reader(stderr, tx.clone()),
+        ];
         drop(tx);
         loop {
             while let Ok(line) = rx.try_recv() {
@@ -551,12 +556,7 @@ impl TaskFile {
                 return Err("Task cancelled".into());
             }
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                // The readers may not have delivered the last lines yet: wait until both
-                // pipes close. A grandchild that keeps a pipe open must not hang the task,
-                // so silence for a moment ends the wait too.
-                while let Ok(line) = rx.recv_timeout(TASK_OUTPUT_GRACE) {
-                    output(&line);
-                }
+                drain_task_output(&rx, &readers, &mut output);
                 return Ok(status.code().unwrap_or(1));
             }
             std::thread::sleep(Duration::from_millis(15));
@@ -564,8 +564,82 @@ impl TaskFile {
     }
 }
 
-/// How long a finished task may stay silent before its remaining output is given up on.
+/// How often a finished task's readers are checked while its last output is awaited.
 const TASK_OUTPUT_GRACE: Duration = Duration::from_millis(250);
+
+/// How many checks in a row must find every reader waiting on an idle pipe before the
+/// remaining output of a finished task is given up on.
+const TASK_OUTPUT_IDLE_CHECKS: u32 = 4;
+
+/// Delivers the output a finished task left in its pipes. The wait ends when both pipes close.
+/// A grandchild that keeps a pipe open must not hang the task, so it also ends once every
+/// reader has sat in a read with nothing to read for [`TASK_OUTPUT_IDLE_CHECKS`] checks in a
+/// row. Silence alone is not enough: on a busy machine a reader can go unscheduled for a while
+/// with the last lines still in its pipe.
+fn drain_task_output(
+    rx: &std::sync::mpsc::Receiver<String>,
+    readers: &[Arc<TaskReader>],
+    output: &mut impl FnMut(&str),
+) {
+    use std::sync::mpsc::RecvTimeoutError;
+    let reads = || -> u64 {
+        readers
+            .iter()
+            .map(|reader| reader.reads.load(Ordering::Acquire))
+            .sum()
+    };
+    let mut idle_checks = 0;
+    let mut last_reads = reads();
+    loop {
+        match rx.recv_timeout(TASK_OUTPUT_GRACE) {
+            Ok(line) => {
+                output(&line);
+                idle_checks = 0;
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {
+                let now = reads();
+                let all_waiting = readers
+                    .iter()
+                    .all(|reader| reader.waiting.load(Ordering::Acquire));
+                if all_waiting && now == last_reads {
+                    idle_checks += 1;
+                    if idle_checks >= TASK_OUTPUT_IDLE_CHECKS {
+                        return;
+                    }
+                } else {
+                    idle_checks = 0;
+                }
+                last_reads = now;
+            }
+        }
+    }
+}
+
+/// What a task's output reader is doing, for [`drain_task_output`].
+#[derive(Default)]
+struct TaskReader {
+    /// Inside a read of its pipe, or finished with the pipe.
+    waiting: AtomicBool,
+    /// Reads of the pipe that returned.
+    reads: AtomicU64,
+}
+
+/// A pipe that keeps its [`TaskReader`] up to date.
+struct TrackedPipe<R> {
+    inner: R,
+    state: Arc<TaskReader>,
+}
+
+impl<R: std::io::Read> std::io::Read for TrackedPipe<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.state.waiting.store(true, Ordering::Release);
+        let result = self.inner.read(buf);
+        self.state.reads.fetch_add(1, Ordering::AcqRel);
+        self.state.waiting.store(false, Ordering::Release);
+        result
+    }
+}
 
 fn shell_join(command: &str, args: &[String]) -> String {
     #[cfg(windows)]
@@ -583,21 +657,45 @@ fn shell_join(command: &str, args: &[String]) -> String {
         .join(" ")
 }
 
+/// Reads `stream` line by line on its own thread and sends each line on `tx`. Bytes that are
+/// not UTF-8 are replaced rather than ending the output.
 fn spawn_task_reader<R: std::io::Read + Send + 'static>(
     stream: R,
     tx: std::sync::mpsc::Sender<String>,
-) {
+) -> Arc<TaskReader> {
+    let state = Arc::new(TaskReader::default());
+    let pipe = TrackedPipe {
+        inner: stream,
+        state: state.clone(),
+    };
+    let finished = state.clone();
     std::thread::spawn(move || {
         use std::io::BufRead;
-        for line in std::io::BufReader::new(stream)
-            .lines()
-            .map_while(std::result::Result::ok)
-        {
-            if tx.send(line).is_err() {
-                break;
+        let mut reader = std::io::BufReader::new(pipe);
+        let mut bytes = Vec::new();
+        loop {
+            bytes.clear();
+            match reader.read_until(b'\n', &mut bytes) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if bytes.ends_with(b"\n") {
+                        bytes.pop();
+                        if bytes.ends_with(b"\r") {
+                            bytes.pop();
+                        }
+                    }
+                    if tx
+                        .send(String::from_utf8_lossy(&bytes).into_owned())
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
             }
         }
+        finished.waiting.store(true, Ordering::Release);
     });
+    state
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -793,6 +891,53 @@ mod tests {
             );
         }
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_reader_that_has_not_run_yet_still_delivers_the_last_line() {
+        // A reader the machine has not scheduled yet is not waiting on its pipe, so the wait
+        // goes on past any number of quiet checks until its line arrives.
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let late = Arc::new(TaskReader::default());
+        let sender = std::thread::spawn(move || {
+            std::thread::sleep(TASK_OUTPUT_GRACE * (TASK_OUTPUT_IDLE_CHECKS + 2));
+            tx.send("last-line".into()).unwrap();
+        });
+        let mut output = Vec::new();
+        drain_task_output(&rx, &[late], &mut |line: &str| output.push(line.to_owned()));
+        sender.join().unwrap();
+        assert_eq!(output, ["last-line"]);
+    }
+
+    #[test]
+    fn readers_waiting_on_idle_pipes_end_the_wait() {
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let idle = Arc::new(TaskReader::default());
+        idle.waiting.store(true, Ordering::Release);
+        let started = std::time::Instant::now();
+        drain_task_output(&rx, &[idle.clone(), idle], &mut |_: &str| {});
+        drop(tx);
+        let waited = started.elapsed();
+        assert!(
+            waited >= TASK_OUTPUT_GRACE * TASK_OUTPUT_IDLE_CHECKS,
+            "{waited:?}"
+        );
+        assert!(waited < Duration::from_secs(10), "{waited:?}");
+    }
+
+    #[test]
+    fn output_that_is_not_utf8_does_not_end_the_task_output() {
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let bytes: &[u8] = b"first\r\n\xff\xfe broken\nafter\nno newline";
+        let reader = spawn_task_reader(std::io::Cursor::new(bytes.to_vec()), tx);
+        let mut output = Vec::new();
+        drain_task_output(&rx, &[reader], &mut |line: &str| {
+            output.push(line.to_owned())
+        });
+        assert_eq!(
+            output,
+            ["first", "\u{fffd}\u{fffd} broken", "after", "no newline"]
+        );
     }
 
     #[cfg(unix)]
