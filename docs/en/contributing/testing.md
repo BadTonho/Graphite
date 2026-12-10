@@ -90,6 +90,24 @@ Names below identify native test modules or individual regression tests; existin
 | Pending close, workspace decisions, discard and CLI --wait | `saving::lifecycle_tests`; command decision tests |
 | Real host crash, cleanup, restart and surviving editor/LSP | `graphite-extension-host/tests/process.rs`; `lsp::command_tests::real_host_crash_cleans_resources_but_editor_and_lsp_continue_then_restart`; save-host crash tests |
 
+## Property tests of the text buffer
+
+`crates/graphite-text/tests/properties.rs` checks properties on generated input with [proptest](https://docs.rs/proptest): documents with mixed line endings, wide characters and emoji, and sequences of up to 40 edits with one or many cursors (typing, deleting, moving, selecting, moving, duplicating, sorting and reversing lines, indenting, changing case and pasting). For every input:
+
+- the selections stay inside the document after each edit;
+- undoing walks back through every text the edits made, one undo per edit, to the original and a clean buffer, and redoing walks forward again;
+- a transaction of random replacements gives the same text as applying them to a plain string, and one undo restores it;
+- `map_position` keeps unchanged text under the mapped positions and never moves backwards;
+- a matched bracket matches back;
+- saving and opening a file gives back the same text;
+- changing case keeps every letter and digit.
+
+Each property runs 256 cases. A failure is shrunk to a small input and its seed is saved in `properties.proptest-regressions`, which is committed so every later run tries it first. Set `PROPTEST_CASES` for longer runs by hand:
+
+```sh
+PROPTEST_CASES=20000 cargo test -p graphite-text --test properties
+```
+
 ## Determinism and failure assertions
 
 Deadline tests pass controlled `Instant` values to request trackers and coordinator polls; they do not wait one or thirty seconds to exercise expiration. Worker tests use channels to pause before/after commit claim. Protocol tests synchronize through replies and stream-ordered acknowledgements. Bounded receive/pump deadlines detect hangs; elapsed time is not proof of an operation completing.

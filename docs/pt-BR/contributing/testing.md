@@ -90,6 +90,24 @@ Os nomes abaixo identificam módulos de testes nativos ou testes individuais de 
 | Fechamento pendente, decisões de workspace, descarte e CLI --wait | `saving::lifecycle_tests`; testes de decisões de comandos |
 | Queda real do host, limpeza, reinício e continuidade do editor/LSP | `graphite-extension-host/tests/process.rs`; `lsp::command_tests::real_host_crash_cleans_resources_but_editor_and_lsp_continue_then_restart`; testes de queda do host no salvamento |
 
+## Testes de propriedade do buffer de texto
+
+`crates/graphite-text/tests/properties.rs` verifica propriedades sobre entradas geradas com o [proptest](https://docs.rs/proptest): documentos com quebras de linha misturadas, caracteres largos e emoji, e sequências de até 40 edições com um ou vários cursores (digitar, apagar, mover, selecionar, mover, duplicar, ordenar e inverter linhas, indentar, mudar maiúsculas e minúsculas e colar). Para toda entrada:
+
+- as seleções ficam dentro do documento depois de cada edição;
+- desfazer volta por cada texto que as edições produziram, um desfazer por edição, até o original e um buffer sem alterações, e refazer avança de novo;
+- uma transação de substituições aleatórias dá o mesmo texto que aplicá-las a uma string simples, e um desfazer a restaura;
+- `map_position` mantém o texto não alterado sob as posições mapeadas e nunca anda para trás;
+- um colchete correspondente corresponde de volta;
+- salvar e abrir um arquivo devolve o mesmo texto;
+- mudar maiúsculas e minúsculas mantém todas as letras e dígitos.
+
+Cada propriedade roda 256 casos. Uma falha é reduzida a uma entrada pequena e a semente é salva em `properties.proptest-regressions`, que vai para o repositório para que toda execução seguinte a teste primeiro. Defina `PROPTEST_CASES` para execuções mais longas à mão:
+
+```sh
+PROPTEST_CASES=20000 cargo test -p graphite-text --test properties
+```
+
 ## Determinismo e asserções de falha
 
 Testes de prazos passam valores controlados de `Instant` aos rastreadores e ao polling do coordenador; não aguardam um ou trinta segundos para provocar expiração. Testes de workers usam canais para pausar antes/depois de assumir o commit. Testes de protocolo sincronizam por respostas e confirmações ordenadas no fluxo. Limites de espera/polling detectam travamentos; tempo decorrido não comprova conclusão de uma operação.

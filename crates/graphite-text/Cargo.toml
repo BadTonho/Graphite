@@ -12,3 +12,6 @@ thiserror = "2.0.21"
 [[bench]]
 name = "brackets"
 harness = false
+
+[dev-dependencies]
+proptest = "1.12.0"
