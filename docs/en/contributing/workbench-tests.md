@@ -48,6 +48,7 @@ Workbench tests live in `app/workbench_tests/`, one module per concern.
 | `accessibility` | What screen readers and keyboard users get, in fourteen states of the window (pickers, menus, side bar views, the panel, settings and dialogs): everything a user can act on has a name, a role that says it acts, and can be reached from the keyboard; the title bar's and status bar's buttons are named, Enter and Space press them, Tab goes through them, and a click on them leaves the keys with the editor. |
 | `commands` | Every registered command, except those that would leave the test (quitting, new windows, the browser, the network, shells, tasks, debuggers and kernels), runs once in a fresh window and once more after all the others in the same window: none panics and the window still draws. |
 | `keybindings` | Every default key binding is pressed in the window, and the command the key map gives for it in that state must run, so no part of the window takes keys it should pass on. |
+| `fuzz` | Long runs of random actions in one window (typed text, keys, default bindings, commands, clicks, drags and wheel turns in the editor, resizes and opened files), chosen by a seeded generator so a run always repeats: after every action the window still draws, nothing stays borrowed and the caret lies inside the document. A second test makes random edits, undoes them all to get the file back and redoes them all to get the edits back. A failure names the seed, the step and the last actions. |
 
 Some fixes are guarded elsewhere, at the level where they can be reached: JSON schema checks only for JSON files (`schema_tests`), the language server error reader (`stderr_tests`), the Run menu reading `launch.json` (`vitral_chrome::menus`) and draft recovery after a crash (`draft_recovery`, with real processes). Resizing the window from its edges is done by Vitral's platform layer, outside the window's content; the **Install from VSIX** picker is a system dialog; and web pages need the system's web view. Those stay in the [manual verification checklist](manual-verification.md).
 
@@ -58,6 +59,16 @@ cargo test -p graphite-app --bin graphite workbench_
 ```
 
 Workbench tests are ordinary unit tests: `cargo test --workspace` and `graphite-xtask verify` run them. They take milliseconds each and need no GPU, network or installed language server.
+
+## Longer random runs
+
+Each `fuzz` seed runs 300 actions. To look for rarer failures by hand, set `GRAPHITE_FUZZ_STEPS` for longer runs and `GRAPHITE_FUZZ_SEED` to add a number to every seed, which gives other runs:
+
+```sh
+GRAPHITE_FUZZ_STEPS=15000 GRAPHITE_FUZZ_SEED=1000 cargo test -p graphite-app --bin graphite workbench_tests::fuzz
+```
+
+A failure names its seed; the same variables repeat it. The runs skip what `commands` skips, plus the command palette, the menus and Ctrl+Shift+N, where a stray key could start another program, and click only in the editor's text.
 
 ## Themes in parallel tests
 

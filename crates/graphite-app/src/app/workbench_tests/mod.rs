@@ -5,6 +5,7 @@
 
 mod accessibility;
 mod commands;
+mod fuzz;
 mod keybindings;
 mod layout;
 mod regressions;

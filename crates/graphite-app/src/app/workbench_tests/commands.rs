@@ -92,7 +92,7 @@ pub(super) const LEAVES_THE_TEST: &[&str] = &[
 ];
 
 /// The ids of every registered command the sweep runs, sorted.
-fn commands() -> Vec<&'static str> {
+pub(super) fn commands() -> Vec<&'static str> {
     let mut ids: Vec<&'static str> = registry()
         .iter()
         .map(|command| command.id)
@@ -102,7 +102,7 @@ fn commands() -> Vec<&'static str> {
     ids
 }
 
-fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+pub(super) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     payload
         .downcast_ref::<&str>()
         .map(|text| (*text).to_owned())

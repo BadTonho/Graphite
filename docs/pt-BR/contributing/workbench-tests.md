@@ -48,6 +48,7 @@ Os testes da bancada ficam em `app/workbench_tests/`, um módulo por assunto.
 | `accessibility` | O que leitores de tela e quem usa o teclado recebem, em catorze estados da janela (seletores, menus, visões da barra lateral, o painel, configurações e diálogos): tudo em que o usuário pode agir tem nome, um papel que diz que age e pode ser alcançado pelo teclado; os botões da barra de título e da barra de status têm nome, Enter e Espaço os pressionam, o Tab passa por eles, e um clique neles deixa as teclas com o editor. |
 | `commands` | Todos os comandos registrados, menos os que sairiam do teste (sair, novas janelas, o navegador, a rede, shells, tarefas, depuradores e kernels), rodam uma vez numa janela nova e outra depois de todos os outros na mesma janela: nenhum entra em pânico e a janela continua desenhando. |
 | `keybindings` | Cada atalho padrão é pressionado na janela, e o comando que o mapa de teclas dá para ele naquele estado precisa rodar, para nenhuma parte da janela tomar teclas que deveria repassar. |
+| `fuzz` | Longas sequências de ações aleatórias numa janela (texto digitado, teclas, atalhos padrão, comandos, cliques, arrastos e giros da roda no editor, redimensionamentos e arquivos abertos), escolhidas por um gerador com semente para que cada sequência sempre se repita: depois de cada ação a janela continua desenhando, nada fica emprestado e o cursor fica dentro do documento. Um segundo teste faz edições aleatórias, desfaz todas para recuperar o arquivo e refaz todas para recuperar as edições. Uma falha diz a semente, o passo e as últimas ações. |
 
 Algumas correções são protegidas em outro lugar, no nível em que podem ser alcançadas: a verificação de JSON schema só em arquivos JSON (`schema_tests`), o leitor de erros do servidor de linguagem (`stderr_tests`), o menu Run lendo o `launch.json` (`vitral_chrome::menus`) e a recuperação de rascunhos após uma falha (`draft_recovery`, com processos reais). Redimensionar a janela pelas bordas é feito pela camada de plataforma do Vitral, fora do conteúdo da janela; o seletor de **Install from VSIX** é um diálogo do sistema; e as páginas web precisam do web view do sistema. Esses continuam na [lista de verificação manual](manual-verification.md).
 
@@ -58,6 +59,16 @@ cargo test -p graphite-app --bin graphite workbench_
 ```
 
 Os testes da bancada são testes unitários comuns: `cargo test --workspace` e `graphite-xtask verify` os executam. Cada um leva milissegundos e não precisa de GPU, rede nem servidor de linguagem instalado.
+
+## Sequências aleatórias mais longas
+
+Cada semente do `fuzz` executa 300 ações. Para procurar falhas mais raras à mão, defina `GRAPHITE_FUZZ_STEPS` para sequências mais longas e `GRAPHITE_FUZZ_SEED` para somar um número a cada semente, o que gera outras sequências:
+
+```sh
+GRAPHITE_FUZZ_STEPS=15000 GRAPHITE_FUZZ_SEED=1000 cargo test -p graphite-app --bin graphite workbench_tests::fuzz
+```
+
+Uma falha diz a semente; as mesmas variáveis a repetem. As sequências pulam o que `commands` pula, além da paleta de comandos, dos menus e do Ctrl+Shift+N, onde uma tecla perdida poderia iniciar outro programa, e só clicam no texto do editor.
 
 ## Temas em testes paralelos
 
