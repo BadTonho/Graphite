@@ -3,6 +3,7 @@
 //! Each module covers one concern across every part of the workbench, so a change in one
 //! component that breaks another shows up here. See `docs/en/contributing/workbench-tests.md`.
 
+mod accessibility;
 mod layout;
 mod regressions;
 mod themes;
