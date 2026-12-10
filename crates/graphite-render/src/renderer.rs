@@ -3,9 +3,11 @@
 mod clip;
 mod icon_fonts;
 mod images;
+mod recording;
 mod text;
 pub use icon_fonts::{rasterize_icon_glyph, IconFont};
 pub use images::Image;
+pub use recording::{Drawn, DrawnImage};
 use text::measure_char_width;
 
 use crate::atlas::{Slot, ATLAS_SIZE};
@@ -58,21 +60,29 @@ struct GlyphEntry {
     top: i32,
 }
 
-pub struct Renderer {
+/// The device objects a renderer draws with on a GPU.
+struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     format: wgpu::TextureFormat,
-    width: u32,
-    height: u32,
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals_buf: wgpu::Buffer,
     atlas_tex: wgpu::Texture,
     image_tex: wgpu::Texture,
-    images: images::ImageAtlas,
     quad_buf: wgpu::Buffer,
     quad_capacity: usize,
+}
+
+pub struct Renderer {
+    /// `None` for a recording renderer, which keeps what is drawn instead of drawing it.
+    gpu: Option<Gpu>,
+    width: u32,
+    height: u32,
+    images: images::ImageAtlas,
     quads: Vec<Quad>,
+    /// What a recording renderer was asked to draw since the last [`Renderer::take_recording`].
+    recording: Vec<Drawn>,
     glyphs: GlyphCache<CacheKey, GlyphEntry>,
     font_system: FontSystem,
     swash: SwashCache,
@@ -217,21 +227,36 @@ impl Renderer {
         let metrics = Metrics::new(font_size, (font_size * 1.4).round());
         let char_width = measure_char_width(&mut font_system, metrics);
 
-        Self {
+        let gpu = Gpu {
             device,
             queue,
             format,
-            width: width.max(1),
-            height: height.max(1),
             pipeline,
             bind_group,
             globals_buf,
             atlas_tex,
             image_tex,
-            images: images::ImageAtlas::new(),
             quad_buf,
             quad_capacity,
+        };
+        Self::with_parts(Some(gpu), font_system, width, height, metrics, char_width)
+    }
+
+    fn with_parts(
+        gpu: Option<Gpu>,
+        font_system: FontSystem,
+        width: u32,
+        height: u32,
+        metrics: Metrics,
+        char_width: f32,
+    ) -> Self {
+        Self {
+            gpu,
+            width: width.max(1),
+            height: height.max(1),
+            images: images::ImageAtlas::new(),
             quads: Vec::new(),
+            recording: Vec::new(),
             glyphs: GlyphCache::new(),
             font_system,
             swash: SwashCache::new(),
@@ -250,8 +275,11 @@ impl Renderer {
         }
     }
 
+    /// The texture format the renderer draws in; a recording renderer reports RGBA.
     pub fn format(&self) -> wgpu::TextureFormat {
-        self.format
+        self.gpu
+            .as_ref()
+            .map_or(wgpu::TextureFormat::Rgba8Unorm, |gpu| gpu.format)
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -279,7 +307,11 @@ impl Renderer {
 
     pub fn set_font_size(&mut self, font_size: f32) {
         self.metrics = Metrics::new(font_size, (font_size * 1.4).round());
-        self.char_width = measure_char_width(&mut self.font_system, self.metrics);
+        self.char_width = if self.gpu.is_some() {
+            measure_char_width(&mut self.font_system, self.metrics)
+        } else {
+            recording::char_width(font_size)
+        };
         self.line_cache.clear();
         self.icon_cache.clear();
     }
@@ -315,6 +347,10 @@ impl Renderer {
     }
 
     pub fn draw_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: Color) {
+        if self.gpu.is_none() {
+            self.record_rect(x, y, w, h, color);
+            return;
+        }
         // Sample the middle of the reserved solid block.
         let uv = [1.0 / ATLAS_SIZE as f32, 1.0 / ATLAS_SIZE as f32];
         let (tx, ty) = self.translation;
@@ -363,7 +399,7 @@ impl Renderer {
     /// Records all queued quads into an externally provided command encoder and target view,
     /// without submitting the encoder; the host submits and shows the frame.
     pub fn render_into(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
-        if self.suspended {
+        if self.suspended || self.gpu.is_none() {
             self.quads.clear();
             return;
         }
@@ -371,25 +407,28 @@ impl Renderer {
     }
 
     fn encode_frame(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
-        self.queue.write_buffer(
-            &self.globals_buf,
+        let Some(gpu) = self.gpu.as_mut() else {
+            return;
+        };
+        gpu.queue.write_buffer(
+            &gpu.globals_buf,
             0,
             bytemuck::bytes_of(&Globals {
                 screen: [self.width as f32, self.height as f32],
                 _pad: [0.0; 2],
             }),
         );
-        if self.quads.len() > self.quad_capacity {
-            self.quad_capacity = self.quads.len().next_power_of_two();
-            self.quad_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+        if self.quads.len() > gpu.quad_capacity {
+            gpu.quad_capacity = self.quads.len().next_power_of_two();
+            gpu.quad_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("quads"),
-                size: (self.quad_capacity * std::mem::size_of::<Quad>()) as u64,
+                size: (gpu.quad_capacity * std::mem::size_of::<Quad>()) as u64,
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
         }
-        self.queue
-            .write_buffer(&self.quad_buf, 0, bytemuck::cast_slice(&self.quads));
+        gpu.queue
+            .write_buffer(&gpu.quad_buf, 0, bytemuck::cast_slice(&self.quads));
 
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -410,9 +449,9 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_vertex_buffer(0, self.quad_buf.slice(..));
+            pass.set_pipeline(&gpu.pipeline);
+            pass.set_bind_group(0, &gpu.bind_group, &[]);
+            pass.set_vertex_buffer(0, gpu.quad_buf.slice(..));
             // Six vertices, two triangles, for every rectangle.
             pass.draw(0..6, 0..self.quads.len() as u32);
         }

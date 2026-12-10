@@ -43,7 +43,7 @@ struct VitralState {
     pending: Vec<UserEvent>,
 }
 
-type Sink = Box<dyn Fn(UserEvent) -> bool + Send>;
+pub(crate) type Sink = Box<dyn Fn(UserEvent) -> bool + Send>;
 
 impl VitralEvents {
     /// Delivers events to the Vitral loop from now on, starting with those that waited.
@@ -53,7 +53,8 @@ impl VitralEvents {
         }));
     }
 
-    fn connect_sink(&self, sink: Sink) {
+    /// Delivers events to `sink` from now on, starting with those that waited.
+    pub(crate) fn connect_sink(&self, sink: Sink) {
         let Ok(mut state) = self.state.lock() else {
             return;
         };

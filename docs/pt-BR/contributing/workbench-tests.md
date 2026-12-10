@@ -1,0 +1,49 @@
+# Testes da bancada
+
+A maioria das regressões da mudança para o Vitral não estava dentro de um componente: estava onde as peças se encontram. A roda do mouse rolava o editor em vez da lista sob o ponteiro, uma visão usava um tamanho fixo de 1280×720 em vez do tamanho da janela, um clique perto do fim do editor era tomado como clique na barra de status. Testes de um componente ao lado de um substituto do editor não enxergam isso. Os testes da bancada rodam a janela inteira do Graphite.
+
+## A bancada de testes
+
+`app/workbench_harness.rs` (só em builds de teste) fornece `Workbench`: a janela do Graphite rodando num teste, sem janela na tela nem GPU.
+
+- **A mesma janela do editor.** A bancada monta o conteúdo da janela com `build_window_content`, de `app/vitral_host.rs`, a função que o editor em execução usa: a superfície do Graphite com todos os tratadores de ponteiro, roda, tecla, texto e arquivos soltos, dentro da interface nativa completa. Só o pintor muda.
+- **O mesmo loop.** Cada frame entrega os eventos que as threads de fundo enviaram, executa `idle_step` (os comandos que a interface enfileirou, o trabalho de fundo e a sincronização da interface, como faz `about_to_wait`), desenha um frame e executa `idle_step` de novo.
+- **O mesmo código de frame.** `WorkbenchPainter::draw_frame` define a escala, o tamanho da fonte, as métricas da superfície e o tema, e então chama `draw_into_renderer`, exatamente como na GPU. A bancada passa um renderizador de gravação em vez de um de GPU.
+- **Entrada real.** Cliques, arrastos, a roda, atalhos e digitação passam pela bancada de testes do Vitral, então caem no elemento que estiver naquele ponto da janela, interface ou superfície, como sob um ponteiro real.
+
+```rust
+let mut workbench = Workbench::new();               // 1200×760 em escala 1, pequeno workspace Rust
+workbench.open("notes.txt");
+workbench.click_drawn_text("first line", 0);        // clica onde o texto foi desenhado
+workbench.type_text("zz");
+assert!(workbench.surface_shows("zzfirst line"));
+```
+
+`Workbench::options()` define o tamanho da janela, a escala da tela e arquivos extras do workspace. `resize` e `set_scale` os mudam durante um teste. O workspace fica numa pasta temporária e o app usa um perfil isolado, então os testes nunca leem nem gravam configurações pessoais.
+
+### O que dá para verificar
+
+| Pergunta | Auxiliar |
+|---|---|
+| O que a superfície desenhou, e onde | `drawn`, `drawn_texts`, `surface_shows`, `drawn_text_at` |
+| O que a interface nativa mostra | `chrome_shows`, `names(Role)` e a bancada do Vitral em `ui` |
+| O estado do app | `app` (o `App`), `chrome` (os sinais da interface), `active_path`, `active_text` |
+| A posição e o tamanho da superfície | `surface_rect`, `surface_point`, `metrics` |
+
+As coordenadas são pixels lógicos da janela, a não ser que o nome diga físicos. Os pixels físicos da superfície são os lógicos vezes a escala, como numa tela de alta densidade.
+
+## O renderizador de gravação
+
+`graphite_render::Renderer::recording(width, height, font_size)` cria um renderizador sem GPU. Ele recebe as mesmas chamadas de desenho do renderizador de GPU, mas guarda o que pediram para desenhar: `take_recording` devolve os retângulos, as linhas de texto, os ícones e as imagens do frame, com translações e recortes já aplicados, na ordem do desenho. Ele não carrega fontes do sistema nem molda texto. A célula monoespaçada tem seis décimos do tamanho da fonte, então os layouts são iguais em qualquer máquina.
+
+## Executando
+
+```sh
+cargo test -p graphite-app --bin graphite workbench_
+```
+
+Os testes da bancada são testes unitários comuns: `cargo test --workspace` e `graphite-xtask verify` os executam. Cada um leva milissegundos e não precisa de GPU, rede nem servidor de linguagem instalado.
+
+## Limites
+
+O renderizador de gravação não desenha pixels, então não pega um defeito de shader ou de GPU; os testes do próprio renderizador de GPU em `graphite-render` cobrem isso onde há GPU. Páginas web e diálogos do sistema não aparecem nos testes. As verificações manuais continuam na [lista de verificação manual](manual-verification.md).

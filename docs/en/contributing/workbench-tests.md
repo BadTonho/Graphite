@@ -1,0 +1,49 @@
+# Workbench tests
+
+Most regressions of the move to Vitral were not inside one component: they sat where the pieces meet. The wheel scrolled the editor instead of the list under the pointer, a view used a fixed 1280×720 instead of the window's size, a click near the bottom of the editor was taken for the status bar. Tests of one component beside a placeholder for the editor cannot see those. Workbench tests run Graphite's whole window instead.
+
+## The workbench harness
+
+`app/workbench_harness.rs` (test builds only) provides `Workbench`: Graphite's window running in a test, without a window on screen or a GPU.
+
+- **The same window as the editor.** The harness builds the window's content with `build_window_content` from `app/vitral_host.rs`, the function the running editor uses: Graphite's surface with every pointer, wheel, key, text and file drop handler, inside the complete native chrome. Only the painter differs.
+- **The same loop.** Each frame delivers the events background threads sent, runs `idle_step` (the commands the chrome queued, background work and the chrome sync, as `about_to_wait` does), draws a frame and runs `idle_step` again.
+- **The same frame code.** `WorkbenchPainter::draw_frame` sets the scale, the font size, the surface metrics and the theme, then calls `draw_into_renderer`, exactly as on the GPU. The harness passes a recording renderer instead of a GPU one.
+- **Real input.** Clicks, drags, the wheel, shortcuts and typing go through Vitral's test harness, so they land on whatever element is at that point of the window, chrome or surface, as under a real pointer.
+
+```rust
+let mut workbench = Workbench::new();               // 1200×760 at scale 1, small Rust workspace
+workbench.open("notes.txt");
+workbench.click_drawn_text("first line", 0);        // click where the text was drawn
+workbench.type_text("zz");
+assert!(workbench.surface_shows("zzfirst line"));
+```
+
+`Workbench::options()` sets the window size, the display scale and extra workspace files. `resize` and `set_scale` change them during a test. A workspace lives in a temporary folder and the app uses an isolated profile, so tests never read or write personal settings.
+
+### What can be checked
+
+| Question | Helper |
+|---|---|
+| What the surface drew, and where | `drawn`, `drawn_texts`, `surface_shows`, `drawn_text_at` |
+| What the native chrome shows | `chrome_shows`, `names(Role)`, and the Vitral harness in `ui` |
+| The app's state | `app` (the `App`), `chrome` (the chrome's signals), `active_path`, `active_text` |
+| The surface's place and size | `surface_rect`, `surface_point`, `metrics` |
+
+Coordinates are logical window pixels unless a name says physical. The surface's physical pixels are its logical pixels times the scale, as on a high-density display.
+
+## The recording renderer
+
+`graphite_render::Renderer::recording(width, height, font_size)` makes a renderer without a GPU. It runs the same drawing calls as the GPU renderer but keeps what it is asked to draw: `take_recording` returns the frame's rectangles, lines of text, icons and images, with translations and clips already applied, in drawing order. It loads no system font and does not shape text. The monospace cell is six tenths of the font size, so layouts are the same on every machine.
+
+## Running
+
+```sh
+cargo test -p graphite-app --bin graphite workbench_
+```
+
+Workbench tests are ordinary unit tests: `cargo test --workspace` and `graphite-xtask verify` run them. They take milliseconds each and need no GPU, network or installed language server.
+
+## Limits
+
+The recording renderer does not draw pixels, so it cannot catch a shader or GPU fault; the GPU renderer's own tests in `graphite-render` cover those where a GPU is available. Web pages and system dialogs are not shown in tests. Manual checks remain in the [manual verification checklist](manual-verification.md).

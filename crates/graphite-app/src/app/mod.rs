@@ -59,6 +59,8 @@ pub(crate) mod vitral_host;
 pub(crate) mod vitral_icons;
 pub(crate) mod vitral_theme_adapter;
 pub(crate) mod wake;
+#[cfg(test)]
+pub(crate) mod workbench_harness;
 
 pub(crate) mod extension_host;
 pub(crate) mod services;

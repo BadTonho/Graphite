@@ -2,6 +2,8 @@
 
 A suíte da etapa 5 consolida os contratos de documento/view, comandos, serviços, host e salvamento assíncrono. Suas fixtures usam diretórios temporários, dados simulados próprios e processos Rust locais, sem GPU, rede, arquivos pessoais ou servidor de linguagem instalado. O workspace completo também inclui testes de integração de plugins nativos e Emmet que exigem Node.js 24+, além de testes locais de processos/compilador/Git; instale os pré-requisitos de [compilação](building.md). Os testes de Code OSS/rede e ipykernel real são explicitamente ignorados por padrão.
 
+Os testes da janela inteira do Graphite, com a interface nativa e a superfície juntas, estão descritos em [testes da bancada](workbench-tests.md).
+
 ## Executando a suíte
 
 Execute na raiz do repositório:

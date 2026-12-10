@@ -71,9 +71,12 @@ pub(crate) fn vitral_key_event_to_app(event: &vitral::view::KeyEvent) -> AppKeyE
     }
 }
 
-struct GraphiteGpuPainter {
+/// Lays out and draws Graphite's workbench into its renderer each frame. Production wraps it
+/// in [`SharedPainter`] for the window's `gpu_surface`; tests drive [`Self::draw_frame`] with a
+/// recording renderer, so both run the same frame code.
+pub(crate) struct WorkbenchPainter {
     app: Rc<RefCell<crate::App>>,
-    renderer: Option<Renderer>,
+    pub(crate) renderer: Option<Renderer>,
     surface_handle: GpuSurfaceHandle,
     theme_choice: Signal<ThemeChoice>,
     theme_mode: GraphiteVitralThemeMode,
@@ -81,8 +84,8 @@ struct GraphiteGpuPainter {
     last_font_px: f32,
 }
 
-impl GraphiteGpuPainter {
-    fn new(
+impl WorkbenchPainter {
+    pub(crate) fn new(
         app: Rc<RefCell<crate::App>>,
         surface_handle: GpuSurfaceHandle,
         theme_choice: Signal<ThemeChoice>,
@@ -98,18 +101,23 @@ impl GraphiteGpuPainter {
             last_font_px: 0.0,
         }
     }
-}
 
-impl GpuPainter for GraphiteGpuPainter {
-    fn paint(&mut self, cx: &mut GpuFrameContext<'_>) {
-        let [width, height] = cx.physical_size;
+    /// Brings the workbench up to date for a frame of `width` by `height` physical pixels at
+    /// `scale` and draws it into the renderer. The renderer is made with `create` (width,
+    /// height, font size in pixels) when there is none or `stale` says it no longer fits.
+    /// Returns the renderer to show, or `None` when there is nothing to draw.
+    pub(crate) fn draw_frame(
+        &mut self,
+        [width, height]: [u32; 2],
+        scale: f32,
+        stale: impl FnOnce(&Renderer) -> bool,
+        create: impl FnOnce(u32, u32, f32) -> Renderer,
+    ) -> Option<&mut Renderer> {
         if width == 0 || height == 0 {
-            return;
+            return None;
         }
-        let Ok(mut app) = self.app.try_borrow_mut() else {
-            return;
-        };
-        let scale = cx.scale.max(0.5);
+        let mut app = self.app.try_borrow_mut().ok()?;
+        let scale = scale.max(0.5);
         app.sidebar_scale_factor = scale;
         app.sidebar_window_width_px = width as f32;
         let font_px = app.font_size * scale * f32::from(app.view_preferences.zoom_percent) / 100.0;
@@ -132,24 +140,11 @@ impl GpuPainter for GraphiteGpuPainter {
             }
         }
 
-        let needs_new = self
-            .renderer
-            .as_ref()
-            .is_none_or(|renderer| renderer.format() != cx.format);
-        if needs_new {
-            self.renderer = Some(Renderer::new(
-                cx.device.clone(),
-                cx.queue.clone(),
-                cx.format,
-                width,
-                height,
-                font_px,
-            ));
+        if self.renderer.as_ref().is_none_or(stale) {
+            self.renderer = Some(create(width, height, font_px));
             self.last_font_px = font_px;
         }
-        let Some(renderer) = self.renderer.as_mut() else {
-            return;
-        };
+        let renderer = self.renderer.as_mut()?;
         if (renderer.size().0 as u32, renderer.size().1 as u32) != (width, height) {
             renderer.resize(width, height);
             app.reveal_cursor = true;
@@ -166,9 +161,32 @@ impl GpuPainter for GraphiteGpuPainter {
         ));
 
         app.draw_into_renderer(renderer);
+        Some(renderer)
+    }
+}
+
+/// The window's painter: [`WorkbenchPainter`] on the GPU the surface gives it.
+pub(crate) struct SharedPainter(pub(crate) Rc<RefCell<WorkbenchPainter>>);
+
+impl GpuPainter for SharedPainter {
+    fn paint(&mut self, cx: &mut GpuFrameContext<'_>) {
+        let Ok(mut painter) = self.0.try_borrow_mut() else {
+            return;
+        };
+        let surface = painter.surface_handle;
+        let format = cx.format;
+        let (device, queue) = (cx.device.clone(), cx.queue.clone());
+        let Some(renderer) = painter.draw_frame(
+            cx.physical_size,
+            cx.scale,
+            |renderer| renderer.format() != format,
+            |width, height, font_px| Renderer::new(device, queue, format, width, height, font_px),
+        ) else {
+            return;
+        };
         renderer.render_into(cx.encoder, cx.target);
         if renderer.take_redraw_request() {
-            self.surface_handle.request_redraw();
+            surface.request_redraw();
         }
     }
 }
@@ -207,10 +225,7 @@ impl PlatformExtension for VitralHostExtension {
             }
             VitralHostMessage::User(event) => {
                 if let Ok(mut app) = self.app.try_borrow_mut() {
-                    app.handle_user_event(*event);
-                    app.refresh_command_context();
-                    app.reap_commands();
-                    self.chrome.sync_from_app(&app);
+                    deliver_user_event(&mut app, &self.chrome, *event);
                 }
                 self.surface_handle.request_redraw();
             }
@@ -236,15 +251,8 @@ impl PlatformExtension for VitralHostExtension {
         let Ok(mut app) = self.app.try_borrow_mut() else {
             return;
         };
-        let now = Instant::now();
-        let queued = self.bridge.drain_commands();
-        let mut needs_redraw = !queued.is_empty();
-        for command_id in queued {
-            app.run_ui_command(&command_id);
-        }
-        let tick = app.background_tick(now);
-        needs_redraw |= tick.redraw;
-        self.chrome.sync_from_app(&app);
+        let (needs_redraw, wake_at) =
+            idle_step(&mut app, &self.bridge, &self.chrome, Instant::now());
         if app.exit_requested && !app.drafts_busy() {
             app.stop_background_work();
             app.window_close();
@@ -252,10 +260,42 @@ impl PlatformExtension for VitralHostExtension {
         if needs_redraw {
             self.surface_handle.request_redraw();
         }
-        if let Some(wake_at) = tick.wake_at {
+        if let Some(wake_at) = wake_at {
             cx.wake_at(wake_at);
         }
     }
+}
+
+/// Handles an event a background thread sent and brings the chrome up to date.
+pub(crate) fn deliver_user_event(
+    app: &mut crate::App,
+    chrome: &ChromeState,
+    event: crate::app::user_event::UserEvent,
+) {
+    app.handle_user_event(event);
+    app.refresh_command_context();
+    app.reap_commands();
+    chrome.sync_from_app(app);
+}
+
+/// What the loop does whenever it runs out of events: the commands the chrome queued, the
+/// background work due at `now`, then the chrome brought up to date. Returns whether the
+/// workbench must be drawn again and when the loop must wake up next.
+pub(crate) fn idle_step(
+    app: &mut crate::App,
+    bridge: &VitralBridge,
+    chrome: &ChromeState,
+    now: Instant,
+) -> (bool, Option<Instant>) {
+    let queued = bridge.drain_commands();
+    let mut needs_redraw = !queued.is_empty();
+    for command_id in queued {
+        app.run_ui_command(&command_id);
+    }
+    let tick = app.background_tick(now);
+    needs_redraw |= tick.redraw;
+    chrome.sync_from_app(app);
+    (needs_redraw, tick.wake_at)
 }
 
 /// The pointer moved to `(px, py)`, physical pixels of the workbench: hovers, open menus and
@@ -342,6 +382,144 @@ fn surface_origin(event: &PointerEvent) -> (f32, f32) {
     )
 }
 
+/// The window's content: Graphite's workbench surface, with every pointer, wheel, key, text
+/// and file drop handler Graphite reacts to, inside the native chrome. The window and tests
+/// build it the same way; only the painter differs.
+pub(crate) fn build_window_content(
+    app: Rc<RefCell<crate::App>>,
+    chrome: ChromeState,
+    bridge: VitralBridge,
+    surface: GpuSurfaceHandle,
+    painter: impl GpuPainter + 'static,
+) -> vitral::prelude::Element {
+    let focus_handle = FocusHandle::new();
+    focus_handle.focus();
+    let window = use_window();
+    if let Ok(mut app) = app.try_borrow_mut() {
+        app.vitral_window = Some(window.clone());
+    }
+    let close_app = Rc::clone(&app);
+    window.on_close_requested(move || {
+        if let Ok(mut app) = close_app.try_borrow_mut() {
+            app.run_ui_command("workbench.action.quit");
+            let closing = app.exit_requested && !app.drafts_busy();
+            if closing {
+                app.stop_background_work();
+            }
+            return closing;
+        }
+        true
+    });
+
+    let move_app = Rc::clone(&app);
+    let down_app = Rc::clone(&app);
+    let up_app = Rc::clone(&app);
+    let wheel_app = Rc::clone(&app);
+    let key_app = Rc::clone(&app);
+    let text_app = Rc::clone(&app);
+    let drop_app = Rc::clone(&app);
+    let blur_app = Rc::clone(&app);
+    // The pointer shape Graphite asks for where the pointer is, such as a resize arrow
+    // on the border of a side bar.
+    let cursor = signal(CursorIcon::Default);
+
+    let surface_el = gpu_surface(painter)
+        .surface_handle(surface)
+        .focus(focus_handle)
+        .width(Length::Percent(1.0))
+        .height(Length::Percent(1.0))
+        .cursor(move || cursor.get())
+        .on_pointer_move(move |event| {
+            if let Ok(mut app) = move_app.try_borrow_mut() {
+                app.vitral_surface_origin = surface_origin(event);
+                let scale = app.sidebar_scale_factor.max(0.5);
+                let point = (event.local.x * scale, event.local.y * scale);
+                update_cursor(cursor, pointer_moved(&mut app, point, surface));
+            }
+        })
+        .on_pointer_down(move |event| {
+            focus_handle.focus();
+            if let Ok(mut app) = down_app.try_borrow_mut() {
+                app.vitral_surface_origin = surface_origin(event);
+                let scale = app.sidebar_scale_factor.max(0.5);
+                let point = (event.local.x * scale, event.local.y * scale);
+                pointer_pressed(&mut app, point, event.button);
+                surface.request_redraw();
+            }
+        })
+        .on_pointer_up(move |event| {
+            if let Ok(mut app) = up_app.try_borrow_mut() {
+                let scale = app.sidebar_scale_factor.max(0.5);
+                let point = (event.local.x * scale, event.local.y * scale);
+                update_cursor(cursor, pointer_released(&mut app, point, event.button));
+                surface.request_redraw();
+            }
+        })
+        .on_wheel(move |event| {
+            if let Ok(mut app) = wheel_app.try_borrow_mut() {
+                let scale = app.sidebar_scale_factor.max(0.5);
+                let point = (event.local.x * scale, event.local.y * scale);
+                wheel_scrolled(&mut app, point, event);
+                surface.request_redraw();
+                return Propagation::Stop;
+            }
+            Propagation::Continue
+        })
+        .on_key_down(move |event| {
+            if let Ok(mut app) = key_app.try_borrow_mut() {
+                app.modifiers = event.modifiers;
+                let key_event = vitral_key_event_to_app(event);
+                app.handle_app_key_press(&key_event);
+                surface.request_redraw();
+                return Propagation::Stop;
+            }
+            Propagation::Continue
+        })
+        .on_text_input(move |text| {
+            if let Ok(mut app) = text_app.try_borrow_mut() {
+                app.ime_commit(text);
+                app.reveal_cursor = true;
+                surface.request_redraw();
+            }
+        })
+        .on_file_hover(|event| !event.paths.is_empty())
+        .on_file_drop(move |event| {
+            if let Ok(mut app) = drop_app.try_borrow_mut() {
+                for path in &event.paths {
+                    app.open_file(path.clone());
+                }
+                surface.request_redraw();
+            }
+        })
+        .on_blur(move || {
+            if let Ok(mut app) = blur_app.try_borrow_mut() {
+                // The native chrome's pickers, menus and dialogs taking the focus is
+                // not the window losing it.
+                if app.native_overlay_open() {
+                    return;
+                }
+                app.autosave_window_lost_focus();
+            }
+        });
+
+    let surface_el = crate::app::vitral_chrome::editor_text::describe_editor_text(
+        surface_el,
+        Rc::clone(&app),
+        chrome.clone(),
+        surface,
+    );
+    build_workbench_shell(
+        Rc::clone(&app),
+        chrome.clone(),
+        bridge.clone(),
+        window,
+        surface,
+        focus_handle,
+        surface_el,
+    )
+    .into_element()
+}
+
 /// Runs Graphite inside the Vitral platform runtime with the existing renderer embedded in a
 /// `gpu_surface`.
 pub(crate) fn run_vitral_host(
@@ -394,136 +572,18 @@ pub(crate) fn run_vitral_host(
                 provide_look(crate::app::vitral_chrome::look::graphite_look());
             }
             let theme_choice = use_theme_choice();
-            let focus_handle = FocusHandle::new();
-            focus_handle.focus();
-            let window = use_window();
-            if let Ok(mut app) = view_app.try_borrow_mut() {
-                app.vitral_window = Some(window.clone());
-            }
-            let close_app = Rc::clone(&view_app);
-            window.on_close_requested(move || {
-                if let Ok(mut app) = close_app.try_borrow_mut() {
-                    app.run_ui_command("workbench.action.quit");
-                    let closing = app.exit_requested && !app.drafts_busy();
-                    if closing {
-                        app.stop_background_work();
-                    }
-                    return closing;
-                }
-                true
-            });
-
-            let painter = GraphiteGpuPainter::new(
+            let painter = Rc::new(RefCell::new(WorkbenchPainter::new(
                 Rc::clone(&view_app),
                 view_surface,
                 theme_choice,
                 theme_mode,
-            );
-            let move_app = Rc::clone(&view_app);
-            let down_app = Rc::clone(&view_app);
-            let up_app = Rc::clone(&view_app);
-            let wheel_app = Rc::clone(&view_app);
-            let key_app = Rc::clone(&view_app);
-            let text_app = Rc::clone(&view_app);
-            let drop_app = Rc::clone(&view_app);
-            let blur_app = Rc::clone(&view_app);
-            // The pointer shape Graphite asks for where the pointer is, such as a resize arrow
-            // on the border of a side bar.
-            let cursor = signal(CursorIcon::Default);
-
-            let surface_el = gpu_surface(painter)
-                .surface_handle(view_surface)
-                .focus(focus_handle)
-                .width(Length::Percent(1.0))
-                .height(Length::Percent(1.0))
-                .cursor(move || cursor.get())
-                .on_pointer_move(move |event| {
-                    if let Ok(mut app) = move_app.try_borrow_mut() {
-                        app.vitral_surface_origin = surface_origin(event);
-                        let scale = app.sidebar_scale_factor.max(0.5);
-                        let point = (event.local.x * scale, event.local.y * scale);
-                        update_cursor(cursor, pointer_moved(&mut app, point, view_surface));
-                    }
-                })
-                .on_pointer_down(move |event| {
-                    focus_handle.focus();
-                    if let Ok(mut app) = down_app.try_borrow_mut() {
-                        app.vitral_surface_origin = surface_origin(event);
-                        let scale = app.sidebar_scale_factor.max(0.5);
-                        let point = (event.local.x * scale, event.local.y * scale);
-                        pointer_pressed(&mut app, point, event.button);
-                        view_surface.request_redraw();
-                    }
-                })
-                .on_pointer_up(move |event| {
-                    if let Ok(mut app) = up_app.try_borrow_mut() {
-                        let scale = app.sidebar_scale_factor.max(0.5);
-                        let point = (event.local.x * scale, event.local.y * scale);
-                        update_cursor(cursor, pointer_released(&mut app, point, event.button));
-                        view_surface.request_redraw();
-                    }
-                })
-                .on_wheel(move |event| {
-                    if let Ok(mut app) = wheel_app.try_borrow_mut() {
-                        let scale = app.sidebar_scale_factor.max(0.5);
-                        let point = (event.local.x * scale, event.local.y * scale);
-                        wheel_scrolled(&mut app, point, event);
-                        view_surface.request_redraw();
-                        return Propagation::Stop;
-                    }
-                    Propagation::Continue
-                })
-                .on_key_down(move |event| {
-                    if let Ok(mut app) = key_app.try_borrow_mut() {
-                        app.modifiers = event.modifiers;
-                        let key_event = vitral_key_event_to_app(event);
-                        app.handle_app_key_press(&key_event);
-                        view_surface.request_redraw();
-                        return Propagation::Stop;
-                    }
-                    Propagation::Continue
-                })
-                .on_text_input(move |text| {
-                    if let Ok(mut app) = text_app.try_borrow_mut() {
-                        app.ime_commit(text);
-                        app.reveal_cursor = true;
-                        view_surface.request_redraw();
-                    }
-                })
-                .on_file_hover(|event| !event.paths.is_empty())
-                .on_file_drop(move |event| {
-                    if let Ok(mut app) = drop_app.try_borrow_mut() {
-                        for path in &event.paths {
-                            app.open_file(path.clone());
-                        }
-                        view_surface.request_redraw();
-                    }
-                })
-                .on_blur(move || {
-                    if let Ok(mut app) = blur_app.try_borrow_mut() {
-                        // The native chrome's pickers, menus and dialogs taking the focus is
-                        // not the window losing it.
-                        if app.native_overlay_open() {
-                            return;
-                        }
-                        app.autosave_window_lost_focus();
-                    }
-                });
-
-            let surface_el = crate::app::vitral_chrome::editor_text::describe_editor_text(
-                surface_el,
-                Rc::clone(&view_app),
-                view_chrome.clone(),
-                view_surface,
-            );
-            build_workbench_shell(
+            )));
+            build_window_content(
                 Rc::clone(&view_app),
                 view_chrome.clone(),
                 view_bridge.clone(),
-                window,
                 view_surface,
-                focus_handle,
-                surface_el,
+                SharedPainter(painter),
             )
             .into_element()
         });

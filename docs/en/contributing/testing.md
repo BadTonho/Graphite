@@ -2,6 +2,8 @@
 
 The stage 5 suite consolidates document/view, command, service, host and asynchronous-save contracts. Its fixtures use temporary directories, owned mock data and local Rust processes without a GPU, network access, personal files or an installed language server. The full workspace also includes native-plugin and Emmet integration tests requiring Node.js 24+, plus local process/compiler/Git tests; install the prerequisites in [building](building.md). Code OSS/network and real-ipykernel tests are explicitly ignored by default.
 
+Tests of Graphite's whole window, with its native chrome and its surface together, are described in [workbench tests](workbench-tests.md).
+
 ## Running the suite
 
 Run from the repository root:

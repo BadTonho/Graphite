@@ -6,6 +6,10 @@ impl Renderer {
         if text.is_empty() {
             return;
         }
+        if self.gpu.is_none() {
+            self.record_text(text, x, y, color);
+            return;
+        }
         let (tx, ty) = self.translation;
         let (x, y) = (x + tx, y + ty);
         let metrics = self.metrics;
@@ -74,6 +78,10 @@ impl Renderer {
         size: f32,
         color: Color,
     ) {
+        if self.gpu.is_none() {
+            self.record_icon(Some(font.id), icon, x, y, size, color);
+            return;
+        }
         let Some(family) = self.icon_font_family(font) else {
             return;
         };
@@ -92,6 +100,10 @@ impl Renderer {
         color: Color,
     ) {
         if !size.is_finite() || size <= 0.0 {
+            return;
+        }
+        if self.gpu.is_none() {
+            self.record_icon(None, icon, x, y, size, color);
             return;
         }
         let (tx, ty) = self.translation;
@@ -204,12 +216,15 @@ impl Renderer {
                 image.data.as_chunks::<4>().0.iter().map(|p| p[1]).collect()
             }
         };
+        let Some(gpu) = self.gpu.as_ref() else {
+            return Rasterized::Empty;
+        };
         let Some(slot) = self.glyphs.allocate(w, h) else {
             return Rasterized::NoRoom;
         };
-        self.queue.write_texture(
+        gpu.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &self.atlas_tex,
+                texture: &gpu.atlas_tex,
                 mip_level: 0,
                 origin: wgpu::Origin3d {
                     x: slot.x,
