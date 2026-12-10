@@ -481,11 +481,15 @@ impl EditorGroups {
             }
         }
     }
+    /// The rectangle of every group shown in `bounds`. A maximized group fills them while it
+    /// has the focus; once another group takes the focus, as after a split, every group shows
+    /// again, so the focused group always has a rectangle.
     pub(crate) fn rectangles(&self, bounds: GroupRect) -> Vec<GroupRect> {
-        if let Some(id) = self.maximized_group {
-            if self.groups.iter().any(|g| g.id == id) {
-                return vec![GroupRect { id, ..bounds }];
-            }
+        if self.is_group_maximized() {
+            return vec![GroupRect {
+                id: self.focused,
+                ..bounds
+            }];
         }
         let mut out = Vec::new();
         self.layout.rectangles(bounds, &mut out);
@@ -508,9 +512,9 @@ impl EditorGroups {
         self.maximized_group = Some(self.focused);
     }
 
-    /// Returns whether any editor group is currently maximized.
+    /// Returns whether the focused editor group is maximized.
     pub(crate) fn is_group_maximized(&self) -> bool {
-        self.maximized_group.is_some()
+        self.maximized_group == Some(self.focused) && self.group(self.focused).is_some()
     }
 
     /// Restores equal group sizes and exits maximized group mode.
@@ -1010,6 +1014,40 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_focused_group_keeps_a_rectangle_after_a_split_of_a_maximized_group() {
+        let bounds = GroupRect {
+            id: 0,
+            x: 0.0,
+            y: 0.0,
+            width: 1200.0,
+            height: 800.0,
+        };
+        let mut groups = EditorGroups::new(DocumentId(0));
+        groups.split(SplitDirection::Vertical);
+        groups.maximize_focused_group();
+        let maximized = groups.focused();
+        assert_eq!(groups.rectangles(bounds).len(), 1);
+
+        let split = groups.split(SplitDirection::Horizontal);
+        assert_eq!(groups.focused(), split);
+        assert!(!groups.is_group_maximized());
+        let rects = groups.rectangles(bounds);
+        assert_eq!(rects.len(), 3);
+        assert!(rects.iter().any(|rect| rect.id == split));
+
+        // Focusing the maximized group again shows it alone, as before the split.
+        assert!(groups.focus(maximized));
+        assert!(groups.is_group_maximized());
+        assert_eq!(
+            groups.rectangles(bounds),
+            vec![GroupRect {
+                id: maximized,
+                ..bounds
+            }]
+        );
+    }
 
     #[test]
     fn layout_presets_create_distinct_non_overlapping_editor_groups() {
