@@ -457,6 +457,31 @@ impl Workbench {
         let app = self.app.borrow();
         app.documents[app.active_document()].buffer.text()
     }
+
+    /// The caret of the active editor, as a character offset.
+    pub(crate) fn caret(&self) -> usize {
+        self.app
+            .borrow()
+            .editor_groups
+            .active_view()
+            .selection_state
+            .cursor()
+            .char_idx
+    }
+
+    /// The first line the active editor shows.
+    pub(crate) fn scroll_line(&self) -> usize {
+        self.app.borrow().editor_groups.active_view().scroll_line
+    }
+
+    /// What the window was asked to do since the last call, such as going full screen.
+    pub(crate) fn window_commands(&self) -> Vec<String> {
+        self.ui
+            .take_window_commands()
+            .iter()
+            .map(|command| format!("{command:?}"))
+            .collect()
+    }
 }
 
 #[cfg(test)]

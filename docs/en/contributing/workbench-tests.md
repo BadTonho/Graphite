@@ -36,6 +36,16 @@ Coordinates are logical window pixels unless a name says physical. The surface's
 
 `graphite_render::Renderer::recording(width, height, font_size)` makes a renderer without a GPU. It runs the same drawing calls as the GPU renderer but keeps what it is asked to draw: `take_recording` returns the frame's rectangles, lines of text, icons and images, with translations and clips already applied, in drawing order. It loads no system font and does not shape text. The monospace cell is six tenths of the font size, so layouts are the same on every machine.
 
+## Suites
+
+Workbench tests live in `app/workbench_tests/`, one module per concern.
+
+| Module | What it guards |
+|---|---|
+| `regressions` | One test for each regression of the move to Vitral that 0.2.0 fixed, named after its changelog entry: the wheel with word wrap, full screen, arrow keys in pickers, the Workspace Trust buttons, the resize arrow, text composed with an input method, the panel's border, Page Down in the Explorer, the wheel over the Explorer and over pickers, F10, a click closing a picker, a click on the editor's last row, Customize Layout, and editor groups and cursors at any window size. |
+
+Some fixes are guarded elsewhere, at the level where they can be reached: JSON schema checks only for JSON files (`schema_tests`), the language server error reader (`stderr_tests`), the Run menu reading `launch.json` (`vitral_chrome::menus`) and draft recovery after a crash (`draft_recovery`, with real processes). Resizing the window from its edges is done by Vitral's platform layer, outside the window's content; the **Install from VSIX** picker is a system dialog; and web pages need the system's web view. Those stay in the [manual verification checklist](manual-verification.md).
+
 ## Running
 
 ```sh

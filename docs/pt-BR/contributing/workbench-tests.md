@@ -36,6 +36,16 @@ As coordenadas são pixels lógicos da janela, a não ser que o nome diga físic
 
 `graphite_render::Renderer::recording(width, height, font_size)` cria um renderizador sem GPU. Ele recebe as mesmas chamadas de desenho do renderizador de GPU, mas guarda o que pediram para desenhar: `take_recording` devolve os retângulos, as linhas de texto, os ícones e as imagens do frame, com translações e recortes já aplicados, na ordem do desenho. Ele não carrega fontes do sistema nem molda texto. A célula monoespaçada tem seis décimos do tamanho da fonte, então os layouts são iguais em qualquer máquina.
 
+## Suítes
+
+Os testes da bancada ficam em `app/workbench_tests/`, um módulo por assunto.
+
+| Módulo | O que protege |
+|---|---|
+| `regressions` | Um teste para cada regressão da mudança para o Vitral que a 0.2.0 corrigiu, com o nome da entrada do changelog: a roda com quebra de linha, tela cheia, setas nos seletores, os botões do Workspace Trust, a seta de redimensionar, texto composto com um método de entrada, a borda do painel, Page Down no Explorer, a roda sobre o Explorer e sobre seletores, F10, um clique fechando um seletor, um clique na última linha do editor, Customize Layout, e grupos de editor e cursores em qualquer tamanho de janela. |
+
+Algumas correções são protegidas em outro lugar, no nível em que podem ser alcançadas: a verificação de JSON schema só em arquivos JSON (`schema_tests`), o leitor de erros do servidor de linguagem (`stderr_tests`), o menu Run lendo o `launch.json` (`vitral_chrome::menus`) e a recuperação de rascunhos após uma falha (`draft_recovery`, com processos reais). Redimensionar a janela pelas bordas é feito pela camada de plataforma do Vitral, fora do conteúdo da janela; o seletor de **Install from VSIX** é um diálogo do sistema; e as páginas web precisam do web view do sistema. Esses continuam na [lista de verificação manual](manual-verification.md).
+
 ## Executando
 
 ```sh
