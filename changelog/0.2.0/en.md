@@ -66,3 +66,5 @@
 - In the built-in light palette, the first level of bracket colors is darker, so brackets stay readable on the current line's highlight.
 - Screen readers again read the title bar's and the status bar's buttons as buttons with their names, such as Go back, Toggle Panel, Minimize and the line ending; Tab stops at them and Enter or Space press them.
 - A click on the title bar or the status bar, such as on a layout button or the line ending, no longer takes the keyboard away from the editor.
+- The key chords that start with Ctrl+K work: folding (Ctrl+K Ctrl+0, Ctrl+K Ctrl+J, Ctrl+K Ctrl+[ and the others), moving between editor groups, Zen mode (Ctrl+K Z), the centered layout and the rest. Before, Ctrl+K waited only for the few keys of the File menu, and any other second key ran its own shortcut instead.
+- Ctrl+Shift+Alt+S sorts the selected lines; before, it opened Save As.

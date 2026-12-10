@@ -66,3 +66,5 @@
 - Na paleta clara embutida, o primeiro nível de cores dos colchetes ficou mais escuro, para os colchetes continuarem legíveis sobre o destaque da linha atual.
 - Leitores de tela voltam a ler os botões da barra de título e da barra de status como botões com seus nomes, como Voltar, Alternar painel, Minimizar e o fim de linha; o Tab para neles e Enter ou Espaço os pressionam.
 - Um clique na barra de título ou na barra de status, como num botão de layout ou no fim de linha, não tira mais o teclado do editor.
+- Os atalhos em sequência que começam com Ctrl+K funcionam: dobrar código (Ctrl+K Ctrl+0, Ctrl+K Ctrl+J, Ctrl+K Ctrl+[ e os demais), mover entre grupos de editores, o modo zen (Ctrl+K Z), o layout centralizado e o resto. Antes, o Ctrl+K esperava só as poucas teclas do menu Arquivo, e qualquer outra segunda tecla executava o próprio atalho dela.
+- Ctrl+Shift+Alt+S ordena as linhas selecionadas; antes, abria o Salvar Como.

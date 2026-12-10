@@ -270,11 +270,22 @@ impl App {
                 self.open_help_modal(super::help_menu::HelpPage::KeyboardShortcuts);
                 return;
             }
+            // Any other key finishes a chord of the key map, such as Ctrl+K Ctrl+0 to fold
+            // everything or Ctrl+K Z for zen mode.
+            self.handle_keybinding_stroke("ctrl+k");
+            if self.handle_custom_keybinding(event) {
+                return;
+            }
         } else {
             self.file_shortcut_chord = None;
         }
         if ctrl && !self.editor_groups.active_view_mut().ime_composing {
-            if let Key::Character(key) = &event.logical_key {
+            // With Alt these keys are other shortcuts, such as Ctrl+Shift+Alt+S to sort lines.
+            let character = match &event.logical_key {
+                Key::Character(key) if !self.modifiers.alt => Some(key),
+                _ => None,
+            };
+            if let Some(key) = character {
                 match key.to_ascii_lowercase().as_str() {
                     "k" if !self.modifiers.shift => {
                         self.file_shortcut_chord =
