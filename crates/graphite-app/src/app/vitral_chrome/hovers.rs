@@ -418,26 +418,28 @@ The entry point of the program"
                 .into(),
         );
         sync(&app, &chrome);
-        chrome.scm_tip.set(Some(ScmTipView::Commit(CommitCardView {
-            commit_index: 0,
-            author: "Jane Doe".into(),
-            initials: "JD".into(),
-            badge_color: 0x6b46c1,
-            when: ", 3 days ago".into(),
-            subject_lines: vec!["feat: native hover cards for the Graph".into()],
-            files: Some("4 files changed".into()),
-            insertions: Some("120 insertions(+)".into()),
-            deletions: Some("12 deletions(-)".into()),
-            refs: vec![
-                ("main".into(), 0x2b6cb0, 0xffffff),
-                ("v0.2.0".into(), 0x7c5800, 0xffeb99),
-            ],
-            copy_label: "cdc385e [copy]".into(),
-            open_github_label: Some("Open on GitHub".into()),
-            x: 520.0,
-            y: 300.0,
-            width: 380.0,
-        })));
+        chrome
+            .scm_tip
+            .set(Some(ScmTipView::Commit(Box::new(CommitCardView {
+                commit_index: 0,
+                author: "Jane Doe".into(),
+                initials: "JD".into(),
+                badge_color: 0x6b46c1,
+                when: ", 3 days ago".into(),
+                subject_lines: vec!["feat: native hover cards for the Graph".into()],
+                files: Some("4 files changed".into()),
+                insertions: Some("120 insertions(+)".into()),
+                deletions: Some("12 deletions(-)".into()),
+                refs: vec![
+                    ("main".into(), 0x2b6cb0, 0xffffff),
+                    ("v0.2.0".into(), 0x7c5800, 0xffeb99),
+                ],
+                copy_label: "cdc385e [copy]".into(),
+                open_github_label: Some("Open on GitHub".into()),
+                x: 520.0,
+                y: 300.0,
+                width: 380.0,
+            }))));
         let image = ui.render_image(1.0).expect("a GPU to render with");
         image::save_buffer(
             std::path::Path::new(&out).join("hovers.png"),

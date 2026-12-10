@@ -85,7 +85,10 @@ fn main() {
             || {
                 let edit = insert_at(&mut edited, row, column, "x");
                 highlighter.update(Language::Rust, &edited, Some(&[edit]));
-                drop(highlighter.highlight_rows(&edited, &[row - 20..row + 30]));
+                drop(
+                    highlighter
+                        .highlight_rows(&edited, std::slice::from_ref(&(row - 20..row + 30))),
+                );
             },
         );
     }
@@ -101,7 +104,7 @@ fn main() {
             let edit = insert_at(&mut edited, 10_000, 16, "x");
             if rows_on_screen {
                 highlighter.update(Language::Rust, &edited, Some(&[edit]));
-                drop(highlighter.highlight_rows(&edited, &[9_980..10_030]));
+                drop(highlighter.highlight_rows(&edited, std::slice::from_ref(&(9_980..10_030))));
             } else {
                 drop(highlighter.highlight_rope(Language::Rust, &edited, Some(edit)));
             }

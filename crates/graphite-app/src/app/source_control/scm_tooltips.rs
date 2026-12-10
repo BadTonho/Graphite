@@ -122,7 +122,7 @@ pub(crate) enum ScmTipView {
     /// The label of the icon button under the pointer.
     Button { label: String, x: f32, y: f32 },
     /// The details of the Graph commit under the pointer.
-    Commit(CommitCardView),
+    Commit(Box<CommitCardView>),
 }
 
 /// The details of a Graph commit, with links to copy its hash and open it on GitHub.
@@ -392,7 +392,7 @@ impl App {
                     copy_sha_rect: origin,
                     open_github_rect: None,
                 });
-                Some(ScmTipView::Commit(CommitCardView {
+                Some(ScmTipView::Commit(Box::new(CommitCardView {
                     commit_index: index,
                     initials: author_initials(&layout.header_author),
                     badge_color: author_badge_color(&layout.header_author),
@@ -415,7 +415,7 @@ impl App {
                     x: layout.x / scale,
                     y: layout.y / scale,
                     width: layout.box_width / scale,
-                }))
+                })))
             }
         }
     }

@@ -4,6 +4,8 @@
 // to the editor. Debug builds keep the console so `cargo run` shows the logs. Command line use
 // goes through the `code` launcher, which is a console program.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// Highlighting takes lists of row ranges; a list holding one range is the common case.
+#![allow(clippy::single_range_in_vec_init)]
 
 mod app;
 mod process_util;

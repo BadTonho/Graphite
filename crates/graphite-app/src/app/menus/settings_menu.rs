@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(checked_rows(&app), [SettingsSubcommand::LightTheme]);
 
         app.execute_settings_subcommand(simple.clone());
-        assert_eq!(checked_rows(&app), [simple.clone()]);
+        assert_eq!(checked_rows(&app), std::slice::from_ref(&simple));
         assert!(config::load_dark_theme_from(&app.profile_root));
         assert_eq!(crate::visual_themes::active().name, "Graphite Simple");
         assert!(

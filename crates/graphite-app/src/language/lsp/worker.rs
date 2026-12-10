@@ -17,27 +17,6 @@ fn forward_stderr_lines(mut reader: impl BufRead, mut emit: impl FnMut(&str)) {
     }
 }
 
-#[cfg(test)]
-mod stderr_tests {
-    use super::*;
-
-    #[test]
-    fn reading_a_servers_error_output_stops_when_the_server_exits() {
-        let (done_tx, done_rx) = mpsc::channel();
-        thread::spawn(move || {
-            let mut lines = Vec::new();
-            forward_stderr_lines(std::io::Cursor::new("first\n\n  second  \n"), |text| {
-                lines.push(text.to_owned());
-            });
-            let _ = done_tx.send(lines);
-        });
-        let lines = done_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("the reader stops at the end of the output instead of spinning");
-        assert_eq!(lines, ["first", "second"]);
-    }
-}
-
 pub(super) fn run_server(
     config: ServerConfig,
     root: PathBuf,
@@ -690,4 +669,25 @@ pub(super) fn stop_child(child: &mut std::process::Child) {
 pub(super) fn write_message(writer: &mut impl Write, message: Message) -> std::io::Result<()> {
     message.write(writer)?;
     writer.flush()
+}
+
+#[cfg(test)]
+mod stderr_tests {
+    use super::*;
+
+    #[test]
+    fn reading_a_servers_error_output_stops_when_the_server_exits() {
+        let (done_tx, done_rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut lines = Vec::new();
+            forward_stderr_lines(std::io::Cursor::new("first\n\n  second  \n"), |text| {
+                lines.push(text.to_owned());
+            });
+            let _ = done_tx.send(lines);
+        });
+        let lines = done_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the reader stops at the end of the output instead of spinning");
+        assert_eq!(lines, ["first", "second"]);
+    }
 }

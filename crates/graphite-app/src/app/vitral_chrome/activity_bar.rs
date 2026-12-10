@@ -80,7 +80,9 @@ fn bitmap_pixels(rgba: &[u8], tinted: bool) -> Vec<u8> {
     if !tinted {
         return rgba.to_vec();
     }
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [255, 255, 255, pixel[3]])
         .collect()
 }

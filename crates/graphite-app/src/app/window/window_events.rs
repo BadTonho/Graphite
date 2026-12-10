@@ -170,7 +170,7 @@ impl App {
         }
         let above_status_bar = self
             .viewport_geometry()
-            .map_or(true, |(_, height, line_height, _)| y < height - line_height);
+            .is_none_or(|(_, height, line_height, _)| y < height - line_height);
         self.is_over_secondary_resize_handle(x, y)
             || ((x - self.sidebar_width_px()).abs() <= 4.0 && above_status_bar)
     }

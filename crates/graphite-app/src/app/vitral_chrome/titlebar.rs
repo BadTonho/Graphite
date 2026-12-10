@@ -28,7 +28,7 @@ type Pick = fn(&TitlebarGeometry) -> Option<ChromeRect>;
 /// Places `element` at the rectangle `pick` finds in the title bar geometry, hiding it while
 /// there is none.
 fn place(geometry: Signal<TitlebarGeometry>, pick: Pick, element: Element) -> Element {
-    place_with(geometry, move |geometry| pick(geometry), element)
+    place_with(geometry, pick, element)
 }
 
 fn place_with(

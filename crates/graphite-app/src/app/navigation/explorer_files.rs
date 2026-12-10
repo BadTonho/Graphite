@@ -4,8 +4,6 @@ use super::*;
 use std::fs;
 use vitral::view::{Key, NamedKey};
 
-/// A rectangle as `(x, y, width, height)`.
-
 /// What the explorer prompt is asking for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ExplorerPromptKind {

@@ -156,7 +156,8 @@ impl IncrementalHighlighter {
         edits: Option<&[TextEdit]>,
     ) -> Arc<Vec<Vec<Span>>> {
         self.update(language, source, edits);
-        self.highlight_rows(source, &[0..source.len_lines()])
+        let all_rows = 0..source.len_lines();
+        self.highlight_rows(source, std::slice::from_ref(&all_rows))
     }
 
     /// Brings the syntax tree up to date with `source` after `edits` (see
@@ -575,7 +576,7 @@ mod tests {
                     "seed {seed:x} round {round}: rows on screen differ"
                 );
                 if round % 10 == 9 {
-                    let all = lazy.highlight_rows(&rope, &[0..lines]);
+                    let all = lazy.highlight_rows(&rope, std::slice::from_ref(&(0..lines)));
                     assert!(
                         *all == *expected,
                         "seed {seed:x} round {round}: rows asked for later differ"
@@ -591,7 +592,7 @@ mod tests {
         let mut rope = Rope::from_str(&format!("fn main() {{\n{body}}}\n"));
         let mut lazy = IncrementalHighlighter::new();
         lazy.update(Language::Rust, &rope, None);
-        lazy.highlight_rows(&rope, &[0..rope.len_lines()]);
+        lazy.highlight_rows(&rope, std::slice::from_ref(&(0..rope.len_lines())));
         let start_byte = rope.line_to_byte(2_500) + 8;
         rope.insert(rope.byte_to_char(start_byte), "x");
         let at = (2_500, 8);
