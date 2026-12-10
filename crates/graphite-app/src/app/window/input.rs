@@ -254,11 +254,7 @@ impl App {
                     .as_deref()
                     .is_some_and(|text| text.eq_ignore_ascii_case("s"))
             {
-                if self.modifiers.shift {
-                    self.open_preference_file("keybindings.json");
-                } else {
-                    self.run_ui_command("workbench.action.files.saveAll");
-                }
+                self.open_preference_file("keybindings.json");
                 return;
             }
             if ctrl

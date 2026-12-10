@@ -7,11 +7,6 @@ use crate::app::command_system::command_execution::take_executed;
 use crate::app::command_system::command_registry::CommandTarget;
 use crate::keybindings::{default_bindings, Resolution};
 
-/// Chords the window answers itself before the key map, as the File menu shows them, though
-/// the key map binds them to other commands. Which one should win is still to be decided;
-/// until then the window's own answer stays.
-const ANSWERED_BY_THE_WINDOW: &[&str] = &["ctrl+k ctrl+o", "ctrl+k ctrl+r", "ctrl+k ctrl+s"];
-
 /// What the key map runs for `keys`, a stroke or a chord, in the window as it is now.
 fn expected(
     workbench: &mut crate::app::workbench_harness::Workbench,
@@ -47,9 +42,7 @@ fn every_default_key_binding_reaches_its_command_through_the_window() {
             // Nothing is bound to these keys while the editor has the focus.
             continue;
         };
-        if LEAVES_THE_TEST.iter().any(|part| id.contains(part))
-            || ANSWERED_BY_THE_WINDOW.contains(&keys)
-        {
+        if LEAVES_THE_TEST.iter().any(|part| id.contains(part)) {
             continue;
         }
         take_executed();
@@ -70,4 +63,47 @@ fn every_default_key_binding_reaches_its_command_through_the_window() {
         failures.len(),
         failures.join("\n  ")
     );
+}
+
+#[test]
+fn the_file_chords_open_a_folder_the_shortcuts_and_their_reference() {
+    use crate::app::file_dialog::{take_requests, DialogKind};
+    let mut workbench = ready();
+    take_requests();
+    workbench.press("ctrl+k ctrl+o");
+    assert!(
+        take_requests()
+            .iter()
+            .any(|request| request.kind == DialogKind::OpenFolder),
+        "Ctrl+K Ctrl+O did not ask for a folder"
+    );
+
+    let mut workbench = ready();
+    workbench.press("ctrl+k ctrl+s");
+    assert!(
+        workbench
+            .active_path()
+            .is_some_and(|path| path.ends_with("keybindings.json")),
+        "Ctrl+K Ctrl+S did not open the keyboard shortcuts"
+    );
+
+    let mut workbench = ready();
+    take_executed();
+    workbench.press("ctrl+k s");
+    assert!(take_executed().contains(&"workbench.action.files.saveAll".to_owned()));
+
+    let mut workbench = ready();
+    workbench.press("ctrl+k ctrl+r");
+    assert!(
+        workbench.chrome_shows("Keyboard Shortcuts Reference"),
+        "Ctrl+K Ctrl+R did not open the shortcuts reference"
+    );
+}
+
+#[test]
+fn ctrl_shift_p_opens_the_command_palette_from_the_editor() {
+    let mut workbench = ready();
+    take_executed();
+    workbench.press("ctrl+shift+p");
+    assert!(take_executed().contains(&"workbench.action.showCommands".to_owned()));
 }

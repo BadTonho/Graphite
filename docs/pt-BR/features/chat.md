@@ -32,7 +32,7 @@ O terminal integrado começa recolhido na primeira vez que você entra no Modo I
 
 - **Barra Lateral Secundária** (`Ctrl+Alt+I`, `Exibir -> Chat` ou `chat.action.focus`): Exibe o Chat ao lado das visualizações de extensões. Abra a **Estrutura** pela paleta de comandos.
 - **Chat no Editor** (`workbench.action.chat.openInEditor`): Move a conversa ativa para a área principal do editor.
-- **Chat Rápido** (`Ctrl+Shift+Alt+C`, `graphite.chat.openQuickChat`): Abre um painel flutuante que pode ser promovido para a barra lateral (`workbench.action.quickchat.openInChatView`) ou fechado com `Esc`.
+- **Chat Rápido** (`Ctrl+Shift+Alt+L`, `graphite.chat.openQuickChat`): Abre um painel flutuante que pode ser promovido para a barra lateral (`workbench.action.quickchat.openInChatView`) ou fechado com `Esc`.
 - **Chat Inline** (`Ctrl+I`, `inlineChat.focus` ou `inlineChat.fixDiagnostics`): Abre diretamente sobre a seleção ou diagnósticos do editor ativo para aplicar alterações (`inlineChat2.keep`) ou continuar na barra lateral (`inlineChat2.continueInChat`).
 
 ## Modos do Agente, Ferramentas e Aprovações

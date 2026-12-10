@@ -19,7 +19,7 @@ Brackets are `()`, `[]` and `{}`, paired by text, so brackets inside strings and
 
 | Command | Shortcut | What it does |
 | --- | --- | --- |
-| Go to Bracket (`editor.action.jumpToBracket`) | `Ctrl+Shift+]` | On a bracket, jumps to its pair. Elsewhere jumps to the closing bracket around the cursor, or to the next bracket. |
+| Go to Bracket (`editor.action.jumpToBracket`) | `Ctrl+Shift+\` | On a bracket, jumps to its pair. Elsewhere jumps to the closing bracket around the cursor, or to the next bracket. |
 | Select to Bracket | none | Selects the pair around the cursor, brackets included (or the next pair if there is none around). On the closing bracket the selection runs backwards. |
 | Remove Brackets | none | Deletes the pair at or around the cursor. |
 

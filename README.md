@@ -105,10 +105,7 @@ The essentials:
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Move / duplicate / delete line | `Alt+Up/Down` / `Shift+Alt+Up/Down` / `Ctrl+Shift+K` |
 | Expand / shrink syntax selection | `Shift+Alt+Right/Left` |
-| Convert indentation | `Ctrl+Shift+Alt+I` |
 | Switch / close tab | `Ctrl+Tab` / `Ctrl+W` |
-| Toggle light/dark theme | `Ctrl+Alt+T` |
-| Import user settings, snippets and themes | `Ctrl+Shift+I` |
 | Hover / next or previous diagnostic | `Ctrl+K`, `Ctrl+I` / `F8` / `Shift+F8` |
 | Show diagnostics | `Ctrl+Shift+M` |
 

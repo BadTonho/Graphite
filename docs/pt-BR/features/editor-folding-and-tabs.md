@@ -7,11 +7,11 @@ O Graphite dobra código pela indentação. Uma linha abre uma dobra quando a pr
 | Comando | Atalho padrão | O que faz |
 |---|---|---|
 | Dobrar (`editor.fold`) | `Ctrl+Shift+[` | Dobra o bloco mais interno em volta do cursor. Se esse bloco já estiver dobrado, dobra o bloco que o envolve. O cursor vai para a primeira linha da dobra. |
-| Desdobrar (`editor.unfold`) | `Ctrl+K Ctrl+L` | Desdobra a dobra que começa na linha do cursor, ou a dobra que a esconde. |
+| Desdobrar (`editor.unfold`) | `Ctrl+Shift+]` | Desdobra a dobra que começa na linha do cursor, ou a dobra que a esconde. |
 | Dobrar tudo (`editor.foldAll`) | `Ctrl+K Ctrl+0` | Dobra todos os blocos de nível superior. |
 | Desdobrar tudo (`editor.unfoldAll`) | `Ctrl+K Ctrl+J` | Remove todas as dobras da view. |
 
-`Ctrl+Shift+]` já está associado a "ir para colchete", por isso desdobrar usa `Ctrl+K Ctrl+L`. Os atalhos podem ser alterados em `keybindings.json`.
+Os atalhos podem ser alterados em `keybindings.json`.
 
 Uma linha dobrada mostra ` …` depois do texto. As dobras são guardadas por view, então o mesmo documento pode estar dobrado de forma diferente em dois grupos.
 
@@ -23,7 +23,7 @@ As regiões são aninhadas: uma região dentro de outra está um nível abaixo. 
 
 | Comando | Atalho | O que faz |
 | --- | --- | --- |
-| Alternar dobra (`editor.toggleFold`) | nenhum | Dobra a região sob o cursor, ou a desdobra se já estiver dobrada. |
+| Alternar dobra (`editor.toggleFold`) | `Ctrl+K Ctrl+L` | Dobra a região sob o cursor, ou a desdobra se já estiver dobrada. |
 | Dobrar recursivamente / Desdobrar recursivamente | `Ctrl+K Ctrl+[` / `Ctrl+K Ctrl+]` | Dobra ou desdobra a região sob o cursor e todas as regiões dentro dela. |
 | Alternar dobra recursivamente | `Ctrl+K Ctrl+Shift+L` | Inverte a região sob o cursor e põe tudo dentro dela no novo estado. |
 | Dobrar nível 1 a 7 | `Ctrl+K Ctrl+1` a `7` | Dobra todas as regiões dessa profundidade, menos as que contêm um cursor. |
@@ -36,7 +36,7 @@ As regiões são aninhadas: uma região dentro de outra está um nível abaixo. 
 | Remover intervalos de dobra manuais | `Ctrl+K Ctrl+.` | Remove os intervalos manuais sob o cursor ou tocados pela seleção; um cursor fora de qualquer intervalo manual remove todos. |
 | Alternar dobra de imports | nenhum | Dobra ou desdobra o primeiro bloco de duas ou mais linhas `import` / `use` / `#include`. |
 
-Intervalos feitos à mão e a dobra de imports duram até o documento mudar, como as próprias dobras. `Ctrl+K Ctrl+L` continua em Desdobrar.
+Intervalos feitos à mão e a dobra de imports duram até o documento mudar, como as próprias dobras.
 
 Limitações nesta versão:
 

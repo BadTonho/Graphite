@@ -7,11 +7,11 @@ Graphite folds code by indentation. A line opens a fold when the next non-blank 
 | Command | Default shortcut | What it does |
 |---|---|---|
 | Fold (`editor.fold`) | `Ctrl+Shift+[` | Folds the innermost block around the cursor. If that block is already folded, folds the block around it. The cursor moves to the fold's first line. |
-| Unfold (`editor.unfold`) | `Ctrl+K Ctrl+L` | Unfolds the fold that starts on the cursor line, or the fold that hides it. |
+| Unfold (`editor.unfold`) | `Ctrl+Shift+]` | Unfolds the fold that starts on the cursor line, or the fold that hides it. |
 | Fold All (`editor.foldAll`) | `Ctrl+K Ctrl+0` | Folds every top-level block. |
 | Unfold All (`editor.unfoldAll`) | `Ctrl+K Ctrl+J` | Removes every fold in the view. |
 
-`Ctrl+Shift+]` is already bound to "go to bracket", so unfold uses `Ctrl+K Ctrl+L`. Shortcuts can be changed in `keybindings.json`.
+Shortcuts can be changed in `keybindings.json`.
 
 A folded line shows ` …` after its text. Folds are stored per view, so the same document can be folded differently in two groups.
 
@@ -23,7 +23,7 @@ Regions are nested: a region inside another is one level deeper. Besides indenta
 
 | Command | Shortcut | What it does |
 | --- | --- | --- |
-| Toggle Fold (`editor.toggleFold`) | none | Folds the region at the cursor, or unfolds it if it is folded. |
+| Toggle Fold (`editor.toggleFold`) | `Ctrl+K Ctrl+L` | Folds the region at the cursor, or unfolds it if it is folded. |
 | Fold Recursively / Unfold Recursively | `Ctrl+K Ctrl+[` / `Ctrl+K Ctrl+]` | Folds or unfolds the region at the cursor and every region inside it. |
 | Toggle Fold Recursively | `Ctrl+K Ctrl+Shift+L` | Flips the region at the cursor and sets everything inside it to the new state. |
 | Fold Level 1 to 7 | `Ctrl+K Ctrl+1` to `7` | Folds every region of that depth, except the ones that contain a cursor. |
@@ -36,7 +36,7 @@ Regions are nested: a region inside another is one level deeper. Besides indenta
 | Remove Manual Folding Ranges | `Ctrl+K Ctrl+.` | Removes the manual ranges at the cursor or touched by the selection; a cursor in no manual range removes all of them. |
 | Toggle Import Fold | none | Folds or unfolds the first block of two or more `import` / `use` / `#include` lines. |
 
-Ranges made by hand and the import fold last until the document changes, like the folds themselves. `Ctrl+K Ctrl+L` stays on Unfold.
+Ranges made by hand and the import fold last until the document changes, like the folds themselves.
 
 Limitations in this version:
 

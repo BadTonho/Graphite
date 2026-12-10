@@ -136,7 +136,7 @@ impl App {
             row(
                 C::AddPreviousOccurrence,
                 "selection.add_previous_occurrence",
-                "Ctrl+Shift+D",
+                "",
                 available,
                 false,
             ),
