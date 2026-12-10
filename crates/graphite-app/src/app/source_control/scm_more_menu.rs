@@ -405,7 +405,7 @@ impl App {
         self.explorer_context_menu = None;
         self.scm.graph_menu = None;
         let kind = MoreMenuKind::File { index, staged };
-        self.open_more_menu(kind, (x, y), (window_width, window_height), lh, cw);
+        self.open_more_menu(kind, (x, y), (window_width, window_height), cw);
         true
     }
 
@@ -414,14 +414,10 @@ impl App {
         kind: MoreMenuKind,
         anchor: (f32, f32),
         window: (f32, f32),
-        lh: f32,
         cw: f32,
     ) {
-        let bottom_inset = if self.view_preferences.status_bar_visible {
-            lh
-        } else {
-            0.0
-        };
+        // The status bar is native chrome below the surface: menus may reach its edge.
+        let bottom_inset = 0.0;
         let tree = menu_tree(kind, self.scm.view_as_tree);
         let char_width = cw.max(6.0);
         let mut menu = MoreMenu::new(&tree, anchor, window, bottom_inset, |label| {
@@ -434,14 +430,13 @@ impl App {
     /// The arrow of the commit button: opens its menu under the button, `anchor` being the
     /// bottom left corner of the button.
     pub(crate) fn open_scm_commit_menu(&mut self, anchor: (f32, f32)) {
-        let (window_width, window_height, lh, cw) = self
+        let (window_width, window_height, _, cw) = self
             .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
         self.open_more_menu(
             MoreMenuKind::CommitOptions,
             anchor,
             (window_width, window_height),
-            lh,
             cw,
         );
     }
@@ -451,18 +446,11 @@ impl App {
         let (window_width, window_height, lh, cw) = self
             .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
-        let bottom_inset = if self.view_preferences.status_bar_visible {
-            lh
-        } else {
-            0.0
-        };
-        let _ = bottom_inset;
         let anchor = (self.mouse.x, self.mouse.y + lh * 0.6);
         self.open_more_menu(
             MoreMenuKind::Actions,
             anchor,
             (window_width, window_height),
-            lh,
             cw,
         );
     }
@@ -807,7 +795,6 @@ mod tests {
             },
             (50.0, 50.0),
             (1200.0, 800.0),
-            18.0,
             8.0,
         );
         let tree = app.open_more_tree();

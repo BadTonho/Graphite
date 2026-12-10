@@ -402,3 +402,82 @@ fn adding_a_cursor_below_works_at_any_window_size() {
         assert_eq!(selections, 2, "at {width}x{height}");
     }
 }
+
+/// The bottom of the editor's text area, in physical pixels: where its background ends.
+fn editor_background_bottom(workbench: &Workbench) -> f32 {
+    let editor = graphite_render::rgb(crate::app::Theme::color(crate::app::Theme::BG, 0xffffff));
+    workbench
+        .drawn
+        .iter()
+        .filter_map(|drawn| match drawn {
+            graphite_render::Drawn::Rect { rect, color } if *color == editor => Some(rect[3]),
+            _ => None,
+        })
+        .fold(0.0, f32::max)
+}
+
+/// The status bar became native chrome below the surface while the surface still kept a
+/// line for it: the editor, the panel and the side bar lists stopped one line short of the
+/// status bar, and zen mode painted over the editor's last line.
+#[test]
+fn the_editor_and_the_panel_reach_the_status_bar() {
+    for scale in [1.0, 1.5, 2.0] {
+        let mut workbench = Workbench::options()
+            .file("long.txt", &numbered(300))
+            .scale(scale)
+            .build();
+        workbench.open("long.txt");
+        let (_, height, line_height, _) = workbench.metrics();
+        assert_eq!(
+            editor_background_bottom(&workbench),
+            height,
+            "at scale {scale} the editor reaches the status bar"
+        );
+        let lowest = workbench
+            .drawn
+            .iter()
+            .filter_map(|drawn| match drawn {
+                graphite_render::Drawn::Text { text, y, .. } if text.starts_with("line ") => {
+                    Some(*y)
+                }
+                _ => None,
+            })
+            .fold(0.0, f32::max);
+        assert!(
+            height - (lowest + line_height) < line_height,
+            "at scale {scale} no room for another line is left: text ends at {} of {height}",
+            lowest + line_height
+        );
+
+        workbench.run("workbench.actions.view.problems");
+        let (width, height, line_height, _) = workbench.metrics();
+        let panel = workbench
+            .app
+            .borrow()
+            .panel_bounds(width, height, line_height);
+        assert_eq!(
+            panel.y + panel.height,
+            height,
+            "at scale {scale} the panel too"
+        );
+    }
+}
+
+#[test]
+fn zen_mode_shows_the_editor_s_last_line() {
+    let mut workbench = Workbench::options()
+        .file("long.txt", &numbered(300))
+        .build();
+    workbench.open("long.txt");
+    workbench.app.borrow_mut().toggle_zen_mode();
+    workbench.frame();
+    let (_, height, line_height, _) = workbench.metrics();
+    let background =
+        graphite_render::rgb(crate::app::Theme::color(crate::app::Theme::BG, 0xffffff));
+    let covers_last_line = workbench.drawn.iter().any(|drawn| {
+        matches!(drawn, graphite_render::Drawn::Rect { rect, color }
+            if *color == background && rect[1] == height - line_height && rect[3] == height
+                && rect[0] == 0.0)
+    });
+    assert!(!covers_last_line, "nothing paints over the last line");
+}

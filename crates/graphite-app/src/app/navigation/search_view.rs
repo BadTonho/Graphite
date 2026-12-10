@@ -142,10 +142,7 @@ impl App {
             "find.toggleSelection",
         ));
         Some(FindBarView {
-            rect: ChromeRect::from_physical(
-                (left, height - lh - bar_height, width, bar_height),
-                scale,
-            ),
+            rect: ChromeRect::from_physical((left, height - bar_height, width, bar_height), scale),
             row_height: lh / scale,
             query: search.query.clone(),
             replacement: search.replace.then(|| search.replacement.clone()),
@@ -205,7 +202,7 @@ impl App {
         let filters = &self.search_filters;
         Some(ProjectSearchView {
             rect: ChromeRect::from_physical(
-                (left, height - lh - panel_height, width, panel_height),
+                (left, height - panel_height, width, panel_height),
                 scale,
             ),
             row_height: lh / scale,

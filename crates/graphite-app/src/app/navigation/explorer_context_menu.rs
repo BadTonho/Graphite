@@ -147,7 +147,7 @@ impl App {
         self.explorer_select(target.clone());
         self.terminal_toolbar_menu = None;
 
-        self.open_explorer_context_menu(target, (x, y), (window_width, window_height), lh, cw);
+        self.open_explorer_context_menu(target, (x, y), (window_width, window_height), cw);
         true
     }
 
@@ -168,7 +168,6 @@ impl App {
         target: PathBuf,
         anchor: (f32, f32),
         window: (f32, f32),
-        lh: f32,
         cw: f32,
     ) {
         let is_dir = target.is_dir();
@@ -333,11 +332,8 @@ impl App {
             .unwrap_or(24);
         let width = (max_row_chars as f32 * char_w + 28.0).max(MIN_MENU_WIDTH);
         let height = menu_height(&rows);
-        let bottom_inset = if self.view_preferences.status_bar_visible && !self.zen_mode {
-            lh
-        } else {
-            0.0
-        };
+        // The status bar is native chrome below the surface: menus may reach its edge.
+        let bottom_inset = 0.0;
         let (x, y) = place_context_menu(anchor, (width, height), window, bottom_inset);
         let selected = rows
             .iter()
@@ -606,7 +602,6 @@ mod tests {
             dir.path().to_path_buf(),
             (40.0, 40.0),
             (1200.0, 760.0),
-            18.0,
             8.0,
         );
         let menu = app.explorer_context_menu.as_ref().expect("menu opened");
@@ -641,7 +636,7 @@ mod tests {
     fn file_context_menu_includes_edit_and_file_actions() {
         let (dir, mut app) = temp_app();
         let file = dir.path().join("src/main.rs");
-        app.open_explorer_context_menu(file, (40.0, 80.0), (1200.0, 760.0), 18.0, 8.0);
+        app.open_explorer_context_menu(file, (40.0, 80.0), (1200.0, 760.0), 8.0);
         let menu = app.explorer_context_menu.as_ref().expect("menu opened");
         assert!(!menu.is_root);
         assert!(!menu.is_dir);

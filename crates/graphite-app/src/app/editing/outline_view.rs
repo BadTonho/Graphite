@@ -86,7 +86,7 @@ impl App {
             .enumerate()
             .take_while(|(index, _)| {
                 let y = top + lh * (*index as f32 + first_row);
-                y + lh <= height - lh
+                y + lh <= height
             })
             .map(|(_, row)| {
                 let chevron = if !row.expandable {

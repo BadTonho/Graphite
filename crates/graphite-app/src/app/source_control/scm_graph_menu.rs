@@ -109,11 +109,8 @@ impl App {
         self.scm.graph_selected_hash = Some(hash.clone());
         self.terminal_toolbar_menu = None;
         self.explorer_context_menu = None;
-        let bottom_inset = if self.view_preferences.status_bar_visible {
-            lh
-        } else {
-            0.0
-        };
+        // The status bar is native chrome below the surface: menus may reach its edge.
+        let bottom_inset = 0.0;
         self.open_scm_graph_menu(
             hash,
             subject,

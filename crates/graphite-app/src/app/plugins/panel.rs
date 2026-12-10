@@ -251,7 +251,7 @@ impl App {
         let layout = self.plugin_layout(height, lh);
         let x = self.sidebar_local_x(self.mouse.x, window_width);
         let y = self.sidebar_local_y(self.mouse.y);
-        if x < layout.sidebar_x || x >= layout.sidebar_x + layout.width || y >= height - lh {
+        if x < layout.sidebar_x || x >= layout.sidebar_x + layout.width || y >= height {
             return;
         }
         self.focus_plugins();

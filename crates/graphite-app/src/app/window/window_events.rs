@@ -168,11 +168,7 @@ impl App {
         if self.zen_mode {
             return false;
         }
-        let above_status_bar = self
-            .viewport_geometry()
-            .is_none_or(|(_, height, line_height, _)| y < height - line_height);
-        self.is_over_secondary_resize_handle(x, y)
-            || ((x - self.sidebar_width_px()).abs() <= 4.0 && above_status_bar)
+        self.is_over_secondary_resize_handle(x, y) || (x - self.sidebar_width_px()).abs() <= 4.0
     }
 
     /// Whether `(x, y)` is on a border that resizes the panel or the Graph from top to bottom.

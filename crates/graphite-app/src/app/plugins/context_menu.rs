@@ -108,7 +108,7 @@ impl App {
         self.focus_plugins();
         self.plugins.editing = false;
         self.dismiss_plugin_menu();
-        self.open_plugin_context_menu(index, (mx, my), (window_width, window_height), lh, cw)
+        self.open_plugin_context_menu(index, (mx, my), (window_width, window_height), cw)
     }
 
     pub(super) fn open_plugin_context_menu(
@@ -116,7 +116,6 @@ impl App {
         index: usize,
         anchor: (f32, f32),
         window: (f32, f32),
-        lh: f32,
         cw: f32,
     ) -> bool {
         let (target, rows) = match self.plugins.tab {
@@ -240,11 +239,8 @@ impl App {
             })
             .fold(MIN_MENU_WIDTH, f32::max);
         let height = menu_height(&rows);
-        let bottom_inset = if self.view_preferences.status_bar_visible && !self.zen_mode {
-            lh
-        } else {
-            0.0
-        };
+        // The status bar is native chrome below the surface: menus may reach its edge.
+        let bottom_inset = 0.0;
         let (x, y) = place_context_menu(anchor, (width, height), window, bottom_inset);
         let selected = first_selectable(&rows);
         self.plugins.context_menu = Some(PluginContextMenu {
@@ -351,7 +347,7 @@ mod tests {
         app.plugins.tab = PluginsTab::Installed;
         app.plugins.installed = vec![sample_vsix("google.google-antigravity", false, None)];
 
-        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 18.0, 8.0));
+        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 8.0));
         let menu = app.plugins.context_menu.as_ref().expect("menu opened");
         let actions: Vec<PluginContextAction> = menu
             .rows
@@ -386,7 +382,7 @@ mod tests {
             Some("1.0.0"),
         )];
 
-        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 18.0, 8.0));
+        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 8.0));
         let menu = app.plugins.context_menu.as_ref().expect("menu opened");
         let actions: Vec<PluginContextAction> = menu
             .rows
@@ -418,7 +414,7 @@ mod tests {
         app.plugins.tab = PluginsTab::Installed;
         app.plugins.installed = vec![sample_vsix("google.google-antigravity", false, None)];
 
-        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 18.0, 8.0));
+        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 8.0));
         // Enable is the first row.
         app.plugin_context_menu_activate(0);
         assert!(app.plugins.context_menu.is_none());

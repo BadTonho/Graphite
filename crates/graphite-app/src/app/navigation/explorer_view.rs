@@ -233,7 +233,7 @@ impl App {
         }
 
         let list_top = lh * 1.5;
-        let list_height = (height - lh - list_top).max(0.0);
+        let list_height = (height - list_top).max(0.0);
         let visible = ((list_height / lh).floor() as usize).max(1);
         let total = rows.len();
         let thumb = (total > visible && list_height > 0.0).then(|| {
@@ -318,7 +318,7 @@ impl App {
         key: Option<ExplorerRowKey>,
         anchor: (f32, f32),
     ) {
-        let Some((width, height, lh, cw)) = self.viewport_geometry() else {
+        let Some((width, height, _, cw)) = self.viewport_geometry() else {
             return;
         };
         let target = match key {
@@ -330,7 +330,7 @@ impl App {
         .unwrap_or_else(|| self.tree.root().to_path_buf());
         self.explorer_select(target.clone());
         self.terminal_toolbar_menu = None;
-        self.open_explorer_context_menu(target, anchor, (width, height), lh, cw);
+        self.open_explorer_context_menu(target, anchor, (width, height), cw);
     }
 }
 

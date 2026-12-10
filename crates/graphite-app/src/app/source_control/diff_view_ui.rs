@@ -181,18 +181,9 @@ impl App {
             } else {
                 self.editor_column(width)
             };
-            return (
-                left,
-                top,
-                (right - left).max(0.0),
-                (height - line_height - top).max(0.0),
-            );
+            return (left, top, (right - left).max(0.0), (height - top).max(0.0));
         }
-        let bottom = if self.view_preferences.status_bar_visible && !self.zen_mode {
-            (height - line_height).max(top)
-        } else {
-            height
-        };
+        let bottom = height.max(top);
         let (mut left, mut right) = (self.activity_bar_width_px(), width);
         if self.view_preferences.primary_sidebar_visible && !self.zen_mode {
             let (sidebar_left, sidebar_width) = self.primary_sidebar_bounds(width);
@@ -750,13 +741,15 @@ mod tests {
     }
 
     #[test]
-    fn the_area_leaves_the_menu_bar_activity_bar_and_status_bar_free() {
+    fn the_area_leaves_the_menu_bar_and_activity_bar_free_and_reaches_the_bottom() {
         let dir = TempDir::new();
         let app = App::new_with_options(dir.path().to_path_buf(), None, true);
         let (x, y, w, h) = app.diff_area(1200.0, 800.0, 20.0);
         assert!(x >= app.activity_bar_width_px());
         assert!(y >= app.top_menu_height());
-        assert!(x + w <= 1200.0 && y + h <= 800.0 - 20.0 + 0.01);
+        // The status bar is native chrome below the surface: the view reaches the surface's end.
+        assert!(x + w <= 1200.0);
+        assert!((y + h - 800.0).abs() < 0.01, "{}", y + h);
     }
 
     #[test]

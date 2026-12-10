@@ -118,9 +118,6 @@ impl App {
                 );
             }
         }
-        if self.zen_mode {
-            r.draw_rect(0.0, h - lh, w, lh, rgb(Theme::color(Theme::BG, 0xffffff)));
-        }
         if !self.zen_mode {
             self.draw_secondary_sidebar(r, w, h, lh, cw);
             self.draw_phase4_overlays(r, w, h, lh);

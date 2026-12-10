@@ -157,7 +157,6 @@ mod tests {
             dir.path().join("src"),
             (120.0, 90.0),
             (1000.0, 700.0),
-            18.0,
             8.0,
         );
         sync(app, chrome);
