@@ -64,3 +64,5 @@
 - In narrow windows the title bar's search field no longer covers the layout buttons: it moves left of them, and hides when there is no room for it. The menus always keep room for their "More" button.
 - Changing the theme recolors the side bar, the panel, pickers and the other parts around the editor at once; before, some kept the previous theme's background until they were redrawn for another reason, showing dark text on a dark side bar.
 - In the built-in light palette, the first level of bracket colors is darker, so brackets stay readable on the current line's highlight.
+- Screen readers again read the title bar's and the status bar's buttons as buttons with their names, such as Go back, Toggle Panel, Minimize and the line ending; Tab stops at them and Enter or Space press them.
+- A click on the title bar or the status bar, such as on a layout button or the line ending, no longer takes the keyboard away from the editor.

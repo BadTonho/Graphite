@@ -22,6 +22,7 @@ pub(crate) mod painted;
 pub(crate) mod panel;
 #[cfg(test)]
 mod perf_audit;
+pub(crate) mod pressable;
 pub(crate) mod quick_input;
 pub(crate) mod scm;
 pub(crate) mod search;

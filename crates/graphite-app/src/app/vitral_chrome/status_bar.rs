@@ -3,6 +3,7 @@
 //! segment runs what a click on it does in Graphite's own status bar.
 
 use super::look::palette;
+use super::pressable::Pressable;
 use super::{run_app_action, ChromeState};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -26,11 +27,15 @@ pub(crate) fn build_status_bar(
         for (segment, label) in segments.get() {
             let (app, chrome) = (Rc::clone(&app), chrome.clone());
             parts.push(text(SEGMENT_GAP).color(Color::WHITE));
-            parts.push(text(label).color(Color::WHITE).on_click(move |_| {
-                run_app_action(&app, &chrome, surface, |app| {
-                    app.run_status_segment(segment)
-                });
-            }));
+            parts.push(
+                text(label.clone())
+                    .color(Color::WHITE)
+                    .pressable(label, move || {
+                        run_app_action(&app, &chrome, surface, |app| {
+                            app.run_status_segment(segment)
+                        });
+                    }),
+            );
         }
         row(parts)
             .align_items(Align::Center)
@@ -44,4 +49,6 @@ pub(crate) fn build_status_bar(
         .width(Length::Percent(1.0))
         .height(move || Length::Px(line_height.get()))
         .background(palette::status)
+        // A click on the status bar leaves the keys with the editor.
+        .focus_on_click(false)
 }

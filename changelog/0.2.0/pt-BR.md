@@ -64,3 +64,5 @@
 - Em janelas estreitas, o campo de busca da barra de título não cobre mais os botões de layout: ele vai para a esquerda deles e some quando não há espaço. Os menus sempre guardam espaço para o botão "More".
 - Trocar de tema recolore na hora a barra lateral, o painel, os seletores e as demais partes em volta do editor; antes, algumas mantinham o fundo do tema anterior até serem redesenhadas por outro motivo, mostrando texto escuro numa barra lateral escura.
 - Na paleta clara embutida, o primeiro nível de cores dos colchetes ficou mais escuro, para os colchetes continuarem legíveis sobre o destaque da linha atual.
+- Leitores de tela voltam a ler os botões da barra de título e da barra de status como botões com seus nomes, como Voltar, Alternar painel, Minimizar e o fim de linha; o Tab para neles e Enter ou Espaço os pressionam.
+- Um clique na barra de título ou na barra de status, como num botão de layout ou no fim de linha, não tira mais o teclado do editor.
