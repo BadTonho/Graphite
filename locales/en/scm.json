@@ -1,6 +1,6 @@
 {
   "scm.branch.prompt": "Checkout branch (Enter / Esc)",
-  "scm.branch.select_hint": "Select a branch (remote ones become tracking branches); checkout requires a clean worktree",
+  "scm.branch.select_hint": "Select a branch to switch to. Remote branches become local tracking branches.",
   "scm.checkout.failed": "Checkout failed: {error}",
   "scm.checkout.success": "Checked out {branch}",
   "scm.checkout.unsaved": "Checkout refused because an open document has unsaved changes",
@@ -27,7 +27,6 @@
   "scm.error.bare_revert": "Bare repositories cannot revert worktree files",
   "scm.error.bare_stage": "Bare repositories cannot stage worktree files",
   "scm.error.cannot_read": "Cannot read {path}: {error}",
-  "scm.error.checkout_dirty": "Checkout refused because the worktree or index has changes; stage or save them first",
   "scm.error.checkout_failed": "Git checkout failed with {status}",
   "scm.error.checkout_start": "Cannot start Git checkout: {error}",
   "scm.error.compare_head": "Cannot compare with HEAD: {error}",

@@ -944,6 +944,13 @@ impl App {
                     return;
                 }
                 let result = crate::scm::checkout_branch(&root, &branch, &translator);
+                if result.is_err() {
+                    error_log::record(
+                        error_log::ErrorSeverity::Medium,
+                        "scm.checkout",
+                        "Git could not switch branches.",
+                    );
+                }
                 let outcome = result
                     .as_ref()
                     .map(|_| serde_json::Value::Null)

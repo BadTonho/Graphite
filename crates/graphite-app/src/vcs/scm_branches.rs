@@ -1029,6 +1029,50 @@ mod tests {
         assert!(crate::scm::checkout_branch(clone.path(), "origin/feature", &translator).is_err());
     }
 
+    #[test]
+    fn switching_branches_refuses_to_overwrite_local_changes() {
+        let dir = repository();
+        let root = dir.path();
+        sh(root, &["switch", "-c", "topic"]);
+        write(root, "file.txt", "topic\n");
+        commit(root, "modify file");
+        sh(root, &["switch", "main"]);
+        write(root, "file.txt", "local edit\n");
+        sh(root, &["add", "file.txt"]);
+
+        let translator = graphite_i18n::Translator::english();
+        let error = crate::scm::checkout_branch(root, "topic", &translator).unwrap_err();
+        assert!(error.contains("file.txt"), "{error}");
+        assert_eq!(current_branch(root), "main");
+        assert_eq!(sh(root, &["show", ":file.txt"]), "local edit");
+        assert_eq!(
+            fs::read_to_string(root.join("file.txt")).unwrap(),
+            "local edit\n"
+        );
+    }
+
+    #[test]
+    fn switching_branches_refuses_to_overwrite_ignored_files() {
+        let dir = repository();
+        let root = dir.path();
+        sh(root, &["switch", "-c", "topic"]);
+        write(root, "local.txt", "tracked on topic\n");
+        commit(root, "track local.txt");
+        sh(root, &["switch", "main"]);
+        fs::write(root.join(".git/info/exclude"), "local.txt\n").unwrap();
+        write(root, "local.txt", "ignored on main\n");
+        assert!(crate::scm::snapshot(root).files.is_empty());
+
+        let translator = graphite_i18n::Translator::english();
+        let error = crate::scm::checkout_branch(root, "topic", &translator).unwrap_err();
+        assert!(error.contains("local.txt"), "{error}");
+        assert_eq!(current_branch(root), "main");
+        assert_eq!(
+            fs::read_to_string(root.join("local.txt")).unwrap(),
+            "ignored on main\n"
+        );
+    }
+
     /// `main` has `base`; `work` adds commits a, b, c, d (each writing its own file).
     fn four_commits() -> crate::test_support::TempDir {
         let dir = repository();

@@ -333,9 +333,6 @@ pub(crate) fn checkout_branch(
     translator: &Translator,
 ) -> Result<(), String> {
     let snapshot = snapshot_inner(root)?;
-    if !snapshot.files.is_empty() {
-        return Err(translator.text("scm.error.checkout_dirty").into());
-    }
     let local = snapshot
         .branches
         .iter()
@@ -347,11 +344,11 @@ pub(crate) fn checkout_branch(
     if !local && !remote {
         return Err(translator.format("scm.error.unknown_branch", &[("branch", &branch)]));
     }
-    // A remote-tracking branch such as `origin/feature` becomes a local branch that tracks it.
+    // Git carries compatible changes across, and the switch must also protect ignored files.
     let arguments: &[&str] = if local {
-        &["switch", "--", branch]
+        &["switch", "--no-overwrite-ignore", "--", branch]
     } else {
-        &["switch", "--track", "--", branch]
+        &["switch", "--no-overwrite-ignore", "--track", "--", branch]
     };
     let output = std::process::Command::new("git")
         .hide_console()
@@ -1224,8 +1221,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_omits_gitignored_files_and_checkout_refuses_dirty_worktrees() {
-        let (dir, file) = repo();
+    fn snapshot_omits_gitignored_files() {
+        let (dir, _) = repo();
         fs::write(dir.path().join(".gitignore"), "ignored.txt\n").unwrap();
         fs::write(dir.path().join("ignored.txt"), "secret local content\n").unwrap();
         let snapshot = snapshot(dir.path());
@@ -1233,9 +1230,6 @@ mod tests {
             .files
             .iter()
             .any(|item| item.path == *"ignored.txt"));
-        let error = checkout_branch(dir.path(), "main", &translator()).unwrap_err();
-        assert!(error.contains("worktree"));
-        assert_eq!(fs::read_to_string(file).unwrap(), "one\n");
     }
 
     #[test]

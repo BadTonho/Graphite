@@ -340,7 +340,7 @@ impl App {
         } else if self.go_picker.is_some() {
             self.accept_go_picker();
         } else if self.branch_picker {
-            self.confirm_branch_picker();
+            self.run_ui_command("graphite.scm.checkout");
         } else if self.quick_open.is_some() {
             self.execute_quick_open_command("quickOpen.accept");
         }

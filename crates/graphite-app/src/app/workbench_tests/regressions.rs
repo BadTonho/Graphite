@@ -149,6 +149,78 @@ fn cancelling_the_primary_sidebar_drag_releases_the_pointer() {
     assert_eq!(workbench.app.borrow().sidebar_width_px(), original - 80.0);
 }
 
+#[test]
+fn the_source_control_branch_selector_preserves_local_changes() {
+    let mut workbench = Workbench::new();
+    let root = workbench.root();
+    crate::test_support::init_git_repo(&root);
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{:?}: {}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["symbolic-ref", "HEAD", "refs/heads/workbench-base"]);
+    git(&["add", "."]);
+    git(&["-c", "commit.gpgsign=false", "commit", "-m", "initial"]);
+    git(&["switch", "-c", "workbench-topic"]);
+    std::fs::write(root.join("topic.txt"), "committed on the topic branch\n").unwrap();
+    git(&["add", "topic.txt"]);
+    git(&["-c", "commit.gpgsign=false", "commit", "-m", "topic"]);
+    git(&["switch", "workbench-base"]);
+    std::fs::write(root.join("README.md"), "staged edit\n").unwrap();
+    git(&["add", "README.md"]);
+    std::fs::write(root.join("README.md"), "unstaged edit\n").unwrap();
+    std::fs::write(root.join("draft.txt"), "untracked draft\n").unwrap();
+    workbench
+        .app
+        .borrow_mut()
+        .accept_scm_snapshot(crate::scm::snapshot(&root));
+    workbench.run("workbench.view.scm");
+
+    let (x, y) = {
+        let app = workbench.app.borrow();
+        let (width, height, line_height, cell_width) = workbench.metrics();
+        let arrow = app
+            .scm_sidebar_layout_for(height, line_height, cell_width)
+            .branch_picker;
+        (
+            app.sidebar_translation(width) + arrow.x + arrow.width * 0.5,
+            app.activity_bar_vertical_offset() + arrow.y + arrow.height * 0.5,
+        )
+    };
+    let arrow = workbench.surface_point(x, y);
+    workbench.click(arrow);
+    assert!(workbench.app.borrow().branch_picker);
+    workbench.click_text("workbench-topic");
+    assert!(
+        workbench.frame_until(Duration::from_secs(5), |workbench| {
+            workbench.app.borrow().scm.snapshot.branch.as_deref() == Some("workbench-topic")
+        }),
+        "{}",
+        workbench.app.borrow().status
+    );
+    assert_eq!(git(&["branch", "--show-current"]), "workbench-topic");
+    assert_eq!(git(&["show", ":README.md"]), "staged edit");
+    assert_eq!(
+        std::fs::read_to_string(root.join("README.md")).unwrap(),
+        "unstaged edit\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("draft.txt")).unwrap(),
+        "untracked draft\n"
+    );
+    assert!(root.join("topic.txt").is_file());
+}
+
 /// "The pointer turns into a resize arrow over the borders of the side bars, the panel and the
 /// Source Control Graph, and keeps it while dragging."
 #[test]
