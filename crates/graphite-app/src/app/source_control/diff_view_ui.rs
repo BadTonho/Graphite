@@ -65,6 +65,69 @@ fn review_buttons(area: Rect, lh: f32, cw: f32, apply: &str, discard: &str) -> (
 }
 
 impl App {
+    /// The buttons of the diff view and its text, for the native chrome.
+    pub(crate) fn diff_regions(
+        &self,
+        sink: &mut crate::app::window::surface_regions::RegionSink,
+        width: f32,
+        height: f32,
+        lh: f32,
+        cw: f32,
+    ) {
+        use crate::app::window::surface_regions::SurfaceRole;
+        let Some(diff) = &self.diff_view else {
+            return;
+        };
+        let area = self.diff_area(width, height, lh);
+        if area.2 <= 0.0 || area.3 <= 0.0 {
+            return;
+        }
+        let label = self.diff_layout_label();
+        let (close, layout) = diff_header_buttons(area, lh, cw, label.chars().count());
+        sink.add(layout, SurfaceRole::Button, label.to_owned());
+        sink.add(
+            close,
+            SurfaceRole::Button,
+            self.t("scm.diff.close").to_owned(),
+        );
+        if self.chat_review_open() {
+            let labels = [self.t("chat.review.apply"), self.t("chat.review.discard")];
+            let (apply, discard) = review_buttons(area, lh, cw, labels[0], labels[1]);
+            sink.add(apply, SurfaceRole::Button, labels[0].to_owned());
+            sink.add(discard, SurfaceRole::Button, labels[1].to_owned());
+        }
+        if let Some(rect) = self
+            .ai_hunk_button(area, lh)
+            .filter(|_| self.can_open_review_hunk())
+        {
+            sink.add(
+                rect,
+                SurfaceRole::Button,
+                self.t("command.graphite.diff.openHunkInEditor").to_owned(),
+            );
+        }
+        let model = self.diff_model();
+        let rows_top = self.diff_titles_y(area, lh) + lh * 1.2;
+        let text = if model.has_changes() {
+            self.tf(
+                "scm.diff.summary",
+                &[("added", &model.added), ("removed", &model.removed)],
+            )
+        } else {
+            self.t("scm.diff.no_changes").to_owned()
+        };
+        sink.add(
+            (
+                area.0,
+                rows_top,
+                area.2,
+                (area.1 + area.3 - rows_top).max(0.0),
+            ),
+            SurfaceRole::Content { text },
+            diff.title.clone(),
+        );
+    }
+
     fn ai_hunk_button(&self, area: Rect, lh: f32) -> Option<Rect> {
         (self.ai_mode.is_some() && self.chat_review_open()).then(|| {
             let header = diff_header_height(lh);
@@ -118,18 +181,9 @@ impl App {
             } else {
                 self.editor_column(width)
             };
-            return (
-                left,
-                top,
-                (right - left).max(0.0),
-                (height - line_height - top).max(0.0),
-            );
+            return (left, top, (right - left).max(0.0), (height - top).max(0.0));
         }
-        let bottom = if self.view_preferences.status_bar_visible && !self.zen_mode {
-            (height - line_height).max(top)
-        } else {
-            height
-        };
+        let bottom = height.max(top);
         let (mut left, mut right) = (self.activity_bar_width_px(), width);
         if self.view_preferences.primary_sidebar_visible && !self.zen_mode {
             let (sidebar_left, sidebar_width) = self.primary_sidebar_bounds(width);
@@ -687,13 +741,15 @@ mod tests {
     }
 
     #[test]
-    fn the_area_leaves_the_menu_bar_activity_bar_and_status_bar_free() {
+    fn the_area_leaves_the_menu_bar_and_activity_bar_free_and_reaches_the_bottom() {
         let dir = TempDir::new();
         let app = App::new_with_options(dir.path().to_path_buf(), None, true);
         let (x, y, w, h) = app.diff_area(1200.0, 800.0, 20.0);
         assert!(x >= app.activity_bar_width_px());
         assert!(y >= app.top_menu_height());
-        assert!(x + w <= 1200.0 && y + h <= 800.0 - 20.0 + 0.01);
+        // The status bar is native chrome below the surface: the view reaches the surface's end.
+        assert!(x + w <= 1200.0);
+        assert!((y + h - 800.0).abs() < 0.01, "{}", y + h);
     }
 
     #[test]
@@ -715,9 +771,11 @@ mod tests {
         let dir = TempDir::new();
         let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
         app.diff_view = Some(view("a", "b"));
-        // The menu bar (top) and the status bar (bottom) belong to the rest of the window.
-        assert!(!app.click_diff_view(300.0, 2.0, 1200.0, 800.0, 20.0, 8.0));
-        assert!(!app.click_diff_view(300.0, 795.0, 1200.0, 800.0, 20.0, 8.0));
+        // The activity bar and the primary side bar, left of the area, belong to the rest of
+        // the window.
+        let (x, y, _, h) = app.diff_area(1200.0, 800.0, 20.0);
+        assert!(x > 2.0);
+        assert!(!app.click_diff_view(2.0, y + h * 0.5, 1200.0, 800.0, 20.0, 8.0));
         assert!(app.diff_view.is_some());
     }
 

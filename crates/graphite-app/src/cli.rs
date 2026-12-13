@@ -58,9 +58,7 @@ fn send_to_socket(
     }
 }
 
-pub(crate) fn start_ipc_server(
-    proxy: winit::event_loop::EventLoopProxy<crate::UserEvent>,
-) -> std::io::Result<()> {
+pub(crate) fn start_ipc_server(proxy: crate::app::event_proxy::EventProxy) -> std::io::Result<()> {
     let name = socket_name()
         .to_ns_name::<GenericNamespaced>()
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;

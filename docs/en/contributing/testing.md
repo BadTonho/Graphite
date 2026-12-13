@@ -2,6 +2,8 @@
 
 The stage 5 suite consolidates document/view, command, service, host and asynchronous-save contracts. Its fixtures use temporary directories, owned mock data and local Rust processes without a GPU, network access, personal files or an installed language server. The full workspace also includes native-plugin and Emmet integration tests requiring Node.js 24+, plus local process/compiler/Git tests; install the prerequisites in [building](building.md). Code OSS/network and real-ipykernel tests are explicitly ignored by default.
 
+Tests of Graphite's whole window, with its native chrome and its surface together, are described in [workbench tests](workbench-tests.md).
+
 ## Running the suite
 
 Run from the repository root:
@@ -50,6 +52,16 @@ cargo bench -p graphite-workspace  # Quick Open with and without the file index,
 
 Cases marked "(before)" run the approach the editor used earlier, so each run shows the gain on the same machine. The workspace benchmark generates 2,000 files in the system temporary folder and removes them. Typing benchmarks cover both an edit that keeps the code valid and one that leaves a syntax error, since highlighting re-checks everything after the edit while the code has an error. Times depend on the machine; compare runs made on the same one.
 
+The work Graphite does around each event under the Vitral runtime is measured by an audit kept with the tests and skipped by default:
+
+```sh
+cargo test -p graphite-app --release -- --ignored perf_audit --nocapture --test-threads=1
+```
+
+It prints the median and the slowest of many runs for typing a character and turning the wheel in a 100,000-line file, bringing the chrome up to date with and without changes, building the models the chrome and screen readers read, and opening a workspace of 2,000 files. It runs without a window, so it does not include drawing on the GPU.
+
+The budgets in `workbench_tests::performance` run with every `cargo test`, in debug builds, so they catch regressions without a separate run; see [workbench tests](workbench-tests.md).
+
 ## Measuring code coverage
 
 With `cargo-llvm-cov` and the matching Rust `llvm-tools-preview` component available, run `cargo llvm-cov --workspace --locked --html --output-dir target/graphite-coverage`. Open `target/graphite-coverage/html/index.html` to see which lines ran and inspect gaps per file. Coverage depends on the operating system and the scenarios executed, including which optional tests ran.
@@ -79,6 +91,24 @@ Names below identify native test modules or individual regression tests; existin
 | Save All partial failure | `save_all_keeps_successful_file_and_dirty_untitled_after_partial_failure` verifies successful writes stay confirmed and untitled views remain dirty/open |
 | Pending close, workspace decisions, discard and CLI --wait | `saving::lifecycle_tests`; command decision tests |
 | Real host crash, cleanup, restart and surviving editor/LSP | `graphite-extension-host/tests/process.rs`; `lsp::command_tests::real_host_crash_cleans_resources_but_editor_and_lsp_continue_then_restart`; save-host crash tests |
+
+## Property tests of the text buffer
+
+`crates/graphite-text/tests/properties.rs` checks properties on generated input with [proptest](https://docs.rs/proptest): documents with mixed line endings, wide characters and emoji, and sequences of up to 40 edits with one or many cursors (typing, deleting, moving, selecting, moving, duplicating, sorting and reversing lines, indenting, changing case and pasting). For every input:
+
+- the selections stay inside the document after each edit;
+- undoing walks back through every text the edits made, one undo per edit, to the original and a clean buffer, and redoing walks forward again;
+- a transaction of random replacements gives the same text as applying them to a plain string, and one undo restores it;
+- `map_position` keeps unchanged text under the mapped positions and never moves backwards;
+- a matched bracket matches back;
+- saving and opening a file gives back the same text;
+- changing case keeps every letter and digit.
+
+Each property runs 256 cases. A failure is shrunk to a small input and its seed is saved in `properties.proptest-regressions`, which is committed so every later run tries it first. Set `PROPTEST_CASES` for longer runs by hand:
+
+```sh
+PROPTEST_CASES=20000 cargo test -p graphite-text --test properties
+```
 
 ## Determinism and failure assertions
 

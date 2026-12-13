@@ -358,9 +358,6 @@ impl App {
                 "Could not prepare automatic extension updates.",
             ),
         }
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     fn download_plugin_update(&mut self, candidate: Candidate) {

@@ -115,6 +115,56 @@ impl CardRect {
     }
 }
 
+/// The Source Control hover card under the pointer, as the native chrome shows it. Positions
+/// are logical pixels of the workbench area.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ScmTipView {
+    /// The label of the icon button under the pointer.
+    Button { label: String, x: f32, y: f32 },
+    /// The details of the Graph commit under the pointer.
+    Commit(Box<CommitCardView>),
+}
+
+/// The details of a Graph commit, with links to copy its hash and open it on GitHub.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CommitCardView {
+    pub commit_index: usize,
+    pub author: String,
+    pub initials: String,
+    pub badge_color: u32,
+    /// When the commit was made, such as `, 3 days ago`; empty when unknown.
+    pub when: String,
+    pub subject_lines: Vec<String>,
+    pub files: Option<String>,
+    pub insertions: Option<String>,
+    pub deletions: Option<String>,
+    /// Each reference's name, background and text color.
+    pub refs: Vec<(String, u32, u32)>,
+    pub copy_label: String,
+    /// The label of the GitHub link, when the repository is on GitHub.
+    pub open_github_label: Option<String>,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+}
+
+/// What a commit hover card shows, how big it is and where, in the surface's physical pixels.
+struct CommitCardLayout {
+    header_author: String,
+    header_when: String,
+    subject_lines: Vec<String>,
+    files_text: Option<String>,
+    ins_text: Option<String>,
+    del_text: Option<String>,
+    github_url: Option<String>,
+    open_github_label: String,
+    copy_label: String,
+    box_width: f32,
+    box_height: f32,
+    x: f32,
+    y: f32,
+}
+
 /// Active commit hover card bounds and footer action hitboxes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CommitHoverCard {
@@ -234,43 +284,140 @@ impl App {
         })
     }
 
-    /// Handles a left click on the active commit hover card's footer actions.
-    pub(crate) fn handle_commit_hover_click(&mut self, x: f32, y: f32) -> bool {
+    /// Copies the full hash of the commit whose hover card is shown.
+    pub(crate) fn copy_hovered_commit_sha(&mut self) {
         let Some(card) = self.scm.hover_card.borrow().clone() else {
-            return false;
+            return;
         };
-        if card.copy_sha_rect.contains(x, y) {
-            use crate::app::clipboard::{ClipboardAccess, SystemClipboard};
-            let mut clipboard = SystemClipboard;
-            let _ = clipboard.set_text(&card.hash);
-            self.status = self.tf("scm.tip.commit.copied_sha", &[("hash", &card.short_hash)]);
-            return true;
-        }
-        if card
-            .open_github_rect
-            .is_some_and(|rect| rect.contains(x, y))
-        {
-            if let Some(url) = card.github_url {
-                crate::app::plugins::drawing::open_external_https(&url);
-            }
-            return true;
-        }
-        card.bounds.contains(x, y)
+        use crate::app::clipboard::{ClipboardAccess, SystemClipboard};
+        let mut clipboard = SystemClipboard;
+        let _ = clipboard.set_text(&card.hash);
+        self.status = self.tf("scm.tip.commit.copied_sha", &[("hash", &card.short_hash)]);
     }
 
-    /// Whether the tip under `(x, y)` differs from the one under `(px, py)`, so the card has to be
-    /// redrawn when the pointer moves between two buttons.
-    pub(crate) fn scm_tip_changed(
-        &self,
-        (x, y): (f32, f32),
-        (px, py): (f32, f32),
-        window: (f32, f32),
-        lh: f32,
-        cw: f32,
-    ) -> bool {
-        self.scm.visible
-            && (self.scm_tip_at(x, y, window, lh, cw) != self.scm_tip_at(px, py, window, lh, cw)
-                || self.commit_hover_link_at(x, y) != self.commit_hover_link_at(px, py))
+    /// Opens the commit whose hover card is shown on GitHub, in the browser.
+    pub(crate) fn open_hovered_commit_on_github(&mut self) {
+        let url = self
+            .scm
+            .hover_card
+            .borrow()
+            .as_ref()
+            .and_then(|card| card.github_url.clone());
+        if let Some(url) = url {
+            crate::app::plugins::drawing::open_external_https(&url);
+        }
+    }
+
+    /// Whether a menu, a confirmation or a drag hides the hover cards.
+    fn scm_tips_suppressed(&self) -> bool {
+        self.scm.graph_menu.is_some()
+            || self.scm.more_menu.is_some()
+            || self.scm.confirm.is_some()
+            || self.explorer_context_menu.is_some()
+            || self.scm.graph_resize_dragging
+    }
+
+    /// Where a box of `size` goes beside the pointer at `(mx, my)` in a `width` by `height`
+    /// surface: below and to the right, or on the other side when it does not fit.
+    fn button_tip_origin(
+        (mx, my): (f32, f32),
+        (box_width, box_height): (f32, f32),
+        (width, height): (f32, f32),
+    ) -> (f32, f32) {
+        let x = if mx + 14.0 + box_width <= width - 4.0 {
+            mx + 14.0
+        } else {
+            (mx - box_width - 6.0).max(4.0)
+        };
+        let y = if my + 18.0 + box_height <= height - 4.0 {
+            my + 18.0
+        } else {
+            (my - box_height - 6.0).max(4.0)
+        };
+        (x, y)
+    }
+
+    /// The hover card under the pointer, for the native chrome. Keeps the card the pointer is
+    /// over, as Graphite's own drawing does.
+    pub(crate) fn scm_tip_view(&self) -> Option<ScmTipView> {
+        let tip = self.scm_tip_view_inner();
+        if !matches!(tip, Some(ScmTipView::Commit(_))) {
+            *self.scm.hover_card.borrow_mut() = None;
+        }
+        tip
+    }
+
+    fn scm_tip_view_inner(&self) -> Option<ScmTipView> {
+        if self.scm_tips_suppressed() {
+            return None;
+        }
+        let (width, height, lh, cw) = self.viewport_geometry()?;
+        let cw = cw.max(4.0);
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let mouse = (self.mouse.x, self.mouse.y);
+        match self.scm_tip_at(mouse.0, mouse.1, (width, height), lh, cw)? {
+            Tip::Button(key) => {
+                let label = self.t(key).to_owned();
+                let box_width =
+                    ((label.chars().count() as f32 * cw) + 20.0).min((width - 16.0).max(60.0));
+                let (x, y) =
+                    Self::button_tip_origin(mouse, (box_width, lh + 12.0), (width, height));
+                Some(ScmTipView::Button {
+                    label,
+                    x: x / scale,
+                    y: y / scale,
+                })
+            }
+            Tip::Commit(index) => {
+                let commit = &self.scm.graph_rows.get(index)?.commit;
+                let layout =
+                    self.commit_card_layout(index, commit, (width, height), (lh, cw), mouse);
+                let origin = CardRect {
+                    x: layout.x,
+                    y: layout.y,
+                    width: 0.0,
+                    height: 0.0,
+                };
+                *self.scm.hover_card.borrow_mut() = Some(CommitHoverCard {
+                    commit_index: index,
+                    hash: commit.hash.clone(),
+                    short_hash: commit.short_hash.clone(),
+                    github_url: layout.github_url.clone(),
+                    bounds: CardRect {
+                        x: layout.x,
+                        y: layout.y,
+                        width: layout.box_width,
+                        height: layout.box_height,
+                    },
+                    copy_sha_rect: origin,
+                    open_github_rect: None,
+                });
+                Some(ScmTipView::Commit(Box::new(CommitCardView {
+                    commit_index: index,
+                    initials: author_initials(&layout.header_author),
+                    badge_color: author_badge_color(&layout.header_author),
+                    author: layout.header_author,
+                    when: layout.header_when,
+                    subject_lines: layout.subject_lines,
+                    files: layout.files_text,
+                    insertions: layout.ins_text,
+                    deletions: layout.del_text,
+                    refs: commit
+                        .refs
+                        .iter()
+                        .map(|reference| {
+                            let (label, background, foreground) = ref_pill_style(reference);
+                            (label.to_owned(), background, foreground)
+                        })
+                        .collect(),
+                    copy_label: layout.copy_label,
+                    open_github_label: layout.github_url.map(|_| layout.open_github_label),
+                    x: layout.x / scale,
+                    y: layout.y / scale,
+                    width: layout.box_width / scale,
+                })))
+            }
+        }
     }
 
     fn cached_commit_stats(&self, hash: &str) -> Option<scm_graph::CommitDiffStats> {
@@ -295,74 +442,16 @@ impl App {
         resolved
     }
 
-    /// The hover card under the pointer.
-    pub(crate) fn draw_scm_tooltip(&self, renderer: &mut Renderer) {
-        if self.scm.graph_menu.is_some()
-            || self.scm.more_menu.is_some()
-            || self.scm.confirm.is_some()
-            || self.explorer_context_menu.is_some()
-            || self.scm.graph_resize_dragging
-        {
-            *self.scm.hover_card.borrow_mut() = None;
-            return;
-        }
-        let (width, height) = renderer.size();
-        let (cw, lh) = (renderer.char_width().max(4.0), renderer.line_height());
-        let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
-        match self.scm_tip_at(mx, my, (width, height), lh, cw) {
-            Some(Tip::Button(key)) => {
-                *self.scm.hover_card.borrow_mut() = None;
-                let line = self.t(key);
-                let box_width =
-                    ((line.chars().count() as f32 * cw) + 20.0).min((width - 16.0).max(60.0));
-                let box_height = lh + 12.0;
-                let x = if mx + 14.0 + box_width <= width - 4.0 {
-                    mx + 14.0
-                } else {
-                    (mx - box_width - 6.0).max(4.0)
-                };
-                let y = if my + 18.0 + box_height <= height - 4.0 {
-                    my + 18.0
-                } else {
-                    (my - box_height - 6.0).max(4.0)
-                };
-                let border = rgb(Theme::color(Theme::DIM, 0x454545));
-                let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-                let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-                renderer.draw_rect(x, y, box_width, box_height, border);
-                renderer.draw_rect(x + 1.0, y + 1.0, box_width - 2.0, box_height - 2.0, bg);
-                let clipped = Self::help_menu_visible_label(line, cw, (box_width - 20.0).max(0.0));
-                renderer.draw_text(&clipped, x + 10.0, y + 6.0, text);
-            }
-            Some(Tip::Commit(index)) => {
-                let Some(row) = self.scm.graph_rows.get(index) else {
-                    *self.scm.hover_card.borrow_mut() = None;
-                    return;
-                };
-                self.draw_commit_hover_card(
-                    renderer,
-                    index,
-                    &row.commit,
-                    (width, height),
-                    (lh, cw),
-                    (mx, my),
-                );
-            }
-            None => {
-                *self.scm.hover_card.borrow_mut() = None;
-            }
-        }
-    }
-
-    fn draw_commit_hover_card(
+    /// What the hover card of `commit` shows, its size and where it goes, for the pointer at
+    /// `(mx, my)` in a `win_w` by `win_h` surface.
+    fn commit_card_layout(
         &self,
-        renderer: &mut Renderer,
         commit_index: usize,
         commit: &scm_graph::GraphCommit,
         (win_w, win_h): (f32, f32),
         (lh, cw): (f32, f32),
         (mx, my): (f32, f32),
-    ) {
+    ) -> CommitCardLayout {
         let pad_x = 12.0;
         let pad_y = 10.0;
         let max_card_w = (win_w - 24.0).clamp(260.0, 560.0);
@@ -382,7 +471,6 @@ impl App {
         } else {
             format!(", {when}")
         };
-        let avatar_w = 20.0;
         let header_chars = 3 + header_author.chars().count() + header_when.chars().count();
 
         let subject_lines = wrap_text(&commit.subject, max_inner_chars, 3);
@@ -416,7 +504,7 @@ impl App {
         let github_url = self
             .cached_github_base_url()
             .map(|base| scm_graph::commit_github_url(&base, &commit.hash));
-        let open_github_label = self.t("scm.tip.commit.open_github");
+        let open_github_label = self.t("scm.tip.commit.open_github").to_owned();
         let copy_label = format!("{} [copy]", commit.short_hash);
         let footer_chars = copy_label.chars().count()
             + github_url
@@ -519,147 +607,21 @@ impl App {
             };
             (x, y)
         });
-
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x1f1f1f));
-        let divider = rgb(Theme::color(Theme::DIM, 0x383838));
-        let text = rgb(Theme::color(Theme::TEXT, 0xd4d4d4));
-        let dim = rgb(Theme::color(Theme::DIM, 0x9e9e9e));
-        let link = rgb(0x4ea1ff);
-        let green = rgb(0x73c991);
-        let red = rgb(0xf48771);
-
-        renderer.draw_rect(x, y, box_width, box_height, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, box_width - 2.0, box_height - 2.0, bg);
-
-        let mut cy = y + pad_y;
-        let cx = x + pad_x;
-
-        // 1. Header: initials badge + author + relative time + date
-        let badge_bg = rgb(author_badge_color(&header_author));
-        let badge_y = cy + ((lh - avatar_w) * 0.5).max(0.0);
-        renderer.draw_rect(cx, badge_y, avatar_w, avatar_w.min(lh), badge_bg);
-        let initials = author_initials(&header_author);
-        let init_x = cx + ((avatar_w - initials.chars().count() as f32 * cw) * 0.5).max(1.0);
-        renderer.draw_text(&initials, init_x, cy, rgb(0xffffff));
-
-        let author_x = cx + avatar_w + 6.0;
-        let author_clipped =
-            Self::help_menu_visible_label(&header_author, cw, (inner_w - avatar_w - 6.0).max(0.0));
-        renderer.draw_text(&author_clipped, author_x, cy, link);
-        let when_x = author_x + author_clipped.chars().count() as f32 * cw;
-        let when_avail = (x + box_width - pad_x - when_x).max(0.0);
-        if !header_when.is_empty() && when_avail > cw * 2.0 {
-            let when_clipped = Self::help_menu_visible_label(&header_when, cw, when_avail);
-            renderer.draw_text(&when_clipped, when_x, cy, dim);
-        }
-        cy += lh + 4.0;
-
-        // 2. Commit subject
-        for line in &subject_lines {
-            let clipped = Self::help_menu_visible_label(line, cw, inner_w);
-            renderer.draw_text(&clipped, cx, cy, text);
-            cy += lh;
-        }
-
-        // 3. Divider + Stats + Ref pills
-        if stats.is_some() || pill_rows > 0 {
-            cy += 5.0;
-            renderer.draw_rect(x + 1.0, cy, box_width - 2.0, 1.0, divider);
-            cy += 6.0;
-
-            if let Some(files) = &files_text {
-                let mut sx = cx;
-                renderer.draw_text(files, sx, cy, text);
-                sx += files.chars().count() as f32 * cw;
-                for (part, color) in [(ins_text.as_deref(), green), (del_text.as_deref(), red)] {
-                    let Some(part) = part else { continue };
-                    let part_w = part.chars().count() as f32 * cw;
-                    if sx > cx && sx + 2.0 * cw + part_w > cx + inner_w {
-                        cy += lh;
-                        sx = cx;
-                    } else {
-                        renderer.draw_text(", ", sx, cy, dim);
-                        sx += 2.0 * cw;
-                    }
-                    let clipped =
-                        Self::help_menu_visible_label(part, cw, (cx + inner_w - sx).max(0.0));
-                    renderer.draw_text(&clipped, sx, cy, color);
-                    sx += clipped.chars().count() as f32 * cw;
-                }
-                cy += lh + 4.0;
-            }
-
-            if !commit.refs.is_empty() {
-                let mut px = cx;
-                for reference in &commit.refs {
-                    let (label, bg_hex, fg_hex) = ref_pill_style(reference);
-                    let pw = label.chars().count() as f32 * cw + 14.0;
-                    if px > cx && px + pw > cx + inner_w {
-                        px = cx;
-                        cy += pill_h + 4.0;
-                    }
-                    renderer.draw_rect(px, cy, pw, pill_h, rgb(bg_hex));
-                    renderer.draw_text(label, px + 7.0, cy + (pill_h - lh) * 0.5, rgb(fg_hex));
-                    px += pw + pill_gap;
-                }
-                cy += pill_h + 6.0;
-            }
-        }
-
-        // 4. Footer divider + interactive actions
-        cy += 5.0;
-        renderer.draw_rect(x + 1.0, cy, box_width - 2.0, 1.0, divider);
-        cy += 6.0;
-
-        let copy_w = copy_label.chars().count() as f32 * cw;
-        let copy_sha_rect = CardRect {
-            x: cx,
-            y: cy,
-            width: copy_w,
-            height: lh,
-        };
-        let copy_color = if copy_sha_rect.contains(mx, my) {
-            rgb(0x7cc0ff)
-        } else {
-            link
-        };
-        renderer.draw_text(&copy_label, cx, cy, copy_color);
-
-        let open_github_rect = github_url.as_ref().map(|_| {
-            let sep_x = cx + copy_w;
-            renderer.draw_text(" | ", sep_x, cy, dim);
-            let gh_x = sep_x + 3.0 * cw;
-            let gh_w = open_github_label.chars().count() as f32 * cw;
-            let rect = CardRect {
-                x: gh_x,
-                y: cy,
-                width: gh_w,
-                height: lh,
-            };
-            let gh_color = if rect.contains(mx, my) {
-                rgb(0x7cc0ff)
-            } else {
-                link
-            };
-            renderer.draw_text(open_github_label, gh_x, cy, gh_color);
-            rect
-        });
-
-        *self.scm.hover_card.borrow_mut() = Some(CommitHoverCard {
-            commit_index,
-            hash: commit.hash.clone(),
-            short_hash: commit.short_hash.clone(),
+        CommitCardLayout {
+            header_author,
+            header_when,
+            subject_lines,
+            files_text,
+            ins_text,
+            del_text,
             github_url,
-            bounds: CardRect {
-                x,
-                y,
-                width: box_width,
-                height: box_height,
-            },
-            copy_sha_rect,
-            open_github_rect,
-        });
+            open_github_label,
+            copy_label,
+            box_width,
+            box_height,
+            x,
+            y,
+        }
     }
 }
 
@@ -936,7 +898,5 @@ mod tests {
             app.scm_tip_at(150.0, 150.0, (1280.0, 720.0), 20.0, 9.0),
             Some(Tip::Commit(0))
         );
-        assert!(app.handle_commit_hover_click(120.0, 200.0));
-        assert!(app.status.contains("cdc385e"));
     }
 }

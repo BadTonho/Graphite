@@ -237,11 +237,7 @@ impl App {
         let available_editor_width = (editor_right - editor_left).max(0.0);
         let centered = self.centered_editor || self.zen_mode;
         let editor_width = if centered {
-            let cw = self
-                .gpu
-                .as_ref()
-                .map(|gpu| gpu.renderer.char_width())
-                .unwrap_or(8.0);
+            let cw = self.viewport_char_width().unwrap_or(8.0);
             (cw * 80.0 + self.gutter_width(cw)).min(available_editor_width)
         } else {
             available_editor_width
@@ -267,16 +263,8 @@ impl App {
             x,
             y: vertical_offset,
             width: editor_width.max(0.0),
-            height: (height
-                - panel
-                - if self.zen_mode || !self.view_preferences.status_bar_visible {
-                    0.0
-                } else {
-                    line_height
-                }
-                - vertical_offset
-                - bottom_offset)
-                .max(0.0),
+            // The status bar is native chrome below the surface, so it takes none of it.
+            height: (height - panel - vertical_offset - bottom_offset).max(0.0),
         })
     }
 
@@ -352,20 +340,13 @@ impl App {
                 x,
                 y,
                 width: panel_width,
-                height: (height
-                    - y
-                    - if self.view_preferences.status_bar_visible {
-                        line_height
-                    } else {
-                        0.0
-                    })
-                .max(0.0),
+                height: (height - y).max(0.0),
             };
         }
         if self.terminal_visible {
             let panel_height =
                 terminal_panel_height_with_delta(height, self.view_preferences.panel_height_delta);
-            let y = height - line_height - panel_height;
+            let y = height - panel_height;
             let available_x = column_left;
             let available_width = (column_right - column_left).max(0.0);
             let aligned_width = if self.view_preferences.panel_align_center

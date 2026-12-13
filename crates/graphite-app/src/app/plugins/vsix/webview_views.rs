@@ -387,10 +387,7 @@ impl App {
         {
             return Vec::new();
         }
-        let Some((width, height, lh)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (width, height, gpu.renderer.line_height())
-        }) else {
+        let Some((width, height, lh, _)) = self.viewport_geometry() else {
             return Vec::new();
         };
         let offset = self.activity_bar_vertical_offset();
@@ -557,7 +554,7 @@ impl App {
             }
         }
 
-        let Some(window) = self.gpu.as_ref().map(|gpu| gpu.window.clone()) else {
+        let Some(window) = self.webview_parent() else {
             return;
         };
         for (slot, bounds) in slots {

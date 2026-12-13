@@ -4,16 +4,18 @@
 // to the editor. Debug builds keep the console so `cargo run` shows the logs. Command line use
 // goes through the `code` launcher, which is a console program.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// Highlighting takes lists of row ranges; a list holding one range is the common case.
+#![allow(clippy::single_range_in_vec_init)]
 
 mod app;
 mod process_util;
-use app::accessibility::*;
 use app::command_center::CommandCenter;
 use app::drawing_helpers::*;
 use app::go_menu::GoPicker;
 use app::local_search::LocalSearch;
 use app::quick_open::QuickOpen;
 use app::theme::{Theme, DARK_THEME};
+use app::user_event::UserEvent;
 
 mod branding;
 mod cli;
@@ -23,6 +25,7 @@ use documents::{document, document_store, file_format};
 mod explorer;
 use explorer::{file_icons, file_nesting, icon_theme, tree};
 mod vcs;
+mod visual_themes;
 use vcs::{
     merge, multi_diff, scm, scm_branches, scm_changes, scm_commit, scm_discard, scm_ignore,
     scm_log, scm_refs, scm_remote, scm_stash,
@@ -40,20 +43,18 @@ mod notebook;
 #[cfg(test)]
 mod test_support;
 
-use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node,
-    NodeId, Role, Tree, TreeUpdate,
-};
 use graphite_render::{rgb, Color, Renderer};
-use graphite_syntax::{Class, IncrementalHighlighter, Language, Span, TextEdit};
+use graphite_syntax::{Class, Language, Span, TextEdit};
 use graphite_text::Buffer;
 use graphite_workspace::SearchResult;
 use graphite_workspace::Workspace;
 use lsp::{LspManager, LspUiEvent};
 use std::collections::HashMap;
+#[cfg(not(test))]
+use std::sync::RwLock;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    OnceLock, RwLock,
+    OnceLock,
 };
 use std::{
     path::{Path, PathBuf},
@@ -61,33 +62,15 @@ use std::{
 };
 use terminal::TerminalSession;
 use tree::FileTree;
-use winit::{
-    application::ApplicationHandler,
-    dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
-    window::{Window, WindowId},
-};
+use vitral::core::Point;
+use vitral::view::{Code, Key, Modifiers, NamedKey, ScrollDelta};
 
 const ACTIVITY_BAR_WIDTH: f32 = 48.0;
 #[cfg(test)]
 const SIDEBAR_WIDTH: f32 = ACTIVITY_BAR_WIDTH + 260.0;
 const PAD: f32 = 8.0;
 
-/// Cached highlight result for the currently open buffer revision.
-struct HighlightCache {
-    revision: u64,
-    /// Shared with the document's highlighter, which updates it in place on the next edit.
-    lines: std::sync::Arc<Vec<Vec<Span>>>,
-}
-
-struct Gpu {
-    window: Arc<Window>,
-    renderer: Renderer,
-    accessibility: accesskit_winit::Adapter,
-    accessibility_actions: Arc<std::sync::Mutex<Vec<ActionRequest>>>,
-}
+use documents::syntax_worker::{DocumentSyntax, HighlightCache};
 
 use graphite_core_api::DocumentId;
 
@@ -99,7 +82,12 @@ fn next_document_id() -> DocumentId {
 struct App {
     #[cfg(test)]
     _test_profile: Option<crate::test_support::TempDir>,
-    gpu: Option<Gpu>,
+    /// `(width, height, line_height, char_width)` of the workbench surface in physical pixels,
+    /// set by the Vitral host each time it draws.
+    viewport_metrics: Option<(f32, f32, f32, f32)>,
+    vitral_window: Option<vitral::view::WindowHandle>,
+    /// Where the embedded editor surface starts in the Vitral window, in logical pixels.
+    vitral_surface_origin: (f32, f32),
     tree: FileTree,
     documents: document_store::DocumentStore,
 
@@ -107,8 +95,8 @@ struct App {
     ai_mode: Option<app::workbench_mode::AiMode>,
     ai_review_return: Option<app::workbench_mode::ReviewReturn>,
     ai_terminal_layout: (bool, bool),
-    mouse: PhysicalPosition<f64>,
-    modifiers: ModifiersState,
+    mouse: Point,
+    modifiers: Modifiers,
     keymap: keybindings::Keymap,
     context_keys: app::context_keys::ContextKeyService,
     command_runtime: app::command_execution::CommandRuntime,
@@ -160,38 +148,23 @@ struct App {
     github_sign_in_pending: bool,
     /// Centered dialog with the code the user confirms on github.com.
     github_code_dialog: Option<app::github_dialog::GitHubCodeDialog>,
-    titlebar_pointer_down: Option<(f32, f32)>,
-    titlebar_drag_started: bool,
-    last_titlebar_click: Option<std::time::Instant>,
     activity_bar_preferences: config::ActivityBarPreferences,
-    activity_bar_menu: Option<app::activity_bar::ActivityBarMenu>,
     bar_drag: Option<app::bar_drag::BarDrag>,
-    settings_menu: Option<app::settings_menu::SettingsMenu>,
-    profile_menu: Option<app::profile_menu::ProfileMenu>,
     terminal_toolbar_menu: Option<app::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenu>,
     explorer_context_menu: Option<app::explorer_context_menu::ExplorerContextMenu>,
     view_preferences: config::ViewLayoutPreferences,
-    view_menu: Option<app::view_menu::ViewMenuState>,
-    workbench_menu: Option<app::menu_bar::WorkbenchMenu>,
-    workbench_menu_overflow: bool,
-    workbench_overflow_selection: usize,
+    /// Customize Layout asked for the title bar's layout menu, which the chrome then opens.
+    customize_menu_requested: std::cell::Cell<bool>,
     file_menu_selection: usize,
     file_menu_submenu: Option<app::file_menu::FileMenuSubmenu>,
     file_menu_nested: Option<app::file_menu::FileMenuSubmenu>,
     file_menu_nested_selection: usize,
-    edit_menu_selection: usize,
-    selection_menu_selection: usize,
-    go_menu_selection: usize,
     go_submenu: Option<app::go_menu::GoSubmenu>,
     go_submenu_selection: usize,
     go_picker: Option<GoPicker>,
     go_picker_generation: u64,
-    terminal_menu_selection: usize,
-    help_menu_selection: usize,
     help_modal: Option<app::help_menu::HelpModal>,
-    run_menu_selection: usize,
     run_breakpoint_submenu: bool,
-    run_breakpoint_selection: usize,
     run_breakpoint_prompt: Option<app::run_menu::BreakpointPrompt>,
     rename_prompt: Option<app::lsp_features::RenamePrompt>,
     lsp_peek_request: Option<u64>,
@@ -265,7 +238,7 @@ struct App {
     overtype_mode: bool,
     wrapping_indent: config::WrapIndent,
     read_only_patterns: Vec<String>,
-    event_proxy: Option<winit::event_loop::EventLoopProxy<UserEvent>>,
+    event_proxy: Option<crate::app::event_proxy::EventProxy>,
     lsp_manager: LspManager,
     json_schema_manager: Option<json_schema::JsonSchemaManager>,
     lsp_sender: std::sync::mpsc::Sender<LspUiEvent>,
@@ -390,6 +363,10 @@ struct App {
     graphite_detail_webview_target: Option<(u64, String)>,
     graphite_detail_webview_html: Option<String>,
     graphite_detail_webview_bounds: Option<[f64; 4]>,
+    /// Pages showing the HTML outputs of notebooks, by output.
+    notebook_output_pages: app::notebook_pages::OutputPages,
+    /// Counts page updates, to close the pages of outputs unseen the longest first.
+    notebook_output_clock: u64,
     screencast_mode: bool,
     screencast_cancel: Arc<AtomicBool>,
     screencast_shortcut: Option<(String, std::time::Instant)>,
@@ -406,16 +383,13 @@ struct App {
 }
 
 impl App {
-    fn new(
-        root: PathBuf,
-        event_proxy: Option<winit::event_loop::EventLoopProxy<UserEvent>>,
-    ) -> Self {
+    fn new(root: PathBuf, event_proxy: Option<crate::app::event_proxy::EventProxy>) -> Self {
         Self::new_with_options(root, event_proxy, false)
     }
 
     fn new_with_options(
         root: PathBuf,
-        event_proxy: Option<winit::event_loop::EventLoopProxy<UserEvent>>,
+        event_proxy: Option<crate::app::event_proxy::EventProxy>,
         isolated: bool,
     ) -> Self {
         let initialization_started = std::time::Instant::now();
@@ -527,8 +501,8 @@ impl App {
                 Ordering::Relaxed,
             );
             config::install_bundled_themes(&profile_root);
-            match config::imported_theme_colors_in(&profile_root, &root, &translator) {
-                Ok(colors) => Theme::set_imported_colors(colors),
+            match config::resolve_active_theme(&profile_root, &root, &translator) {
+                Ok(theme) => Theme::apply_active(theme),
                 Err(error) => settings_error = Some(error),
             }
         }
@@ -636,7 +610,9 @@ impl App {
         Self {
             #[cfg(test)]
             _test_profile: test_profile,
-            gpu: None,
+            viewport_metrics: None,
+            vitral_window: None,
+            vitral_surface_origin: (0.0, 0.0),
             tree: FileTree::new(workspace),
             documents: document_store::DocumentStore::new(
                 initial_document_id,
@@ -646,7 +622,7 @@ impl App {
                     language: None,
                     highlights: None,
                     sticky_headers_cache: None,
-                    highlighter: IncrementalHighlighter::new(),
+                    syntax: DocumentSyntax::new(),
                     bracket_depths: Default::default(),
                     diagnostics: Vec::new(),
                     inlay_hints: Vec::new(),
@@ -673,8 +649,8 @@ impl App {
             ai_mode: None,
             ai_review_return: None,
             ai_terminal_layout: (false, false),
-            mouse: PhysicalPosition::new(0.0, 0.0),
-            modifiers: ModifiersState::empty(),
+            mouse: Point::new(0.0, 0.0),
+            modifiers: Modifiers::NONE,
             keymap,
             context_keys: app::context_keys::ContextKeyService::default(),
             command_runtime: Default::default(),
@@ -709,38 +685,22 @@ impl App {
             github_session,
             github_sign_in_pending: false,
             github_code_dialog: None,
-            titlebar_pointer_down: None,
-            titlebar_drag_started: false,
-            last_titlebar_click: None,
             activity_bar_preferences,
-            activity_bar_menu: None,
             bar_drag: None,
-            settings_menu: None,
-            profile_menu: None,
             terminal_toolbar_menu: None,
             explorer_context_menu: None,
             view_preferences,
-            view_menu: None,
-            workbench_menu: None,
-            workbench_menu_overflow: false,
-            workbench_overflow_selection: 0,
+            customize_menu_requested: std::cell::Cell::new(false),
             file_menu_selection: 0,
             file_menu_submenu: None,
             file_menu_nested: None,
             file_menu_nested_selection: 0,
-            edit_menu_selection: 0,
-            selection_menu_selection: 0,
-            go_menu_selection: 0,
             go_submenu: None,
             go_submenu_selection: 0,
             go_picker: None,
             go_picker_generation: 0,
-            terminal_menu_selection: 0,
-            help_menu_selection: 0,
             help_modal: None,
-            run_menu_selection: 0,
             run_breakpoint_submenu: false,
-            run_breakpoint_selection: 0,
             run_breakpoint_prompt: None,
             rename_prompt: None,
             lsp_peek_request: None,
@@ -929,6 +889,8 @@ impl App {
             graphite_detail_webview_target: None,
             graphite_detail_webview_html: None,
             graphite_detail_webview_bounds: None,
+            notebook_output_pages: Default::default(),
+            notebook_output_clock: 0,
             screencast_mode: false,
             screencast_cancel: Arc::new(AtomicBool::new(true)),
             screencast_shortcut: None,
@@ -1119,13 +1081,8 @@ fn main() {
         }
         cli::CliAction::Diff { .. } => cwd,
     };
-    let event_loop = EventLoop::<UserEvent>::with_user_event()
-        .build()
-        .expect("failed to create event loop");
-    event_loop.set_control_flow(ControlFlow::Wait);
-    let proxy = event_loop.create_proxy();
-    app::error_log::set_event_proxy(proxy.clone());
-    app::wake::install(proxy.clone());
+    let events = app::event_proxy::VitralEvents::default();
+    let proxy = app::event_proxy::EventProxy::new(events.clone());
     let _ = cli::start_ipc_server(proxy.clone());
     let mut app = App::new(root, Some(proxy));
     app.initial_cli_request = Some(request);
@@ -1136,12 +1093,17 @@ fn main() {
             app.status = error.to_string();
         }
     }
-    event_loop.run_app(&mut app).expect("event loop failed");
+    if let Err(error) = app::vitral_host::run_vitral_host(app, events) {
+        app::vitral_bridge::record_vitral_error(&error);
+        eprintln!("vitral host failed: {error}");
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use graphite_syntax::IncrementalHighlighter;
     use std::fs;
 
     #[test]
@@ -1604,15 +1566,6 @@ mod tests {
         app.ime_preedit(String::new());
         app.ime_commit("東京");
         assert_eq!(app.quick_open.as_ref().unwrap().query, "東京");
-    }
-
-    #[test]
-    fn accessibility_text_positions_map_to_buffer_offsets() {
-        let mut b_document = Buffer::new();
-        let mut b_state = graphite_text::SelectionState::default();
-        let mut b = b_document.edit(&mut b_state, graphite_text::ViewId(1));
-        b.insert("one\ntwo");
-        assert_eq!(accessibility_position_to_char(&b, 1, 2), 6);
     }
 
     #[test]

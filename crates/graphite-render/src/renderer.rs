@@ -3,9 +3,11 @@
 mod clip;
 mod icon_fonts;
 mod images;
+mod recording;
 mod text;
-pub use icon_fonts::IconFont;
+pub use icon_fonts::{rasterize_icon_glyph, IconFont};
 pub use images::Image;
+pub use recording::{Drawn, DrawnImage};
 use text::measure_char_width;
 
 use crate::atlas::{Slot, ATLAS_SIZE};
@@ -14,18 +16,7 @@ use crate::icons;
 use cosmic_text::{
     Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
 };
-use std::{collections::HashMap, sync::Arc};
-use winit::window::Window;
-
-#[derive(Debug, thiserror::Error)]
-pub enum RenderError {
-    #[error("failed to create surface: {0}")]
-    Surface(#[from] wgpu::CreateSurfaceError),
-    #[error("no suitable GPU adapter: {0}")]
-    Adapter(#[from] wgpu::RequestAdapterError),
-    #[error("failed to create device: {0}")]
-    Device(#[from] wgpu::RequestDeviceError),
-}
+use std::collections::HashMap;
 
 pub type Color = [f32; 4];
 
@@ -69,20 +60,29 @@ struct GlyphEntry {
     top: i32,
 }
 
-pub struct Renderer {
-    surface: wgpu::Surface<'static>,
+/// The device objects a renderer draws with on a GPU.
+struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
+    format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals_buf: wgpu::Buffer,
     atlas_tex: wgpu::Texture,
     image_tex: wgpu::Texture,
-    images: images::ImageAtlas,
     quad_buf: wgpu::Buffer,
     quad_capacity: usize,
+}
+
+pub struct Renderer {
+    /// `None` for a recording renderer, which keeps what is drawn instead of drawing it.
+    gpu: Option<Gpu>,
+    width: u32,
+    height: u32,
+    images: images::ImageAtlas,
     quads: Vec<Quad>,
+    /// What a recording renderer was asked to draw since the last [`Renderer::take_recording`].
+    recording: Vec<Drawn>,
     glyphs: GlyphCache<CacheKey, GlyphEntry>,
     font_system: FontSystem,
     swash: SwashCache,
@@ -106,38 +106,16 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(window: Arc<Window>, font_size: f32) -> Result<Self, RenderError> {
-        let size = window.inner_size();
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance.create_surface(window)?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
-
-        let caps = surface.get_capabilities(&adapter);
-        // Prefer a non-sRGB format so colors are rendered exactly as authored.
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| !f.is_srgb())
-            .unwrap_or(caps.formats[0]);
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format,
-            color_space: wgpu::SurfaceColorSpace::Auto,
-            width: size.width.max(1),
-            height: size.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
-            alpha_mode: caps.alpha_modes[0],
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-        };
-        surface.configure(&device, &config);
-
+    /// Creates a renderer that draws into an externally managed `wgpu::TextureView` and
+    /// `wgpu::CommandEncoder` (such as a Vitral `GpuSurface`), sharing the host device and queue.
+    pub fn new(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+        font_size: f32,
+    ) -> Self {
         let atlas_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glyph atlas"),
             size: wgpu::Extent3d {
@@ -249,20 +227,36 @@ impl Renderer {
         let metrics = Metrics::new(font_size, (font_size * 1.4).round());
         let char_width = measure_char_width(&mut font_system, metrics);
 
-        Ok(Self {
-            surface,
+        let gpu = Gpu {
             device,
             queue,
-            config,
+            format,
             pipeline,
             bind_group,
             globals_buf,
             atlas_tex,
             image_tex,
-            images: images::ImageAtlas::new(),
             quad_buf,
             quad_capacity,
+        };
+        Self::with_parts(Some(gpu), font_system, width, height, metrics, char_width)
+    }
+
+    fn with_parts(
+        gpu: Option<Gpu>,
+        font_system: FontSystem,
+        width: u32,
+        height: u32,
+        metrics: Metrics,
+        char_width: f32,
+    ) -> Self {
+        Self {
+            gpu,
+            width: width.max(1),
+            height: height.max(1),
+            images: images::ImageAtlas::new(),
             quads: Vec::new(),
+            recording: Vec::new(),
             glyphs: GlyphCache::new(),
             font_system,
             swash: SwashCache::new(),
@@ -274,11 +268,18 @@ impl Renderer {
             clear: rgb(0x1e1e1e),
             char_width,
             metrics,
-            suspended: size.width == 0 || size.height == 0,
+            suspended: width == 0 || height == 0,
             clip: None,
             translation: (0.0, 0.0),
             translation_stack: Vec::new(),
-        })
+        }
+    }
+
+    /// The texture format the renderer draws in; a recording renderer reports RGBA.
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.gpu
+            .as_ref()
+            .map_or(wgpu::TextureFormat::Rgba8Unorm, |gpu| gpu.format)
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -286,13 +287,12 @@ impl Renderer {
         if width == 0 || height == 0 {
             return;
         }
-        self.config.width = width;
-        self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+        self.width = width;
+        self.height = height;
     }
 
     pub fn size(&self) -> (f32, f32) {
-        (self.config.width as f32, self.config.height as f32)
+        (self.width as f32, self.height as f32)
     }
 
     /// Width of one monospace cell, in pixels.
@@ -307,7 +307,11 @@ impl Renderer {
 
     pub fn set_font_size(&mut self, font_size: f32) {
         self.metrics = Metrics::new(font_size, (font_size * 1.4).round());
-        self.char_width = measure_char_width(&mut self.font_system, self.metrics);
+        self.char_width = if self.gpu.is_some() {
+            measure_char_width(&mut self.font_system, self.metrics)
+        } else {
+            recording::char_width(font_size)
+        };
         self.line_cache.clear();
         self.icon_cache.clear();
     }
@@ -343,6 +347,10 @@ impl Renderer {
     }
 
     pub fn draw_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: Color) {
+        if self.gpu.is_none() {
+            self.record_rect(x, y, w, h, color);
+            return;
+        }
         // Sample the middle of the reserved solid block.
         let uv = [1.0 / ATLAS_SIZE as f32, 1.0 / ATLAS_SIZE as f32];
         let (tx, ty) = self.translation;
@@ -388,54 +396,45 @@ impl Renderer {
         });
     }
 
-    /// Submits everything drawn since the last call and presents the frame.
-    pub fn present(&mut self) {
-        if self.suspended {
+    /// Records all queued quads into an externally provided command encoder and target view,
+    /// without submitting the encoder; the host submits and shows the frame.
+    pub fn render_into(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+        if self.suspended || self.gpu.is_none() {
             self.quads.clear();
             return;
         }
-        let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-            _ => {
-                // Surface lost/outdated: reconfigure and skip this frame.
-                self.surface.configure(&self.device, &self.config);
-                self.quads.clear();
-                return;
-            }
-        };
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.encode_frame(encoder, view);
+    }
 
-        self.queue.write_buffer(
-            &self.globals_buf,
+    fn encode_frame(&mut self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+        let Some(gpu) = self.gpu.as_mut() else {
+            return;
+        };
+        gpu.queue.write_buffer(
+            &gpu.globals_buf,
             0,
             bytemuck::bytes_of(&Globals {
-                screen: [self.config.width as f32, self.config.height as f32],
+                screen: [self.width as f32, self.height as f32],
                 _pad: [0.0; 2],
             }),
         );
-        if self.quads.len() > self.quad_capacity {
-            self.quad_capacity = self.quads.len().next_power_of_two();
-            self.quad_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+        if self.quads.len() > gpu.quad_capacity {
+            gpu.quad_capacity = self.quads.len().next_power_of_two();
+            gpu.quad_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("quads"),
-                size: (self.quad_capacity * std::mem::size_of::<Quad>()) as u64,
+                size: (gpu.quad_capacity * std::mem::size_of::<Quad>()) as u64,
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
         }
-        self.queue
-            .write_buffer(&self.quad_buf, 0, bytemuck::cast_slice(&self.quads));
+        gpu.queue
+            .write_buffer(&gpu.quad_buf, 0, bytemuck::cast_slice(&self.quads));
 
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("main pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -450,14 +449,12 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_vertex_buffer(0, self.quad_buf.slice(..));
+            pass.set_pipeline(&gpu.pipeline);
+            pass.set_bind_group(0, &gpu.bind_group, &[]);
+            pass.set_vertex_buffer(0, gpu.quad_buf.slice(..));
             // Six vertices, two triangles, for every rectangle.
             pass.draw(0..6, 0..self.quads.len() as u32);
         }
-        self.queue.submit(Some(encoder.finish()));
-        self.queue.present(frame);
         if self.images.reset_pending {
             self.images.reset();
             self.redraw_needed = true;
@@ -468,7 +465,7 @@ impl Renderer {
         self.quads.clear();
     }
 
-    /// Whether the frame just presented left out glyphs or images because an atlas was full.
+    /// Whether the frame just drawn left out glyphs or images because an atlas was full.
     /// The atlas has been emptied, so drawing again shows them; the request is cleared.
     pub fn take_redraw_request(&mut self) -> bool {
         std::mem::take(&mut self.redraw_needed)
@@ -795,5 +792,82 @@ mod tests {
         // Corners, texture corners, color and mode: 52 bytes per rectangle, where six vertices
         // used to take 216.
         assert_eq!(std::mem::size_of::<super::Quad>(), 52);
+    }
+
+    #[test]
+    fn embedded_renderer_draws_into_external_texture_and_encoder() {
+        const SIZE: u32 = 64;
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
+            eprintln!("No GPU adapter on this machine; embedded renderer check was skipped.");
+            return;
+        };
+        let Ok((device, queue)) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+        else {
+            eprintln!("No GPU device on this machine; embedded renderer check was skipped.");
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let mut renderer =
+            super::Renderer::new(device.clone(), queue.clone(), format, SIZE, SIZE, 14.0);
+        assert_eq!(renderer.format(), format);
+        assert_eq!(renderer.size(), (SIZE as f32, SIZE as f32));
+
+        renderer.set_clear_color([0.0, 0.0, 0.0, 1.0]);
+        renderer.draw_rect(8.0, 8.0, 16.0, 16.0, [0.0, 0.0, 1.0, 1.0]);
+
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("embedded target"),
+            size: wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("embedded readback"),
+            size: u64::from(SIZE * SIZE * 4),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        let mut encoder = device.create_command_encoder(&Default::default());
+        renderer.render_into(&mut encoder, &view);
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: Some(SIZE),
+                },
+            },
+            target.size(),
+        );
+        queue.submit(Some(encoder.finish()));
+
+        let slice = readback.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let pixels = slice
+            .get_mapped_range()
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .to_vec();
+        let at = |x: usize, y: usize| pixels[y * SIZE as usize + x];
+        assert_eq!(at(16, 16), [0, 0, 255, 255], "inside blue rectangle");
+        assert_eq!(at(2, 2), [0, 0, 0, 255], "outside rectangle");
     }
 }

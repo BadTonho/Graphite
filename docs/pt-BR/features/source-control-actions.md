@@ -37,6 +37,7 @@ Observações:
 - Argumentos de branch que começam com `-` ou contêm espaços são rejeitados antes de o git rodar, então um nome de branch nunca é lido como opção do git.
 - O Git roda com `GIT_EDITOR=true`, então nenhum editor abre para mensagens de merge ou rebase; a mensagem padrão é usada.
 - O seletor mostra 12 entradas em volta da seleção, então listas longas rolam com as setas. O checkout também lista as branches de rastreamento remoto: escolher `origin/feature` executa `git switch --track` e cria uma `feature` local que a rastreia (o git informa se já existe uma branch local com esse nome).
+- O Git leva as alterações compatíveis do índice e da árvore de trabalho para a outra branch. Se a troca sobrescreveria arquivos locais, inclusive arquivos ignorados, o Graphite mostra o motivo em uma notificação. Os detalhes do Git aparecem na barra de status. Salve as alterações abertas no editor antes de trocar de branch.
 - Ainda faltam: as opções `merge --squash`/`--no-ff`.
 
 ## Rebase interativo

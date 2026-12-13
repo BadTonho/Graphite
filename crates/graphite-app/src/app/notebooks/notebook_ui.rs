@@ -80,11 +80,9 @@ impl App {
 
     /// Height available to the cells of the focused editor group, line height and cell width.
     pub(crate) fn notebook_viewport(&self) -> (f32, f32, f32) {
-        let Some(gpu) = self.gpu.as_ref() else {
+        let Some((width, height, lh, cw)) = self.viewport_geometry() else {
             return (600.0, 20.0, 9.0);
         };
-        let (width, height) = gpu.renderer.size();
-        let (lh, cw) = (gpu.renderer.line_height(), gpu.renderer.char_width());
         let focused = self.editor_groups.focused();
         let rect = self
             .group_rectangles(width, height, lh)
@@ -109,9 +107,6 @@ impl App {
         session.scroll = notebook::scroll_to_show(&layouts, focus, session.scroll, viewport);
         session.scroll = notebook::clamp_scroll(&layouts, session.scroll, viewport);
         self.sync_notebook_buffer(document);
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     /// Whether the active editor is a notebook, for the context keys.
@@ -123,15 +118,15 @@ impl App {
     }
 
     /// Keys of a notebook: cell commands in command mode, text editing in edit mode.
-    pub(crate) fn handle_notebook_key(&mut self, event: &winit::event::KeyEvent) {
-        use winit::keyboard::{Key, NamedKey};
+    pub(crate) fn handle_notebook_key(&mut self, event: &AppKeyEvent) {
+        use vitral::view::{Key, NamedKey};
         if self.interactive_context().1 {
             self.handle_interactive_key(event);
             return;
         }
-        let ctrl = self.modifiers.control_key();
-        let shift = self.modifiers.shift_key();
-        let alt = self.modifiers.alt_key();
+        let ctrl = self.modifiers.control;
+        let shift = self.modifiers.shift;
+        let alt = self.modifiers.alt;
         let editing = self.notebook_context().1;
         let character = event.text.as_deref().unwrap_or("").to_owned();
         let lower = character.to_ascii_lowercase();
@@ -213,13 +208,13 @@ impl App {
 
     fn handle_notebook_edit_key(
         &mut self,
-        event: &winit::event::KeyEvent,
+        event: &AppKeyEvent,
         ctrl: bool,
         shift: bool,
         alt: bool,
         character: &str,
     ) {
-        use winit::keyboard::{Key, NamedKey};
+        use vitral::view::{Key, NamedKey};
         let tab_text = " ".repeat(self.tab_size.max(1));
         let lower = character.to_ascii_lowercase();
         // Moves the caret, extending the selection when Shift is held.

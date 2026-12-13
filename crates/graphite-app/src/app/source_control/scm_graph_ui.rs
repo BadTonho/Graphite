@@ -3,6 +3,7 @@
 use super::scm_icons::{draw_scm_icon, ScmIcon};
 use super::scm_ui::{ScmListRow, ScmRect};
 use super::*;
+use crate::app::window::paint::Paint;
 use crate::vcs::scm_graph::{self, GraphEdge, GraphRef};
 
 const LANE_PALETTE: [u32; 6] = [
@@ -59,13 +60,13 @@ pub(crate) fn disc_rows(radius: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
-fn draw_disc(renderer: &mut Renderer, cx: f32, cy: f32, radius: f32, color: Color) {
+fn draw_disc(renderer: &mut impl Paint, cx: f32, cy: f32, radius: f32, color: Color) {
     for (dy, half) in disc_rows(radius) {
         renderer.draw_rect(cx - half, cy + dy - 0.5, half * 2.0, 1.0, color);
     }
 }
 
-fn draw_stepped_edge(renderer: &mut Renderer, x0: f32, y0: f32, x1: f32, y1: f32, color: Color) {
+fn draw_stepped_edge(renderer: &mut impl Paint, x0: f32, y0: f32, x1: f32, y1: f32, color: Color) {
     let thickness = 1.6;
     if (x0 - x1).abs() < 0.5 {
         renderer.draw_rect(
@@ -113,7 +114,7 @@ fn compact_ref_label(label: &str, max_chars: usize) -> String {
 
 #[allow(clippy::too_many_arguments)]
 fn draw_ref_badge(
-    renderer: &mut Renderer,
+    renderer: &mut impl Paint,
     label: &str,
     right_x: f32,
     row_top: f32,
@@ -195,23 +196,17 @@ impl App {
         if self.zen_mode || !self.scm.visible {
             return None;
         }
-        let gpu = self.gpu.as_ref()?;
-        let (_, height) = gpu.renderer.size();
-        Some(self.scm_sidebar_layout_for(
-            height,
-            gpu.renderer.line_height(),
-            gpu.renderer.char_width(),
-        ))
+        let (_, height, line_height, char_width) = self.viewport_geometry()?;
+        Some(self.scm_sidebar_layout_for(height, line_height, char_width))
     }
 
     pub(crate) fn is_over_scm_graph_resize_handle(&self, mx: f32, my: f32) -> bool {
         if self.scm.graph_collapsed {
             return false;
         }
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, ..)) = self.viewport_geometry() else {
             return false;
         };
-        let window_width = gpu.renderer.size().0;
         let local_x = self.sidebar_local_x(mx, window_width);
         let local_y = self.sidebar_local_y(my);
         self.scm_graph_layout()
@@ -220,11 +215,9 @@ impl App {
     }
 
     pub(crate) fn resize_scm_graph_from_pointer(&mut self, pointer_y: f32) {
-        let Some(gpu) = &self.gpu else {
+        let Some((_, height, lh, _)) = self.viewport_geometry() else {
             return;
         };
-        let (_, height) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
         let row_h = lh.max(18.0);
         let visible_height = (height - self.activity_bar_vertical_offset() - lh).max(0.0);
         let list_end_y = visible_height - row_h * 0.25;
@@ -393,7 +386,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_scm_graph_header(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &ScmListRow,
         collapsed: bool,
         row_h: f32,
@@ -423,10 +416,12 @@ impl App {
         );
 
         let [fetch, pull, push, refresh] = graph_header_buttons(row.action, cell_width);
-        let mx = self.gpu.as_ref().map_or(self.mouse.x as f32, |gpu| {
-            self.sidebar_local_x(self.mouse.x as f32, gpu.renderer.size().0)
-        });
-        let my = self.sidebar_local_y(self.mouse.y as f32);
+        let mx = self
+            .viewport_geometry()
+            .map_or(self.mouse.x, |(width, ..)| {
+                self.sidebar_local_x(self.mouse.x, width)
+            });
+        let my = self.sidebar_local_y(self.mouse.y);
         let hover_bg = rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d));
         let buttons = [
             (fetch, ScmIcon::Fetch),
@@ -451,7 +446,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_scm_graph_commit_row(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &ScmListRow,
         index: usize,
         row_h: f32,
@@ -570,7 +565,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_scm_graph_commit_file_row(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         row: &super::scm_ui::ScmListRow,
         commit_index: usize,
         file_index: usize,

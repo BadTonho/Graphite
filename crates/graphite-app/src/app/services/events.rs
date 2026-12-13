@@ -20,12 +20,34 @@ impl DocumentEventHub {
         self.subscribers
             .retain(|_, s| !s.cancellation.is_cancelled());
     }
+    /// Whether anyone listens for document events. While no one does, nothing is recorded:
+    /// a record copies the document's whole text, and edits would pay for it on every key.
+    pub fn is_watched(&self) -> bool {
+        self.subscribers
+            .values()
+            .any(|subscriber| !subscriber.cancellation.is_cancelled())
+    }
+    /// Starts over from `documents`, the documents open now, for a first subscriber after a
+    /// time when no one listened and so nothing was recorded.
+    fn restart(&mut self, documents: Vec<DocumentSnapshot>) {
+        self.known.clear();
+        for document in documents {
+            if let Some(id) = document.id {
+                self.known.insert(id, document);
+            }
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn recorded(&self) -> usize {
+        self.known.len()
+    }
     pub fn needs_record(&self, id: DocumentId, document: &Document) -> bool {
-        self.known.get(&id).is_none_or(|old| {
-            old.version != Some(document.buffer.revision())
-                || old.dirty != document.is_dirty()
-                || old.read_only != document.buffer.is_read_only()
-        })
+        self.is_watched()
+            && self.known.get(&id).is_none_or(|old| {
+                old.version != Some(document.buffer.revision())
+                    || old.dirty != document.is_dirty()
+                    || old.read_only != document.buffer.is_read_only()
+            })
     }
     pub fn record(&mut self, document: DocumentSnapshot) {
         let Some(id) = document.id else {
@@ -105,6 +127,20 @@ impl DocumentEventHub {
     }
 }
 impl App {
+    /// Subscribes to document events, starting with an `Opened` event per open document.
+    pub(crate) fn subscribe_document_events(&mut self) -> ServiceResult<DocumentSubscription> {
+        if self.document_events.is_watched() {
+            self.reconcile_document_events();
+        } else {
+            let documents = self
+                .documents
+                .iter()
+                .filter_map(|document| snapshot_document(document.id, &document).ok())
+                .collect();
+            self.document_events.restart(documents);
+        }
+        self.document_events.subscribe()
+    }
     pub(crate) fn reconcile_document_events(&mut self) {
         let live = self.documents.ids().collect();
         let updates = self

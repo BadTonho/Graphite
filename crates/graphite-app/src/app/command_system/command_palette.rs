@@ -163,7 +163,7 @@ impl App {
             extension_prompt: None,
         });
     }
-    pub(crate) fn handle_command_palette(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_command_palette(&mut self, event: &AppKeyEvent) {
         let Some(palette) = &mut self.command_palette else {
             return;
         };
@@ -197,7 +197,7 @@ impl App {
                 palette.selected = 0;
             }
             Key::Named(NamedKey::Enter) => self.execute_command_palette_selection(),
-            _ if !self.modifiers.control_key() && !self.modifiers.alt_key() => {
+            _ if !self.modifiers.control && !self.modifiers.alt => {
                 if let Some(text) = event
                     .text
                     .as_ref()
@@ -279,6 +279,29 @@ mod tests {
             .iter()
             .filter(|item| matches(item, &palette.query))
             .any(|item| item.title == "Quick open"));
+    }
+
+    #[test]
+    fn arrow_keys_move_the_palette_selection_not_the_editor_cursor() {
+        let dir = crate::test_support::TempDir::new();
+        let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);
+        app.editor_mut().insert(
+            "one
+two
+three
+",
+        );
+        app.editor_mut().set_cursor_line_col(0, 0);
+        app.open_command_palette();
+        let down = AppKeyEvent {
+            logical_key: Key::Named(NamedKey::ArrowDown),
+            physical_key: Code::Named(NamedKey::ArrowDown),
+            text: None,
+        };
+        app.handle_app_key_press(&down);
+        app.handle_app_key_press(&down);
+        assert_eq!(app.command_palette.as_ref().unwrap().selected, 2);
+        assert_eq!(app.editor().cursor_line_col(), (0, 0));
     }
 
     #[test]

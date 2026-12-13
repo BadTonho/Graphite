@@ -1,7 +1,6 @@
 use super::layout::PluginsLayout;
 use super::*;
-
-pub(super) const ACTION_NODE_BASE: u64 = 0x6000_0000_0000_0100;
+use crate::app::paint::Paint;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Action {
@@ -124,6 +123,48 @@ fn detail_rect(layout: &PluginsLayout, lh: f32, index: usize) -> Rect {
 }
 
 impl App {
+    /// Marks the toolbar's buttons, the open menu's actions and the actions under the list.
+    pub(super) fn plugin_toolbar_regions(
+        &self,
+        paint: &mut impl Paint,
+        layout: &PluginsLayout,
+        lh: f32,
+        height: f32,
+    ) {
+        use crate::app::paint::{PaintRegion, RegionRole};
+        let mut add = |rect: Rect, label: &str| {
+            paint.region(PaintRegion {
+                x: rect.x,
+                y: rect.y,
+                width: rect.w,
+                height: rect.h,
+                role: RegionRole::Button,
+                label: label.to_owned(),
+            });
+        };
+        for (index, &(action, _)) in HEADER.iter().enumerate() {
+            add(
+                header_rect(layout, lh, index),
+                self.plugin_toolbar_label(action),
+            );
+        }
+        if let Some(menu) = &self.plugins.toolbar_menu {
+            for (row, index) in menu.visible_rows(height, lh).enumerate() {
+                let action = menu.actions()[index];
+                add(
+                    menu_rect(layout, lh, row),
+                    self.plugin_toolbar_label(action),
+                );
+            }
+        }
+        for (index, &action) in self.toolbar_details().iter().enumerate() {
+            add(
+                detail_rect(layout, lh, index),
+                self.plugin_toolbar_label(action),
+            );
+        }
+    }
+
     fn toolbar_details(&self) -> &'static [Action] {
         if self.plugins.preview.is_some() {
             &REVIEW
@@ -400,6 +441,7 @@ impl App {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn plugin_toolbar_nodes(&self) -> Vec<(Action, &str)> {
         HEADER
             .iter()
@@ -417,26 +459,6 @@ impl App {
             .collect()
     }
 
-    pub(crate) fn plugin_accessibility_click(&mut self, id: u64) -> bool {
-        let Some(index) = id.checked_sub(ACTION_NODE_BASE).filter(|index| *index < 32) else {
-            return false;
-        };
-        if self.plugin_owns_keyboard() {
-            if let Some((action, _)) = self.plugin_toolbar_nodes().get(index as usize) {
-                self.plugin_toolbar_action(*action);
-            }
-        }
-        true
-    }
-
-    pub(super) fn plugin_toolbar_accessibility_focus(&self) -> Option<usize> {
-        self.plugins
-            .toolbar_menu
-            .as_ref()
-            .map(|menu| HEADER.len() + self.toolbar_details().len() + menu.index)
-            .or(self.plugins.toolbar_focus)
-    }
-
     fn running_plugin_labels(&self) -> Vec<String> {
         let mut labels: Vec<_> = self
             .plugins
@@ -452,15 +474,6 @@ impl App {
         labels
     }
 
-    pub(super) fn plugin_running_summary(&self) -> String {
-        let labels = self.running_plugin_labels();
-        if labels.is_empty() {
-            self.t("plugins.toolbar.none_running").into()
-        } else {
-            labels.join(", ")
-        }
-    }
-
     pub(super) fn scroll_running_plugins(&mut self, lines: i32) {
         if let Some(scroll) = self.plugins.running_scroll {
             let last = self.running_plugin_labels().len().saturating_sub(1);
@@ -471,14 +484,14 @@ impl App {
 
     pub(super) fn draw_plugin_toolbar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         lh: f32,
         cw: f32,
     ) {
         let (window_width, height) = renderer.size();
-        let x = self.sidebar_local_x(self.mouse.x as f32, window_width);
-        let y = self.sidebar_local_y(self.mouse.y as f32);
+        let x = self.sidebar_local_x(self.mouse.x, window_width);
+        let y = self.sidebar_local_y(self.mouse.y);
         for (index, &(action, glyph)) in HEADER.iter().enumerate() {
             let rect = header_rect(layout, lh, index);
             let focused = self.plugins.toolbar_focus == Some(index)
@@ -557,7 +570,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_plugin_action(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         rect: Rect,
         action: Action,
         label: &str,

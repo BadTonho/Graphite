@@ -32,7 +32,7 @@ The integrated terminal starts collapsed the first time you enter AI mode. Use *
 
 - **Secondary Side Bar** (`Ctrl+Alt+I`, `View -> Chat`, or `chat.action.focus`): Shows Chat alongside extension views. Open **Outline** from the command palette.
 - **Editor Surface** (`workbench.action.chat.openInEditor`): Expands the active chat session into the main editor area.
-- **Quick Chat** (`Ctrl+Shift+Alt+C`, `graphite.chat.openQuickChat`): Opens a floating overlay that can be promoted into the side bar (`workbench.action.quickchat.openInChatView`) or dismissed (`Esc`).
+- **Quick Chat** (`Ctrl+Shift+Alt+L`, `graphite.chat.openQuickChat`): Opens a floating overlay that can be promoted into the side bar (`workbench.action.quickchat.openInChatView`) or dismissed (`Esc`).
 - **Inline Chat** (`Ctrl+I`, `inlineChat.focus`, or `inlineChat.fixDiagnostics`): Anchors directly to the active document selection or diagnostics so edits can be reviewed and applied (`inlineChat2.keep`) or moved to the side bar (`inlineChat2.continueInChat`).
 
 ## Agent Modes, Tools, and Approvals

@@ -1,5 +1,13 @@
 //! Default command bindings; user entries are evaluated after these rules.
 pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
+    ("ctrl+k s", "workbench.action.files.saveAll", "true"),
+    ("ctrl+/", "editor.action.commentLine", "editorTextFocus"),
+    ("ctrl+shift+]", "editor.unfold", "editorTextFocus"),
+    (
+        "shift+alt+f",
+        "editor.action.formatDocument",
+        "editorTextFocus",
+    ),
     ("ctrl+shift+p", "workbench.action.showCommands", "true"),
     ("f1", "workbench.action.showCommands", "true"),
     ("ctrl+shift+b", "workbench.action.tasks.build", "true"),
@@ -266,11 +274,6 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
         "editorTextFocus",
     ),
     (
-        "ctrl+shift+d",
-        "editor.action.addSelectionToPreviousFindMatch",
-        "editorTextFocus",
-    ),
-    (
         "ctrl+shift+l",
         "editor.action.selectHighlights",
         "editorTextFocus",
@@ -318,16 +321,6 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
     ("ctrl+]", "editor.action.indentLines", "editorTextFocus"),
     ("ctrl+[", "editor.action.outdentLines", "editorTextFocus"),
     (
-        "ctrl+shift+alt+s",
-        "editor.action.sortLinesAscending",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+shift+alt+d",
-        "editor.action.removeDuplicateLines",
-        "editorTextFocus",
-    ),
-    (
         "shift+alt+right",
         "editor.action.smartSelect.expand",
         "editorTextFocus",
@@ -356,42 +349,6 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
     (
         "ctrl+k z",
         "workbench.action.toggleZenMode",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+k ctrl+o",
-        "workbench.action.toggleOutline",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+k ctrl+e",
-        "workbench.action.toggleCenteredEditor",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+k ctrl+p",
-        "workbench.action.showProcessExplorer",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+k ctrl+s",
-        "workbench.action.toggleScreencastMode",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+shift+d",
-        "graphite.action.diffActiveFile",
-        "editorTextFocus",
-    ),
-    ("ctrl+k ctrl+h", "graphite.scm.stageLine", "editorTextFocus"),
-    (
-        "ctrl+k ctrl+shift+h",
-        "graphite.scm.revertLine",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+k ctrl+r",
-        "graphite.scm.revertHunk",
         "editorTextFocus",
     ),
     ("f6", "workbench.action.focusNextRegion", "true"),
@@ -485,7 +442,7 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
         "editorTextFocus",
     ),
     (
-        "ctrl+shift+]",
+        "ctrl+shift+\\",
         "editor.action.jumpToBracket",
         "editorTextFocus",
     ),
@@ -495,7 +452,7 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
     ("delete", "explorer.delete", "explorerHasSelection"),
     ("alt+f12", "editor.action.peekDefinition", "editorTextFocus"),
     ("ctrl+shift+[", "editor.fold", "editorTextFocus"),
-    ("ctrl+k ctrl+l", "editor.unfold", "editorTextFocus"),
+    ("ctrl+k ctrl+l", "editor.toggleFold", "editorTextFocus"),
     ("ctrl+k ctrl+0", "editor.foldAll", "editorTextFocus"),
     ("ctrl+k ctrl+j", "editor.unfoldAll", "editorTextFocus"),
     ("ctrl+f2", "editor.action.changeAll", "editorTextFocus"),
@@ -606,30 +563,9 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
         "workbench.action.replaceInFiles",
         "editorTextFocus",
     ),
-    ("ctrl+;", "editor.action.commentLine", "editorTextFocus"),
     (
         "shift+alt+a",
         "editor.action.blockComment",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+shift+p",
-        "graphite.action.insertSnippet",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+shift+i",
-        "graphite.action.importVSCode",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+shift+alt+i",
-        "editor.action.toggleIndentation",
-        "editorTextFocus",
-    ),
-    (
-        "ctrl+alt+t",
-        "graphite.action.toggleTheme",
         "editorTextFocus",
     ),
     (
@@ -644,5 +580,5 @@ pub(super) const BINDINGS: &[(&str, &str, &str)] = &[
     ),
     ("ctrl+alt+i", "chat.action.focus", "true"),
     ("ctrl+i", "inlineChat.focus", "editorTextFocus"),
-    ("ctrl+shift+alt+c", "graphite.chat.openQuickChat", "true"),
+    ("ctrl+shift+alt+l", "graphite.chat.openQuickChat", "true"),
 ];

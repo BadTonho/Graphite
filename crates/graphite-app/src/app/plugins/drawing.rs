@@ -1,5 +1,6 @@
 use super::layout::{PluginsLayout, PluginsTab};
 use super::*;
+use crate::app::paint::Paint;
 
 const AVATAR_COLORS: [u32; 6] = [0x007acc, 0x8b5cf6, 0x2ea043, 0xd97706, 0xdb2777, 0x0d9488];
 
@@ -182,10 +183,10 @@ impl App {
                 y + line_height * 0.25,
                 rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
             );
-            let hovered = self.mouse.x as f32 >= close_left
-                && (self.mouse.x as f32) < close_right
-                && self.mouse.y as f32 >= y
-                && (self.mouse.y as f32) < y + line_height * 1.5;
+            let hovered = self.mouse.x >= close_left
+                && (self.mouse.x) < close_right
+                && self.mouse.y >= y
+                && (self.mouse.y) < y + line_height * 1.5;
             if hovered {
                 renderer.draw_rect(
                     close_left + cell_width * 0.2,
@@ -554,12 +555,10 @@ impl App {
     }
 
     pub(crate) fn graphite_detail_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, cell_width)) = self.viewport_geometry()
+        else {
             return false;
         };
-        let line_height = gpu.renderer.line_height();
-        let cell_width = gpu.renderer.char_width();
-        let (window_width, window_height) = gpu.renderer.size();
         let Some((group, repository)) = self.plugins.active_graphite_detail.clone() else {
             return false;
         };
@@ -664,18 +663,16 @@ impl App {
     }
 
     pub(crate) fn graphite_detail_tab_click(&mut self, group: u64, x: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, cell_width)) = self.viewport_geometry()
+        else {
             return false;
         };
-        let cell_width = gpu.renderer.char_width();
-        let line_height = gpu.renderer.line_height();
-        let window_height = gpu.renderer.size().1;
         let mut tab_x = self
             .editor_groups
             .views(group)
             .map(|(views, _)| {
                 let x = self
-                    .group_rectangles(gpu.renderer.size().0, window_height, line_height)
+                    .group_rectangles(window_width, window_height, line_height)
                     .into_iter()
                     .find(|rect| rect.id == group)
                     .map(|rect| rect.x)
@@ -726,14 +723,14 @@ impl App {
         false
     }
 
-    pub(crate) fn graphite_detail_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn graphite_detail_key(&mut self, event: &AppKeyEvent) -> bool {
         let Some((group, repository)) = self.plugins.active_graphite_detail.clone() else {
             return false;
         };
         if self.editor_groups.focused() != group {
             return false;
         }
-        if self.modifiers.control_key() || self.modifiers.alt_key() {
+        if self.modifiers.control || self.modifiers.alt {
             return false;
         }
         let Some(tab) = self
@@ -842,16 +839,9 @@ impl App {
             return;
         };
         let html = crate::previews::github_readme_document(rendered_html);
-        let Some((window, width, height, line_height, cell_width)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (
-                gpu.window.clone(),
-                width,
-                height,
-                gpu.renderer.line_height(),
-                gpu.renderer.char_width(),
-            )
-        }) else {
+        let (Some(window), Some((width, height, line_height, cell_width))) =
+            (self.webview_parent(), self.viewport_geometry())
+        else {
             return;
         };
         let Some(rect) = self
@@ -976,7 +966,7 @@ impl App {
 
     pub(crate) fn draw_plugins_sidebar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         height: f32,
         line_height: f32,
         cell_width: f32,
@@ -1050,7 +1040,7 @@ impl App {
 
     fn draw_plugin_search(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1112,7 +1102,7 @@ impl App {
     }
 
     /// Title and item count shown on the bar of a list.
-    fn plugin_bar_info(&self, tab: PluginsTab) -> (String, usize) {
+    pub(super) fn plugin_bar_info(&self, tab: PluginsTab) -> (String, usize) {
         match tab {
             PluginsTab::Installed => (
                 self.t("plugins.sidebar.installed").to_owned(),
@@ -1151,7 +1141,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_plugin_section_bar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1166,8 +1156,8 @@ impl App {
             layout.bar_height,
         );
         let window_width = renderer.size().0;
-        let mouse_x = self.sidebar_local_x(self.mouse.x as f32, window_width);
-        let mouse_y = self.sidebar_local_y(self.mouse.y as f32);
+        let mouse_x = self.sidebar_local_x(self.mouse.x, window_width);
+        let mouse_y = self.sidebar_local_y(self.mouse.y);
         let hovered = layout.bar_at(mouse_x, mouse_y) == Some(index);
         let open = index == self.plugins.tab.index() && !self.plugin_section_collapsed();
         let bar = if hovered {
@@ -1225,7 +1215,7 @@ impl App {
 
     fn draw_plugin_cards(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1249,7 +1239,7 @@ impl App {
         }
         let rows = layout.visible_rows();
         let offset = self.plugins.scroll.min(count.saturating_sub(rows));
-        let hovered = layout.card_index(self.mouse.x as f32, self.mouse.y as f32, offset, count);
+        let hovered = layout.card_index(self.mouse.x, self.mouse.y, offset, count);
         for index in offset..(offset + rows).min(count) {
             let row = index - offset;
             let y = layout.list_y + row as f32 * layout.card_height;
@@ -1280,7 +1270,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_plugin_card(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1377,6 +1367,17 @@ impl App {
             );
             badge_x += badge_width + PAD * 0.5;
         }
+    }
+
+    /// What a card is announced as: its title, its subtitle and its badges.
+    pub(super) fn plugin_card_label(&self, index: usize) -> Option<String> {
+        let card = self.plugin_card_data(index)?;
+        let mut label = format!("{}, {}", card.title, card.subtitle);
+        for (badge, _) in &card.badges {
+            label.push_str(", ");
+            label.push_str(badge);
+        }
+        Some(label)
     }
 
     fn plugin_card_data(&self, index: usize) -> Option<PluginCard> {
@@ -1502,7 +1503,7 @@ impl App {
 
     fn draw_plugin_details(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,
@@ -1643,7 +1644,7 @@ impl App {
 
     fn draw_plugin_footer(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         layout: &PluginsLayout,
         line_height: f32,
         cell_width: f32,

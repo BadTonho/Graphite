@@ -33,6 +33,20 @@ impl App {
         )
     }
 
+    /// Runs what a click on a status bar segment does.
+    pub(crate) fn run_status_segment(&mut self, segment: StatusSegment) {
+        match segment {
+            StatusSegment::Extension(index) => self.run_extension_status_item(index),
+            StatusSegment::Screencast => {
+                self.run_ui_command("workbench.action.toggleScreencastMode")
+            }
+            StatusSegment::Indentation => self.run_ui_command("editor.action.toggleIndentation"),
+            StatusSegment::LineEnding => self.run_ui_command("graphite.editor.toggleLineEnding"),
+            StatusSegment::Encoding => self.run_ui_command("graphite.editor.nextEncoding"),
+            StatusSegment::Branch => self.run_ui_command("graphite.scm.openBranchPicker"),
+        }
+    }
+
     pub(crate) fn status_bar_segments(&self) -> Vec<(StatusSegment, String)> {
         let tab = &self.documents[self.active_document()];
         vec![
@@ -87,15 +101,6 @@ impl App {
                 .map(|(index, (text, _))| (StatusSegment::Extension(index), text)),
         )
         .collect()
-    }
-
-    pub(crate) fn status_segment_at(&self, x: f32, char_width: f32) -> Option<StatusSegment> {
-        status_segment_at(
-            self.status_bar_prefix().chars().count(),
-            &self.status_bar_segments(),
-            x,
-            char_width,
-        )
     }
 
     pub(crate) fn toggle_zen_mode(&mut self) {
@@ -198,7 +203,7 @@ impl App {
         .into();
     }
 
-    pub(crate) fn note_screencast_shortcut(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn note_screencast_shortcut(&mut self, event: &AppKeyEvent) {
         if !self.screencast_mode {
             return;
         }
@@ -209,45 +214,27 @@ impl App {
     }
 }
 
-fn format_screencast_shortcut(modifiers: ModifiersState, key: &Key) -> Option<String> {
+fn format_screencast_shortcut(modifiers: Modifiers, key: &Key) -> Option<String> {
     let mut parts = Vec::new();
-    if modifiers.control_key() {
+    if modifiers.control {
         parts.push("Ctrl");
     }
-    if modifiers.shift_key() {
+    if modifiers.shift {
         parts.push("Shift");
     }
-    if modifiers.alt_key() {
+    if modifiers.alt {
         parts.push("Alt");
     }
-    if modifiers.super_key() {
+    if modifiers.meta {
         parts.push("Super");
     }
     let key = match key {
         Key::Character(value) => value.to_uppercase(),
-        Key::Named(named) => format!("{named:?}"),
+        Key::Named(named) => crate::app::window::input::named_key_name(*named),
         _ => return None,
     };
     parts.push(&key);
     Some(parts.join("+"))
-}
-
-fn status_segment_at(
-    prefix_chars: usize,
-    segments: &[(StatusSegment, String)],
-    x: f32,
-    char_width: f32,
-) -> Option<StatusSegment> {
-    let mut left = prefix_chars as f32 * char_width;
-    for (segment, label) in segments {
-        left += 3.0 * char_width;
-        let right = left + label.chars().count() as f32 * char_width;
-        if (left..right).contains(&x) {
-            return Some(*segment);
-        }
-        left = right;
-    }
-    None
 }
 
 #[cfg(test)]
@@ -255,29 +242,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_segment_hit_testing_matches_rendered_segment_positions() {
-        let segments = vec![
-            (StatusSegment::Branch, "main".to_owned()),
-            (StatusSegment::Encoding, "UTF-8".to_owned()),
-        ];
-        assert_eq!(
-            status_segment_at(4, &segments, 7.0, 1.0),
-            Some(StatusSegment::Branch)
-        );
-        assert_eq!(
-            status_segment_at(4, &segments, 18.0, 1.0),
-            Some(StatusSegment::Encoding)
-        );
-        assert_eq!(status_segment_at(4, &segments, 12.0, 1.0), None);
-    }
-
-    #[test]
     fn screencast_shortcut_formats_modifier_chords() {
-        let modifiers = ModifiersState::CONTROL | ModifiersState::SHIFT;
+        let modifiers = Modifiers {
+            control: true,
+            shift: true,
+            ..Modifiers::NONE
+        };
         let key = Key::Character("p".into());
         assert_eq!(
             format_screencast_shortcut(modifiers, &key).as_deref(),
             Some("Ctrl+Shift+P")
+        );
+    }
+
+    #[test]
+    fn screencast_shortcut_spells_function_keys_like_keybindings() {
+        let key = Key::Named(NamedKey::F(10));
+        assert_eq!(
+            format_screencast_shortcut(Modifiers::NONE, &key).as_deref(),
+            Some("F10")
+        );
+        assert_eq!(
+            crate::app::window::input::named_key_name(NamedKey::ArrowDown),
+            "ArrowDown"
         );
     }
 }

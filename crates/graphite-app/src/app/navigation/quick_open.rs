@@ -86,13 +86,13 @@ impl App {
         true
     }
 
-    pub(crate) fn handle_quick_open(&mut self, event: &winit::event::KeyEvent) {
+    pub(crate) fn handle_quick_open(&mut self, event: &AppKeyEvent) {
         let Some(state) = &mut self.quick_open else {
             return;
         };
         if !self.editor_groups.active_view_mut().ime_composing
-            && !self.modifiers.control_key()
-            && !self.modifiers.alt_key()
+            && !self.modifiers.control
+            && !self.modifiers.alt
         {
             if let Some(text) = &event.text {
                 if !text.chars().any(char::is_control) {

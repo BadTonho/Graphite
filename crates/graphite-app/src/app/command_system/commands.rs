@@ -13,36 +13,34 @@ impl App {
         scopes.iter().any(|scope| scope == language)
     }
 
-    pub(crate) fn handle_custom_keybinding(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn handle_custom_keybinding(&mut self, event: &AppKeyEvent) -> bool {
         let key = match &event.logical_key {
             Key::Character(value) if value == " " => "space".to_owned(),
             Key::Character(_)
-                if self.modifiers.control_key()
-                    && matches!(event.physical_key, PhysicalKey::Code(KeyCode::Backquote)) =>
+                if self.modifiers.control && matches!(event.physical_key, Code::Backquote) =>
             {
                 "`".into()
             }
             Key::Character(_)
-                if self.modifiers.control_key()
-                    && matches!(event.physical_key, PhysicalKey::Code(KeyCode::Backslash)) =>
+                if self.modifiers.control && matches!(event.physical_key, Code::Backslash) =>
             {
                 "\\".into()
             }
             Key::Character(value) => value.to_lowercase(),
-            Key::Named(key) => format!("{key:?}").to_lowercase(),
+            Key::Named(key) => crate::app::window::input::named_key_name(*key).to_lowercase(),
             _ => return false,
         };
         let mut stroke = String::new();
-        if self.modifiers.control_key() {
+        if self.modifiers.control {
             stroke.push_str("ctrl+");
         }
-        if self.modifiers.shift_key() {
+        if self.modifiers.shift {
             stroke.push_str("shift+");
         }
-        if self.modifiers.alt_key() {
+        if self.modifiers.alt {
             stroke.push_str("alt+");
         }
-        if self.modifiers.super_key() {
+        if self.modifiers.meta {
             stroke.push_str("meta+");
         }
         stroke.push_str(&key);
@@ -130,7 +128,8 @@ mod tests {
         let rects = app.group_rectangles(SIDEBAR_WIDTH + 1000.0, 820.0, 20.0);
         assert_eq!(rects.len(), 3);
         assert_eq!(rects[0].width, 500.0);
-        let expected_half_height = (820.0 - 20.0 - app.activity_bar_vertical_offset()) / 2.0;
+        // The status bar is native chrome below the surface, so the groups take its full height.
+        let expected_half_height = (820.0 - app.activity_bar_vertical_offset()) / 2.0;
         assert_eq!(rects[1].height, expected_half_height);
         app.run_ui_command("workbench.action.focusNextGroup");
         assert_eq!(app.editor_groups.focused(), rects[0].id);

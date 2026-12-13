@@ -19,7 +19,7 @@ Colchetes são `()`, `[]` e `{}`, pareados pelo texto, então colchetes dentro d
 
 | Comando | Atalho | O que faz |
 | --- | --- | --- |
-| Ir para o colchete (`editor.action.jumpToBracket`) | `Ctrl+Shift+]` | Sobre um colchete, vai para o par dele. Em outro lugar, vai para o colchete de fechamento ao redor do cursor, ou para o próximo colchete. |
+| Ir para o colchete (`editor.action.jumpToBracket`) | `Ctrl+Shift+\` | Sobre um colchete, vai para o par dele. Em outro lugar, vai para o colchete de fechamento ao redor do cursor, ou para o próximo colchete. |
 | Selecionar até o colchete | nenhum | Seleciona o par ao redor do cursor, com os colchetes (ou o próximo par, se não houver nenhum ao redor). No colchete de fechamento, a seleção corre para trás. |
 | Remover colchetes | nenhum | Apaga o par no cursor ou ao redor dele. |
 

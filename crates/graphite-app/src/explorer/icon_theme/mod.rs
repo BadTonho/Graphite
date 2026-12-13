@@ -9,7 +9,7 @@ mod assets;
 mod theme;
 
 use crate::file_icons::{self, FileIcon};
-use graphite_render::{rgb, IconFont, Image, Renderer};
+use graphite_render::{rgb, IconFont, Image};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -285,7 +285,7 @@ pub(crate) fn hides_explorer_arrows() -> bool {
 /// Draws `icon` in the `size` by `size` box at (`x`, `y`). `tint` adjusts glyph colors (for
 /// example to dim them); images are drawn as they are.
 pub(crate) fn draw(
-    renderer: &mut Renderer,
+    renderer: &mut impl crate::app::paint::Paint,
     icon: &Icon,
     x: f32,
     y: f32,

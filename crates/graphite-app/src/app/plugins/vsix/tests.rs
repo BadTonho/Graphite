@@ -2050,7 +2050,7 @@ fn vsix_decorations_offer_hover_messages_gutter_icons_and_ruler_marks() {
 #[test]
 fn vsix_source_control_lists_resources_forwards_the_commit_box_and_opens_resources() {
     use crate::app::scm_ui::{ScmListRow, ScmListRowKind, ScmRect};
-    use winit::keyboard::{Key, NamedKey};
+    use vitral::view::{Key, NamedKey};
 
     let dir = TempDir::new();
     let mut app = App::new_with_options(dir.path().to_path_buf(), None, true);

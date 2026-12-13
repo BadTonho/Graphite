@@ -302,16 +302,6 @@ mod tests {
         assert_eq!(narrow.chat.height, 0.0);
         assert_eq!(narrow.review.unwrap().width, 500.0);
         assert_eq!(app.current_focus_region(), FocusRegion::Review);
-        let accessible = app.grouped_accessibility_tree(500.0, 800.0, 20.0);
-        assert_eq!(accessible.focus, crate::app::accessibility::AI_REVIEW_NODE);
-        assert!(!accessible
-            .nodes
-            .iter()
-            .any(|(id, _)| *id == crate::app::accessibility::AI_CHAT_NODE));
-        assert!(accessible.nodes.iter().any(|(id, node)| {
-            *id == crate::app::accessibility::AI_OPEN_HUNK_NODE
-                && node.supports_action(Action::Click)
-        }));
 
         let (_, _output) = app.spawn_virtual_terminal("Review layout test").unwrap();
         app.toggle_terminal();

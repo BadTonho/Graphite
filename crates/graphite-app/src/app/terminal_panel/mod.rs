@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use super::*;
 
+pub(crate) mod panel_native;
 pub(crate) mod terminal_drawing;
 pub(crate) mod terminal_input;
 pub(crate) mod terminal_navigation;

@@ -44,7 +44,8 @@ impl App {
         if self.request_vsix_language(super::plugins::VsixLanguageFeature::SelectionRanges) {
             return;
         }
-        self.refresh_document_highlights(self.command_document());
+        // The syntax tree must be the one of the text as it is now.
+        self.finish_document_highlights(self.command_document());
         let before = self.editor().selection().unwrap_or(Selection {
             anchor: self.editor().cursor().char_idx,
             head: self.editor().cursor().char_idx,
@@ -56,9 +57,13 @@ impl App {
         let rope = tab.buffer.rope();
         let byte_start = rope.char_to_byte(start);
         let byte_end = rope.char_to_byte(end);
+        let revision = tab.buffer.revision();
         let next = tab
-            .highlighter
-            .selection_ranges(byte_start, byte_end)
+            .syntax
+            .snapshot()
+            .filter(|(parsed, _)| *parsed == revision)
+            .map(|(_, tree)| tree.selection_ranges(byte_start, byte_end))
+            .unwrap_or_default()
             .into_iter()
             .map(|range| rope.byte_to_char(range.start)..rope.byte_to_char(range.end))
             .find(|range| range.start < start || range.end > end);

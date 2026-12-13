@@ -13,3 +13,4 @@ pub(crate) mod command_registry;
 pub(crate) mod command_tests;
 pub(crate) mod commands;
 pub(crate) mod quick_input;
+pub(crate) mod quick_input_view;

@@ -1,9 +1,10 @@
-//! Interactive VS Code-style Settings Editor modal with collapsible category tree.
+//! The Settings editor: a modal with a search, the User and Workspace scopes, a collapsible
+//! category tree and a control for each setting.
 
 use super::*;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsScope {
@@ -585,8 +586,6 @@ fn modal_bounds(w: f32, h: f32) -> SettingsRect {
 
 impl App {
     pub(crate) fn open_settings_editor(&mut self, scope: SettingsScope) {
-        self.settings_menu = None;
-        self.workbench_menu = None;
         self.settings_editor = Some(SettingsEditor::new(scope));
         self.status = self.t("settings_editor.opened").to_owned();
     }
@@ -716,18 +715,15 @@ impl App {
     }
 
     pub(crate) fn settings_editor_scroll(&mut self, delta_y: f32) -> bool {
+        let Some((w, h, _, _)) = self.viewport_geometry() else {
+            return self.settings_editor.is_some();
+        };
         let Some(editor) = self.settings_editor.as_mut() else {
             return false;
         };
-        let Some((w, h)) = self.gpu.as_ref().map(|g| {
-            let (w, h) = g.renderer.size();
-            (w, h)
-        }) else {
-            return false;
-        };
         let modal = modal_bounds(w, h);
-        let mx = self.mouse.x as f32;
-        let my = self.mouse.y as f32;
+        let mx = self.mouse.x;
+        let my = self.mouse.y;
         if !modal.contains(mx, my) {
             return true;
         }
@@ -801,10 +797,7 @@ impl App {
         let Some(editor_snapshot) = self.settings_editor.clone() else {
             return false;
         };
-        let Some((w, h, lh)) = self.gpu.as_ref().map(|g| {
-            let (w, h) = g.renderer.size();
-            (w, h, g.renderer.line_height())
-        }) else {
+        let Some((w, h, lh, _)) = self.viewport_geometry() else {
             return false;
         };
         let modal = modal_bounds(w, h);
@@ -973,207 +966,223 @@ impl App {
         }
         true
     }
+}
 
-    pub(crate) fn draw_settings_editor(&self, renderer: &mut Renderer) {
-        let Some(editor) = self.settings_editor.as_ref() else {
-            return;
-        };
-        let (w, h) = renderer.size();
-        let lh = renderer.line_height();
-        let modal = modal_bounds(w, h);
+/// How a setting is changed in the Settings editor.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SettingControl {
+    /// On or off.
+    Toggle(bool),
+    /// One of `options`.
+    Choice {
+        options: Vec<String>,
+        selected: String,
+    },
+    Number(f64),
+}
 
-        let bg = rgb(Theme::color(Theme::BG, 0xffffff));
-        let sidebar_bg = rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3));
-        let border = rgb(Theme::color(Theme::ACTIVE_ROW, 0xd4d4d4));
-        let active_bg = rgb(Theme::color(Theme::ACTIVE_ROW, 0xe4e6f1));
-        let accent = rgb(Theme::color(Theme::STATUS, 0x005a9e));
-        let fg = rgb(Theme::color(Theme::TEXT, 0x1e1e1e));
-        let dim = rgb(Theme::color(Theme::DIM, 0x616161));
+/// A row of the category tree.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SettingsCategoryView {
+    pub id: &'static str,
+    pub label: String,
+    /// Whether it is a subcategory, shown inside its category.
+    pub nested: bool,
+    /// Whether it opens and closes; `expanded` says whether it is open.
+    pub folds: bool,
+    pub expanded: bool,
+    pub selected: bool,
+}
 
-        renderer.draw_rect(modal.x, modal.y, modal.w, modal.h, border);
-        renderer.draw_rect(
-            modal.x + 1.0,
-            modal.y + 1.0,
-            modal.w - 2.0,
-            modal.h - 2.0,
-            bg,
-        );
+/// One setting with its control.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SettingView {
+    pub key: &'static str,
+    pub title: String,
+    pub description: String,
+    pub control: SettingControl,
+}
 
-        renderer.draw_text(
-            self.t("settings_editor.title"),
-            modal.x + 16.0,
-            modal.y + 12.0,
-            fg,
-        );
-        renderer.draw_rect(
-            modal.x + modal.w - 196.0,
-            modal.y + 10.0,
-            152.0,
-            24.0,
-            active_bg,
-        );
-        renderer.draw_text(
-            self.t("settings_editor.open_json"),
-            modal.x + modal.w - 188.0,
-            modal.y + 14.0,
-            fg,
-        );
-        renderer.draw_text("x", modal.x + modal.w - 26.0, modal.y + 12.0, dim);
+/// The Settings editor, while it is open. Sizes are logical pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SettingsEditorView {
+    pub width: f32,
+    pub height: f32,
+    pub title: String,
+    pub open_json: String,
+    pub close: String,
+    pub search: String,
+    pub search_placeholder: String,
+    pub scope: SettingsScope,
+    pub scope_labels: [String; 2],
+    pub categories_label: String,
+    pub categories: Vec<SettingsCategoryView>,
+    pub heading: String,
+    pub settings: Vec<SettingView>,
+    /// Shown when no setting matches.
+    pub empty: String,
+    pub enabled: String,
+}
 
-        let search_y = modal.y + 42.0;
-        let search_h = (lh + 10.0).max(28.0);
-        renderer.draw_rect(modal.x + 16.0, search_y, modal.w - 32.0, search_h, border);
-        renderer.draw_rect(
-            modal.x + 17.0,
-            search_y + 1.0,
-            modal.w - 34.0,
-            search_h - 2.0,
-            sidebar_bg,
-        );
-        let search_text = if editor.search_query.is_empty() {
-            self.t("settings_editor.search_placeholder").to_owned()
-        } else {
-            editor.search_query.clone()
-        };
-        let search_color = if editor.search_query.is_empty() {
-            dim
-        } else {
-            fg
-        };
-        renderer.draw_text(&search_text, modal.x + 24.0, search_y + 6.0, search_color);
-
-        let tabs_y = search_y + search_h + 10.0;
-        let user_bg = if editor.scope == SettingsScope::User {
-            active_bg
-        } else {
-            bg
-        };
-        let ws_bg = if editor.scope == SettingsScope::Workspace {
-            active_bg
-        } else {
-            bg
-        };
-        renderer.draw_rect(modal.x + 16.0, tabs_y, 84.0, 26.0, user_bg);
-        renderer.draw_text(
-            self.t("settings_editor.scope_user"),
-            modal.x + 28.0,
-            tabs_y + 5.0,
-            fg,
-        );
-        renderer.draw_rect(modal.x + 108.0, tabs_y, 112.0, 26.0, ws_bg);
-        renderer.draw_text(
-            self.t("settings_editor.scope_workspace"),
-            modal.x + 118.0,
-            tabs_y + 5.0,
-            fg,
-        );
-        renderer.draw_rect(modal.x + 1.0, tabs_y + 30.0, modal.w - 2.0, 1.0, border);
-
-        let body_y = tabs_y + 34.0;
-        let sidebar_w = 210.0;
-        renderer.draw_rect(
-            modal.x + 1.0,
-            body_y - 3.0,
-            sidebar_w,
-            modal.y + modal.h - body_y + 2.0,
-            sidebar_bg,
-        );
-
-        let row_h = (lh + 6.0).max(24.0);
-        let max_rows = ((modal.y + modal.h - body_y - 8.0) / row_h)
-            .floor()
-            .max(1.0) as usize;
-        for (i, row) in visible_sidebar_rows(&editor.expanded_categories)
-            .into_iter()
-            .skip(editor.sidebar_scroll)
-            .take(max_rows)
-            .enumerate()
-        {
-            let ry = body_y + i as f32 * row_h;
-            if row.id == editor.selected_category {
-                renderer.draw_rect(modal.x + 2.0, ry, sidebar_w - 4.0, row_h - 2.0, active_bg);
-            }
-            let prefix = if !row.is_parent {
-                "   "
-            } else if !row.has_children {
-                "  "
-            } else if row.expanded {
-                "v "
-            } else {
-                "> "
-            };
-            renderer.draw_text(
-                &format!("{prefix}{}", row.label),
-                modal.x + 10.0,
-                ry + 3.0,
-                if row.id == editor.selected_category {
-                    accent
-                } else {
-                    fg
-                },
-            );
+impl App {
+    fn setting_control(&self, scope: SettingsScope, def: &SettingDef) -> SettingControl {
+        let value = self.setting_display_value(scope, def);
+        match def.kind {
+            SettingKind::Bool => SettingControl::Toggle(value == "true"),
+            SettingKind::Enum(options) => SettingControl::Choice {
+                options: options.iter().map(|option| (*option).to_owned()).collect(),
+                selected: value,
+            },
+            SettingKind::Number => SettingControl::Number(
+                value
+                    .parse()
+                    .or_else(|_| def.default_value.parse())
+                    .unwrap_or(0.0),
+            ),
         }
+    }
 
-        let content_x = modal.x + sidebar_w + 20.0;
+    /// The Settings editor for the native chrome, while it is open.
+    pub(crate) fn settings_editor_view(&self) -> Option<SettingsEditorView> {
+        let editor = self.settings_editor.as_ref()?;
+        let (width, height, _, _) = self.viewport_geometry()?;
+        let scale = self.sidebar_scale_factor.max(0.5);
+        let modal = modal_bounds(width / scale, height / scale);
+        let categories = visible_sidebar_rows(&editor.expanded_categories)
+            .into_iter()
+            .map(|row| SettingsCategoryView {
+                id: row.id,
+                label: row.label.to_owned(),
+                nested: !row.is_parent,
+                folds: row.has_children,
+                expanded: row.expanded,
+                selected: row.id == editor.selected_category,
+            })
+            .collect();
         let heading = if editor.search_query.trim().is_empty() {
-            category_heading(editor.selected_category)
+            category_heading(editor.selected_category).to_owned()
         } else {
-            "Search Results"
+            self.t("settings_editor.search_results").to_owned()
         };
-        renderer.draw_text(heading, content_x, body_y + 2.0, fg);
-
-        let list_y = body_y + lh + 18.0;
-        let card_h = (lh * 3.4).max(74.0);
-        let max_cards = ((modal.y + modal.h - list_y - 8.0) / card_h)
-            .floor()
-            .max(1.0) as usize;
-        for (i, def) in filtered_settings(editor.selected_category, &editor.search_query)
+        let settings = filtered_settings(editor.selected_category, &editor.search_query)
             .into_iter()
             .filter(|def| {
                 editor.scope == SettingsScope::User
                     || def.key != crate::app::draft_recovery::SETTING
             })
-            .skip(editor.content_scroll)
-            .take(max_cards)
-            .enumerate()
-        {
-            let cy = list_y + i as f32 * card_h;
-            let (title, description) = if def.key == crate::app::draft_recovery::SETTING {
-                (
-                    self.t("drafts.setting_title"),
-                    self.t("drafts.setting_description"),
-                )
-            } else {
-                (def.title, def.description)
-            };
-            renderer.draw_text(title, content_x, cy, fg);
-            renderer.draw_text(description, content_x, cy + lh, dim);
-
-            let val = if let Some((k, buf)) = editor.editing_key.as_ref() {
-                if *k == def.key {
-                    format!("{buf}|")
+            .map(|def| {
+                let (title, description) = if def.key == crate::app::draft_recovery::SETTING {
+                    (
+                        self.t("drafts.setting_title").to_owned(),
+                        self.t("drafts.setting_description").to_owned(),
+                    )
                 } else {
-                    self.setting_display_value(editor.scope, def)
+                    (def.title.to_owned(), def.description.to_owned())
+                };
+                SettingView {
+                    key: def.key,
+                    title,
+                    description,
+                    control: self.setting_control(editor.scope, def),
                 }
-            } else {
-                self.setting_display_value(editor.scope, def)
-            };
-            let box_y = cy + lh * 2.0 + 2.0;
-            let box_w = (modal.w - sidebar_w - 36.0).min(260.0);
-            let box_h = (lh + 6.0).max(24.0);
-            renderer.draw_rect(content_x, box_y, box_w, box_h, active_bg);
-            let display = match def.kind {
-                SettingKind::Bool => {
-                    if val == "true" {
-                        "[x] Enabled".to_owned()
-                    } else {
-                        "[ ] Disabled".to_owned()
-                    }
-                }
-                SettingKind::Enum(_) => format!("{val}  v"),
-                SettingKind::Number => val,
-            };
-            renderer.draw_text(&display, content_x + 8.0, box_y + 3.0, fg);
+            })
+            .collect();
+        Some(SettingsEditorView {
+            width: modal.w,
+            height: modal.h,
+            title: self.t("settings_editor.title").to_owned(),
+            open_json: self.t("settings_editor.open_json").to_owned(),
+            close: self.t("settings_editor.close").to_owned(),
+            search: editor.search_query.clone(),
+            search_placeholder: self.t("settings_editor.search_placeholder").to_owned(),
+            scope: editor.scope,
+            scope_labels: [
+                self.t("settings_editor.scope_user").to_owned(),
+                self.t("settings_editor.scope_workspace").to_owned(),
+            ],
+            categories_label: self.t("settings_editor.categories").to_owned(),
+            categories,
+            heading,
+            settings,
+            empty: self.t("settings_editor.no_results").to_owned(),
+            enabled: self.t("settings_editor.enabled").to_owned(),
+        })
+    }
+
+    /// Searches the settings for `query`, as typing in the search does.
+    pub(crate) fn settings_set_search(&mut self, query: &str) {
+        if let Some(editor) = self.settings_editor.as_mut() {
+            editor.search_query = query.to_owned();
+            editor.search_focused = true;
+            editor.content_scroll = 0;
+        }
+    }
+
+    /// Shows and changes the settings of `scope`.
+    pub(crate) fn settings_set_scope(&mut self, scope: SettingsScope) {
+        if let Some(editor) = self.settings_editor.as_mut() {
+            editor.scope = scope;
+            editor.search_focused = false;
+        }
+    }
+
+    /// Shows the settings of category `id`, opening or closing it when it has subcategories.
+    pub(crate) fn settings_select_category(&mut self, id: &str) {
+        let Some(editor) = self.settings_editor.as_mut() else {
+            return;
+        };
+        let Some(row) = visible_sidebar_rows(&editor.expanded_categories)
+            .into_iter()
+            .find(|row| row.id == id)
+        else {
+            return;
+        };
+        editor.search_focused = false;
+        editor.selected_category = row.id;
+        editor.content_scroll = 0;
+        if row.has_children && !editor.expanded_categories.remove(row.id) {
+            editor.expanded_categories.insert(row.id);
+        }
+    }
+
+    /// Writes `value` for setting `key` in the scope the editor shows.
+    pub(crate) fn settings_set_value(&mut self, key: &str, control: &SettingControl) {
+        let Some(scope) = self.settings_editor.as_ref().map(|editor| editor.scope) else {
+            return;
+        };
+        let Some(def) = SETTINGS.iter().find(|def| def.key == key) else {
+            return;
+        };
+        let value = match (def.kind, control) {
+            (SettingKind::Bool, SettingControl::Toggle(on)) => Value::Bool(*on),
+            (SettingKind::Enum(options), SettingControl::Choice { selected, .. })
+                if options.contains(&selected.as_str()) =>
+            {
+                Value::String(selected.clone())
+            }
+            (SettingKind::Number, SettingControl::Number(number)) if *number >= 0.0 => {
+                Value::Number((number.round() as u64).into())
+            }
+            _ => return,
+        };
+        self.write_scope_setting(scope, def.key, value);
+    }
+
+    /// Closes the Settings editor.
+    pub(crate) fn settings_editor_close(&mut self) {
+        self.commit_inline_setting_edit();
+        self.settings_editor = None;
+    }
+
+    /// Closes the Settings editor and opens the settings file of its scope.
+    pub(crate) fn settings_open_json(&mut self) {
+        let Some(scope) = self.settings_editor.as_ref().map(|editor| editor.scope) else {
+            return;
+        };
+        self.settings_editor_close();
+        match scope {
+            SettingsScope::User => self.open_preference_file("settings.json"),
+            SettingsScope::Workspace => self.open_workspace_settings_file(),
         }
     }
 }

@@ -326,7 +326,12 @@ impl App {
             (self.debug_scroll[column] as i32 + delta).clamp(0, hidden) as usize;
     }
 
-    pub(crate) fn draw_debug_panel(&self, r: &mut Renderer, bounds: &GroupRect, line_height: f32) {
+    pub(crate) fn draw_debug_panel(
+        &self,
+        r: &mut impl crate::app::paint::Paint,
+        bounds: &GroupRect,
+        line_height: f32,
+    ) {
         let geometry = DebugPanelGeometry::new(bounds, line_height);
         let columns = debug_columns(&self.debug);
         let text = rgb(Theme::color(Theme::TEXT, 0x1e1e1e));

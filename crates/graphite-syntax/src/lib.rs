@@ -6,7 +6,7 @@ mod full;
 mod incremental;
 pub mod textmate;
 pub use full::Highlighter;
-pub use incremental::IncrementalHighlighter;
+pub use incremental::{IncrementalHighlighter, SyntaxSnapshot};
 
 /// Semantic class of a highlighted span; the UI maps classes to colors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -502,6 +502,24 @@ mod tests {
             declaration_headers(Language::Rust, source)
         );
         assert_eq!(highlighter.declarations(&rope).unwrap().len(), 5);
+
+        // A snapshot answers the same, and keeps answering for its text after newer edits.
+        let snapshot = highlighter.snapshot(&rope).unwrap();
+        assert_eq!(
+            snapshot.enclosing_scopes(4),
+            highlighter.enclosing_scopes(&rope, 4).unwrap()
+        );
+        assert_eq!(
+            snapshot.declarations(),
+            highlighter.declarations(&rope).unwrap()
+        );
+        assert_eq!(
+            snapshot.selection_ranges(70, 71),
+            highlighter.selection_ranges(70, 71)
+        );
+        highlighter.highlight_rope(Language::Rust, &ropey::Rope::from_str("fn x() {}\n"), None);
+        assert_eq!(snapshot.declarations().len(), 5);
+        assert_eq!(snapshot.source(), &rope);
     }
 
     #[test]

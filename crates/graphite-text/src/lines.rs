@@ -144,7 +144,8 @@ impl Editor<'_> {
                 .iter()
                 .find(|(block, _)| block.contains(&position.line))
                 .map(|(_, delta)| position.line.saturating_add_signed(*delta))
-                .unwrap_or(position.line);
+                .unwrap_or(position.line)
+                .min(self.len_lines().saturating_sub(1));
             self.rope.line_to_char(line) + position.column.min(self.rope.line(line).len_chars())
         };
         let selections = positions
@@ -171,7 +172,7 @@ impl Editor<'_> {
             let original = self.rope.slice(range.clone()).to_string();
             let last_line = self.rope.line(block.end - 1).to_string();
             let ending = if last_line.ends_with("\r\n")
-                || (!last_line.ends_with('\n')
+                || (!ends_with_line_break(&last_line)
                     && block.start > 0
                     && self
                         .rope
@@ -183,7 +184,7 @@ impl Editor<'_> {
             } else {
                 "\n"
             };
-            let text = if original.ends_with('\n') {
+            let text = if ends_with_line_break(&original) {
                 original.clone()
             } else if below {
                 format!("{ending}{original}")
@@ -239,7 +240,7 @@ impl Editor<'_> {
                 let mut range = self.line_block_range(block);
                 if range.end == self.len_chars()
                     && range.start > 0
-                    && !self.rope.slice(range.clone()).to_string().ends_with('\n')
+                    && !ends_with_line_break(&self.rope.slice(range.clone()).to_string())
                 {
                     range.start -= 1;
                     if range.start > 0
@@ -365,12 +366,20 @@ impl Editor<'_> {
     }
 }
 
+/// Splits a line of the rope into its content and the line break that ends it, if any. Every
+/// break the rope counts is recognized, so moving or sorting line contents never changes the
+/// number of lines.
 pub(super) fn split_line_ending(value: &str) -> (&str, &str) {
     if let Some(content) = value.strip_suffix("\r\n") {
-        (content, "\r\n")
-    } else if let Some(content) = value.strip_suffix('\n') {
-        (content, "\n")
-    } else {
-        (value, "")
+        return (content, "\r\n");
     }
+    match value.char_indices().next_back() {
+        Some((index, last)) if LINE_BREAKS.contains(&last) => (&value[..index], &value[index..]),
+        _ => (value, ""),
+    }
+}
+
+/// Whether `value` ends with a line break the rope counts.
+pub(super) fn ends_with_line_break(value: &str) -> bool {
+    !split_line_ending(value).1.is_empty()
 }

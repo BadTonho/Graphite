@@ -98,6 +98,10 @@ impl Renderer {
         color: [f32; 4],
         mode: f32,
     ) {
+        if self.gpu.is_none() {
+            self.record_image(image, x, y, w, h, (mode == 2.0).then_some(color));
+            return;
+        }
         let slot = match self.images.slots.get(&image.id).copied() {
             Some(slot) => slot,
             None => {
@@ -107,9 +111,12 @@ impl Renderer {
                     }
                     return;
                 };
-                self.queue.write_texture(
+                let Some(gpu) = self.gpu.as_ref() else {
+                    return;
+                };
+                gpu.queue.write_texture(
                     wgpu::TexelCopyTextureInfo {
-                        texture: &self.image_tex,
+                        texture: &gpu.image_tex,
                         mip_level: 0,
                         origin: wgpu::Origin3d {
                             x: slot.x,

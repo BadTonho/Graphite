@@ -45,20 +45,6 @@ impl ProjectSearchFilters {
             SearchFocus::Query => None,
         }
     }
-
-    /// Option flags shown on the panel label (`Aa`, `ab`, `.*`) when they are on.
-    pub(crate) fn flags_label(&self) -> String {
-        [
-            (self.case_sensitive, "Aa"),
-            (self.whole_word, "ab"),
-            (self.regex, ".*"),
-        ]
-        .into_iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, label)| label)
-        .collect::<Vec<_>>()
-        .join(" ")
-    }
 }
 
 /// One stop of the Tab cycle through the panel's fields.
@@ -190,7 +176,6 @@ mod tests {
         assert!(!options.case_sensitive);
         assert_eq!(options.include, vec!["src/**", "*.rs"]);
         assert_eq!(options.exclude, vec!["target/**"]);
-        assert_eq!(filters.flags_label(), ".*");
     }
 
     #[test]

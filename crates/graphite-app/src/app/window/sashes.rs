@@ -54,7 +54,7 @@ impl App {
         } else if self.panel_resize_dragging {
             Some(Sash::Panel)
         } else {
-            self.sash_at(self.mouse.x as f32, self.mouse.y as f32)
+            self.sash_at(self.mouse.x, self.mouse.y)
         }
     }
 

@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0c193c8711178bcabe6ba34d8f86495eaa4adca918e4669e049f5405706a5c1e # shrinks to text = " A0", transform = Camel
+cc c136ff3e29b1b67b873e6b1581f8d8dc19dfaaa8d0a8a4711055df065abd0624 # shrinks to text = "\r\n0;;\tç\r\né {🙂{\"A[}日0{\r\n", ops = [Insert("a"), Move(Left, true), Move(Down, true), Insert(""), Move(Home, false), Newline, DuplicateLine(true), Newline, Indent(true), Paste("\""), Backspace, Insert(" "), AddCursor(81), MoveLine(true), Insert("\t"), MoveLine(true)]
+cc 1eb2612c5dd0bbdcd636682ad136243a61810bc45affd80475ca2eff519c3d60 # shrinks to text = "\t0🙂''aé[a\r\n\r\n", ops = [Newline, Select(12, 11), SelectOccurrences(false), Move(Right, true), Newline, Move(Left, false), Delete, Insert("\n"), Select(90, 100), Backspace, MoveLine(true), DuplicateLine(false), AddCursor(61), Newline, Select(152, 70), AddCursor(15), ReverseLines]

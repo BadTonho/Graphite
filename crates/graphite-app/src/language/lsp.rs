@@ -289,7 +289,10 @@ impl LspManager {
 
     pub fn from_config_with_defaults(configs: Vec<ServerConfig>) -> Self {
         Self {
-            configs: defaults::resolve_default_configs(configs, defaults::executable_in_path),
+            configs: {
+                let path = defaults::PathIndex::from_env();
+                defaults::resolve_default_configs(configs, |command| path.contains(command))
+            },
             ..Default::default()
         }
     }

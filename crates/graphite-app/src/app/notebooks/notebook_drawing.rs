@@ -2,7 +2,7 @@
 
 use super::editor_groups::GroupRect;
 use super::*;
-use crate::notebook::rich::Block;
+use crate::notebook::rich::{Block, RichHtml};
 use crate::notebook::{self, CellKind, Mode};
 
 fn tint(dark: u32, light: u32) -> Color {
@@ -200,7 +200,9 @@ impl App {
                     for block in state.blocks().iter() {
                         let rows = block.rows(lh);
                         match block {
-                            Block::Lines(lines) => {
+                            // An HTML output's text stays below its page, so it is read until
+                            // the page shows and wherever pages cannot be shown.
+                            Block::Lines(lines) | Block::Html(RichHtml { lines, .. }) => {
                                 for content in lines {
                                     let line_y = output_y + lh * row as f32;
                                     row += 1;

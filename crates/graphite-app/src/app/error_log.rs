@@ -60,9 +60,7 @@ pub(crate) struct ErrorLogger {
 
 static GLOBAL_LOGGER: OnceLock<ErrorLogger> = OnceLock::new();
 static PANIC_HOOK_INSTALLED: OnceLock<()> = OnceLock::new();
-static EVENT_PROXY: OnceLock<
-    winit::event_loop::EventLoopProxy<crate::app::accessibility::UserEvent>,
-> = OnceLock::new();
+static VITRAL_PROXY: OnceLock<vitral::platform::ExtensionProxy> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ErrorNotificationItem {
@@ -174,11 +172,9 @@ pub(crate) fn init(log_dir: PathBuf) {
     });
 }
 
-/// Registers the event-loop proxy so recorded errors surface as UI notifications.
-pub(crate) fn set_event_proxy(
-    proxy: winit::event_loop::EventLoopProxy<crate::app::accessibility::UserEvent>,
-) {
-    let _ = EVENT_PROXY.set(proxy);
+/// Registers the Vitral extension proxy so recorded errors surface as UI notifications.
+pub(crate) fn set_vitral_proxy(proxy: vitral::platform::ExtensionProxy) {
+    let _ = VITRAL_PROXY.set(proxy);
 }
 
 fn should_notify_ui(severity: ErrorSeverity, source: &str) -> bool {
@@ -193,8 +189,10 @@ pub(crate) fn record(severity: ErrorSeverity, source: &str, message: impl AsRef<
     if let Some(logger) = GLOBAL_LOGGER.get() {
         let item = logger.record(severity, source, message.as_ref());
         if should_notify_ui(severity, source) {
-            if let Some(proxy) = EVENT_PROXY.get() {
-                let _ = proxy.send_event(crate::app::accessibility::UserEvent::ErrorRecorded(item));
+            if let Some(proxy) = VITRAL_PROXY.get() {
+                let _ = proxy.send(crate::app::vitral_host::VitralHostMessage::ErrorRecorded(
+                    item,
+                ));
             }
         }
     }

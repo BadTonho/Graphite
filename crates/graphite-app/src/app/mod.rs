@@ -1,15 +1,15 @@
 use super::*;
 
 // Feature areas. Each group re-exports the modules other code reaches via `app::<name>`.
+pub(crate) mod user_event;
 mod window;
 pub(crate) use window::{
-    accessibility, activity_bar, bar_drag, clipboard, context_keys, focus_regions, layout, sashes,
-    theme, titlebar_layout_controls, workbench_mode,
+    activity_bar, bar_drag, clipboard, context_keys, focus_regions, layout, paint, sashes, theme,
+    titlebar_layout_controls, workbench_mode, AppKeyEvent,
 };
 mod menus;
 pub(crate) use menus::{
-    edit_menu, file_menu, go_menu, help_menu, menu_bar, profile_menu, run_menu, selection_menu,
-    settings_editor, settings_menu, terminal_menu, view_menu,
+    file_menu, go_menu, help_menu, menu_bar, run_menu, selection_menu, settings_editor,
 };
 mod command_system;
 pub(crate) use command_system::{
@@ -36,7 +36,7 @@ mod debug_ui;
 pub(crate) use debug_ui::{debug_adapters, debug_inline, debug_panel, debugging};
 mod notebooks;
 pub(crate) mod terminal_panel;
-pub(crate) use notebooks::{notebook_kernel, notebook_ui};
+pub(crate) use notebooks::{notebook_kernel, notebook_pages, notebook_ui};
 mod language_ui;
 pub(crate) use language_ui::lsp_features;
 mod utilities;
@@ -46,13 +46,24 @@ pub(crate) mod chat;
 pub(crate) mod credentials;
 pub(crate) mod error_log;
 pub(crate) mod error_notification;
+pub(crate) mod event_proxy;
+pub(crate) mod file_dialog;
 pub(crate) mod issue_reporter;
 pub(crate) mod plugins;
 pub(crate) mod redaction;
 pub(crate) mod remote;
 pub(crate) mod updates;
 pub(crate) mod user_data_sync;
+pub(crate) mod vitral_bridge;
+pub(crate) mod vitral_chrome;
+pub(crate) mod vitral_host;
+pub(crate) mod vitral_icons;
+pub(crate) mod vitral_theme_adapter;
 pub(crate) mod wake;
+#[cfg(test)]
+pub(crate) mod workbench_harness;
+#[cfg(test)]
+mod workbench_tests;
 
 pub(crate) mod extension_host;
 pub(crate) mod services;

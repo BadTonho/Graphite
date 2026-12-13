@@ -9,14 +9,11 @@ const VSIX_EXTENSIONS: &[&str] = &[
 
 impl App {
     pub(super) fn pick_local_vsix(&mut self) {
-        let Some(window) = self.gpu.as_ref().map(|gpu| gpu.window.clone()) else {
-            return;
-        };
+        // The shell's window is not shared with other threads; the dialog opens without an owner.
         let directory = self.plugins.vsix_picker_directory.clone();
         let workspace = self.tree.root().to_path_buf();
-        let dialog = rfd::FileDialog::new()
-            .set_parent(window.as_ref())
-            .set_title(self.t("plugins.toolbar.install"));
+        let dialog =
+            crate::app::file_dialog::FileDialog::new().set_title(self.t("plugins.toolbar.install"));
         #[cfg(windows)]
         let dialog = dialog
             .add_filter("VSIX", &["vsix"])
@@ -24,15 +21,12 @@ impl App {
         #[cfg(not(windows))]
         let dialog = dialog.add_filter("VSIX", VSIX_EXTENSIONS);
 
-        // Keep the owner alive and leave its event loop free to repaint and service the dialog.
-        window.request_redraw();
         self.plugin_job(move |_| {
             let dialog = match initial_directory(directory.as_deref(), &workspace) {
                 Some(directory) => dialog.set_directory(directory),
                 None => dialog,
             };
             let selection = dialog.pick_file();
-            drop(window);
             Ok(Outcome::VsixPicked(selection))
         });
     }

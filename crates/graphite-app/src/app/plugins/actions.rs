@@ -341,9 +341,6 @@ impl App {
         {
             if let Some(id) = self.plugins.trust_queue.pop_front() {
                 self.plugins.trust = Some(id);
-                if let Some(gpu) = &self.gpu {
-                    gpu.window.request_redraw();
-                }
             }
         }
     }

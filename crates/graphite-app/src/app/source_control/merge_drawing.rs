@@ -202,6 +202,61 @@ impl App {
         }
     }
 
+    /// The panes and the conflicts of the merge editor, for the native chrome.
+    pub(crate) fn merge_regions(
+        &self,
+        sink: &mut crate::app::window::surface_regions::RegionSink,
+        width: f32,
+        height: f32,
+        line_height: f32,
+    ) {
+        use crate::app::window::surface_regions::SurfaceRole;
+        let Some(editor) = self.merge_editor.as_ref() else {
+            return;
+        };
+        let Some((panes, _)) = self.merge_geometry(width, height, line_height) else {
+            return;
+        };
+        for (pane, rect) in &panes {
+            let window = ((rect.height - line_height) / line_height).floor().max(0.0) as usize;
+            let mut text = Vec::new();
+            for slot in 0..window {
+                let Some(&row_index) = editor.visible().get(editor.scroll + slot) else {
+                    break;
+                };
+                let row = &editor.rows()[row_index];
+                if let Some(cell) = row.cell(*pane) {
+                    text.push(cell.text.clone());
+                }
+                if *pane == Pane::Result && row.first_of_block {
+                    let label = format!(
+                        "{}, {}",
+                        self.tf(
+                            "merge.conflict",
+                            &[("number", &(row.block.unwrap_or_default() + 1))]
+                        ),
+                        self.t(self.merge_resolution_label(row.resolution))
+                    );
+                    let y = rect.y + line_height * (slot as f32 + 1.0);
+                    sink.add(
+                        (rect.x, y, rect.width, line_height),
+                        SurfaceRole::Row {
+                            selected: row.block.is_some() && row.block == editor.active,
+                        },
+                        label,
+                    );
+                }
+            }
+            sink.add(
+                (rect.x, rect.y, rect.width, line_height),
+                SurfaceRole::Content {
+                    text: text.join("\n"),
+                },
+                self.merge_pane_title(*pane),
+            );
+        }
+    }
+
     /// Selects the conflict under a click, if any.
     pub(crate) fn merge_click(
         &mut self,

@@ -167,13 +167,18 @@ pub(super) fn dispatch(
             }
         }
         ("MainThreadOutputService", "$close") => Ok(Value::Null),
-        ("MainThreadClipboard", "$readText") => Ok(json!(arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.get_text())
-            .unwrap_or_default())),
-        ("MainThreadClipboard", "$writeText") => arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.set_text(text(0).to_owned()))
-            .map(|()| Value::Null)
-            .map_err(|error| error.to_string()),
+        ("MainThreadClipboard", "$readText") => {
+            Ok(json!(crate::app::clipboard::ClipboardAccess::get_text(
+                &mut crate::app::clipboard::SystemClipboard
+            )
+            .unwrap_or_default()))
+        }
+        ("MainThreadClipboard", "$writeText") => crate::app::clipboard::ClipboardAccess::set_text(
+            &mut crate::app::clipboard::SystemClipboard,
+            text(0),
+        )
+        .map(|()| Value::Null)
+        .map_err(|()| "The clipboard is not available".to_owned()),
         ("MainThreadStatusBar", "$setEntry") => {
             let id = match args.first() {
                 Some(Value::String(id)) => id.clone(),

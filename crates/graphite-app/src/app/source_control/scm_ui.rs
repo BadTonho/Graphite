@@ -1,6 +1,7 @@
 use super::command_execution::{deliver_command_event, CommandError};
 use super::scm_icons::{draw_scm_icon, ScmIcon};
 use super::*;
+use crate::app::window::paint::Paint;
 
 pub(super) fn scm_centered_text_x(x: f32, width: f32, text: &str, cell_width: f32) -> f32 {
     (x + (width - text.chars().count() as f32 * cell_width) * 0.5).max(x)
@@ -557,7 +558,7 @@ pub(super) fn scm_icon_color(color: u32) -> u32 {
 }
 
 /// Hover background of an icon button. Idle buttons draw no frame, only their icon.
-pub(super) fn draw_scm_control_slot(renderer: &mut Renderer, bounds: ScmRect, hovered: bool) {
+pub(super) fn draw_scm_control_slot(renderer: &mut impl Paint, bounds: ScmRect, hovered: bool) {
     if !hovered {
         return;
     }
@@ -943,10 +944,34 @@ impl App {
                     return;
                 }
                 let result = crate::scm::checkout_branch(&root, &branch, &translator);
-                let outcome = result
-                    .as_ref()
-                    .map(|_| serde_json::Value::Null)
-                    .map_err(|error| CommandError::Failed(error.clone()));
+                let (message, outcome) = match &result {
+                    Ok(()) => (
+                        translator.format("scm.checkout.success", &[("branch", &branch)]),
+                        Ok(serde_json::Value::Null),
+                    ),
+                    Err(error) => {
+                        let would_overwrite = error.lines().any(|line| {
+                            line.trim_end()
+                                .ends_with("would be overwritten by checkout:")
+                        });
+                        let summary = translator.text(if would_overwrite {
+                            "scm.checkout.would_overwrite"
+                        } else {
+                            "scm.checkout.error_summary"
+                        });
+                        error_log::record(
+                            error_log::ErrorSeverity::Medium,
+                            "scm.checkout",
+                            summary,
+                        );
+                        let message = if would_overwrite {
+                            format!("{summary}\n{error}")
+                        } else {
+                            translator.format("scm.checkout.failed", &[("error", error)])
+                        };
+                        (message.clone(), Err(CommandError::Failed(message)))
+                    }
+                };
                 let documents = if result.is_ok() {
                     open_paths
                         .into_iter()
@@ -958,11 +983,6 @@ impl App {
                 } else {
                     Vec::new()
                 };
-                let message = result
-                    .map(|_| translator.format("scm.checkout.success", &[("branch", &branch)]))
-                    .unwrap_or_else(|error| {
-                        translator.format("scm.checkout.failed", &[("error", &error)])
-                    });
                 deliver_command_event(
                     &proxy,
                     job.as_ref(),
@@ -1449,9 +1469,32 @@ impl App {
         }
     }
 
+    /// The text of the commit button: what it does, or what is running.
+    pub(crate) fn scm_primary_label(&self) -> String {
+        if let Some((kind, _)) = self.scm_busy_state() {
+            return self.scm_busy_label(kind).to_owned();
+        }
+        match self.scm_primary_action() {
+            ScmPrimaryAction::Commit => self.t("scm.sidebar.commit").to_owned(),
+            ScmPrimaryAction::PublishRepository | ScmPrimaryAction::PublishBranch => {
+                self.t("scm.sidebar.publish").to_owned()
+            }
+            ScmPrimaryAction::Sync { ahead, behind } => {
+                let mut label = self.t("scm.sidebar.sync").to_owned();
+                if behind > 0 {
+                    label.push_str(&format!(" {behind}↓"));
+                }
+                if ahead > 0 {
+                    label.push_str(&format!(" {ahead}↑"));
+                }
+                label
+            }
+        }
+    }
+
     pub(crate) fn draw_scm_sidebar(
         &self,
-        renderer: &mut Renderer,
+        renderer: &mut impl Paint,
         height: f32,
         line_height: f32,
         cell_width: f32,
@@ -1528,7 +1571,7 @@ impl App {
                 (layout.repo_pull_request, ScmIcon::PullRequest),
                 (layout.repo_more, ScmIcon::More),
             ] {
-                let hovered = rect.contains(self.mouse.x as f32, self.mouse.y as f32);
+                let hovered = rect.contains(self.mouse.x, self.mouse.y);
                 draw_scm_control_slot(renderer, rect, hovered);
                 draw_scm_icon(renderer, icon, rect, scm_button_color(hovered));
             }
@@ -1556,9 +1599,7 @@ impl App {
                 text,
             );
             let control_size = (row_h * 0.62).round();
-            let picker_hovered = layout
-                .branch_picker
-                .contains(self.mouse.x as f32, self.mouse.y as f32);
+            let picker_hovered = layout.branch_picker.contains(self.mouse.x, self.mouse.y);
             draw_scm_control_slot(renderer, layout.branch_picker, picker_hovered);
             renderer.draw_icon(
                 crate::file_icons::CHEVRON_DOWN,
@@ -1567,9 +1608,7 @@ impl App {
                 control_size,
                 scm_button_color(picker_hovered),
             );
-            let refresh_hovered = layout
-                .refresh
-                .contains(self.mouse.x as f32, self.mouse.y as f32);
+            let refresh_hovered = layout.refresh.contains(self.mouse.x, self.mouse.y);
             draw_scm_control_slot(renderer, layout.refresh, refresh_hovered);
             draw_scm_icon(
                 renderer,
@@ -1679,27 +1718,8 @@ impl App {
                 if commit_enabled { rgb(0xffffff) } else { dim },
             );
         }
-        let commit_label = match primary {
-            ScmPrimaryAction::Commit => self.t("scm.sidebar.commit").to_owned(),
-            ScmPrimaryAction::PublishRepository | ScmPrimaryAction::PublishBranch => {
-                self.t("scm.sidebar.publish").to_owned()
-            }
-            ScmPrimaryAction::Sync { ahead, behind } => {
-                let mut label = self.t("scm.sidebar.sync").to_owned();
-                if behind > 0 {
-                    label.push_str(&format!(" {behind}↓"));
-                }
-                if ahead > 0 {
-                    label.push_str(&format!(" {ahead}↑"));
-                }
-                label
-            }
-        };
         let busy = self.scm_busy_state();
-        let commit_label = match busy {
-            Some((kind, _)) => self.scm_busy_label(kind).to_owned(),
-            None => commit_label,
-        };
+        let commit_label = self.scm_primary_label();
         let commit_color = if commit_enabled || busy.is_some() {
             rgb(0xffffff)
         } else {
@@ -1825,9 +1845,7 @@ impl App {
                     } else {
                         ScmIcon::Plus
                     };
-                    let action_hovered = row
-                        .action
-                        .contains(self.mouse.x as f32, self.mouse.y as f32);
+                    let action_hovered = row.action.contains(self.mouse.x, self.mouse.y);
                     draw_scm_control_slot(renderer, row.action, action_hovered);
                     draw_scm_icon(
                         renderer,
@@ -1838,7 +1856,7 @@ impl App {
                     if !staged {
                         let (history, stash) = changes_header_buttons(row.action, cell_width);
                         for (rect, icon) in [(history, ScmIcon::History), (stash, ScmIcon::Stash)] {
-                            let hovered = rect.contains(self.mouse.x as f32, self.mouse.y as f32);
+                            let hovered = rect.contains(self.mouse.x, self.mouse.y);
                             draw_scm_control_slot(renderer, rect, hovered);
                             draw_scm_icon(renderer, icon, rect, scm_button_color(hovered));
                         }
@@ -1885,9 +1903,7 @@ impl App {
                         text,
                     );
                     renderer.draw_text(&count.to_string(), right - cell_width, y, accent);
-                    let action_hovered = row
-                        .action
-                        .contains(self.mouse.x as f32, self.mouse.y as f32);
+                    let action_hovered = row.action.contains(self.mouse.x, self.mouse.y);
                     draw_scm_control_slot(renderer, row.action, action_hovered);
                     draw_scm_icon(
                         renderer,
@@ -1967,9 +1983,7 @@ impl App {
                     } else {
                         ScmIcon::Plus
                     };
-                    let action_hovered = row
-                        .action
-                        .contains(self.mouse.x as f32, self.mouse.y as f32);
+                    let action_hovered = row.action.contains(self.mouse.x, self.mouse.y);
                     draw_scm_control_slot(renderer, row.action, action_hovered);
                     draw_scm_icon(
                         renderer,
@@ -1979,7 +1993,7 @@ impl App {
                     );
                     if discardable {
                         let discard = discard_button(row.action, cell_width);
-                        let hovered = discard.contains(self.mouse.x as f32, self.mouse.y as f32);
+                        let hovered = discard.contains(self.mouse.x, self.mouse.y);
                         draw_scm_control_slot(renderer, discard, hovered);
                         draw_scm_icon(
                             renderer,
@@ -2002,10 +2016,76 @@ impl App {
             );
             let hovered = !self.scm.graph_resize_dragging
                 && !self.scm.graph_collapsed
-                && self.is_over_scm_graph_resize_handle(self.mouse.x as f32, self.mouse.y as f32);
+                && self.is_over_scm_graph_resize_handle(self.mouse.x, self.mouse.y);
             if hovered || self.scm.graph_resize_dragging {
                 renderer.draw_rect(divider.x, line_y - 1.5, divider.width, 3.0, accent);
             }
+        }
+    }
+
+    /// The Process Explorer over the editor area: the processes Graphite runs and how long
+    /// startup took.
+    pub(crate) fn draw_process_explorer(
+        &self,
+        renderer: &mut impl crate::app::paint::Paint,
+        width: f32,
+        height: f32,
+        line_height: f32,
+    ) {
+        let sidebar_width = self.sidebar_width_px();
+        renderer.draw_rect(
+            sidebar_width,
+            line_height,
+            width - sidebar_width,
+            height - line_height * 2.0,
+            rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
+        );
+        renderer.draw_text(
+            self.t("scm.process.title"),
+            sidebar_width + PAD,
+            line_height * 1.2,
+            rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
+        );
+        let process_range = crate::process_explorer::visible_process_range(
+            self.process_metrics.len(),
+            self.process_scroll,
+            9,
+        );
+        for (index, process) in self
+            .process_metrics
+            .get(process_range)
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            let row = format!(
+                "{}  pid {}   {:>5.1}%   {}",
+                process.name,
+                process.pid,
+                process.cpu_percent,
+                crate::process_explorer::format_memory(process.memory_bytes)
+            );
+            renderer.draw_text(
+                &row,
+                sidebar_width + PAD,
+                line_height * (index as f32 + 2.2),
+                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
+            );
+        }
+        let start = self.process_metrics.len().min(9) as f32 + 2.4;
+        renderer.draw_text(
+            self.t("scm.process.startup"),
+            sidebar_width + PAD,
+            line_height * start,
+            rgb(Theme::color(Theme::DIM, 0x616161)),
+        );
+        for (index, metric) in self.startup_metrics.iter().enumerate() {
+            renderer.draw_text(
+                metric,
+                sidebar_width + PAD,
+                line_height * (start + index as f32 + 1.0),
+                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
+            );
         }
     }
 
@@ -2016,182 +2096,8 @@ impl App {
         height: f32,
         line_height: f32,
     ) {
-        let sidebar_width = self.sidebar_width_px();
-        if self.outline_visible
-            && self.view_preferences.secondary_sidebar_visible
-            && !self.zen_mode
-            && !(self.chat.visible && self.chat.surface == super::chat::ChatSurface::SideBar)
-            && self.secondary_plugin.is_none()
-        {
-            let outline_width = self.secondary_sidebar_width();
-            let x = self.secondary_sidebar_x(width);
-            let top = self.secondary_sidebar_top(line_height);
-            renderer.draw_rect(
-                x,
-                top,
-                outline_width,
-                (height - top - line_height).max(0.0),
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            renderer.draw_text(
-                self.t("scm.outline.title"),
-                x + PAD,
-                top + PAD,
-                rgb(Theme::color(Theme::DIM, 0x616161)),
-            );
-            let char_width = renderer.char_width();
-            if self.outline.filter_on_type {
-                renderer.draw_text(
-                    &format!("\u{2315} {}\u{258f}", self.outline.filter),
-                    x + PAD,
-                    top + line_height * 1.5,
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-            let first_row = if self.outline.filter_on_type {
-                2.5
-            } else {
-                1.5
-            };
-            let chars = ((outline_width - PAD * 2.0) / char_width.max(1.0)).max(0.0) as usize;
-            for (i, row) in self.outline_rows().iter().enumerate() {
-                let y = top + line_height * (i as f32 + first_row);
-                if y + line_height > height - line_height {
-                    break;
-                }
-                if row.current {
-                    renderer.draw_rect(
-                        x,
-                        y,
-                        outline_width,
-                        line_height,
-                        rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                    );
-                }
-                let chevron = if !row.expandable {
-                    "  "
-                } else if row.collapsed {
-                    "\u{25b8} "
-                } else {
-                    "\u{25be} "
-                };
-                let label = format!(
-                    "{}{}{}  {}",
-                    "  ".repeat(row.depth),
-                    chevron,
-                    row.line + 1,
-                    row.text
-                );
-                renderer.draw_text(
-                    &label.chars().take(chars).collect::<String>(),
-                    x + PAD,
-                    y,
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-        }
         if !self.chat_review_open() {
             self.draw_diff_view(renderer, width, height, line_height);
-        }
-        if self.process_panel_visible {
-            renderer.draw_rect(
-                sidebar_width,
-                line_height,
-                width - sidebar_width,
-                height - line_height * 2.0,
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            renderer.draw_text(
-                self.t("scm.process.title"),
-                sidebar_width + PAD,
-                line_height * 1.2,
-                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-            );
-            let process_range = crate::process_explorer::visible_process_range(
-                self.process_metrics.len(),
-                self.process_scroll,
-                9,
-            );
-            for (index, process) in self
-                .process_metrics
-                .get(process_range)
-                .unwrap_or_default()
-                .iter()
-                .enumerate()
-            {
-                let row = format!(
-                    "{}  pid {}   {:>5.1}%   {}",
-                    process.name,
-                    process.pid,
-                    process.cpu_percent,
-                    crate::process_explorer::format_memory(process.memory_bytes)
-                );
-                renderer.draw_text(
-                    &row,
-                    sidebar_width + PAD,
-                    line_height * (index as f32 + 2.2),
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-            let start = self.process_metrics.len().min(9) as f32 + 2.4;
-            renderer.draw_text(
-                self.t("scm.process.startup"),
-                sidebar_width + PAD,
-                line_height * start,
-                rgb(Theme::color(Theme::DIM, 0x616161)),
-            );
-            for (index, metric) in self.startup_metrics.iter().enumerate() {
-                renderer.draw_text(
-                    metric,
-                    sidebar_width + PAD,
-                    line_height * (start + index as f32 + 1.0),
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
-        }
-        if self.branch_picker {
-            let box_width = 420.0f32.min(width - PAD * 2.0);
-            let entries = self.branch_picker_entries();
-            let box_height = (entries.len().min(12) as f32 + 1.5) * line_height;
-            let x = (width - box_width) / 2.0;
-            let y = (height - box_height) / 2.0;
-            renderer.draw_rect(
-                x,
-                y,
-                box_width,
-                box_height,
-                rgb(Theme::color(Theme::SIDEBAR, 0xf3f3f3)),
-            );
-            renderer.draw_text(
-                self.t(self.branch_picker_action.prompt_key()),
-                x + PAD,
-                y + PAD,
-                rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-            );
-            // Show the 12 entries around the selection, so a long list can be scrolled with the
-            // arrow keys.
-            let first = self
-                .branch_selected
-                .saturating_sub(11)
-                .min(entries.len().saturating_sub(12));
-            for (index, branch) in entries.iter().enumerate().skip(first).take(12) {
-                let row_y = y + line_height * ((index - first) as f32 + 1.2);
-                if index == self.branch_selected {
-                    renderer.draw_rect(
-                        x,
-                        row_y,
-                        box_width,
-                        line_height,
-                        rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                    );
-                }
-                renderer.draw_text(
-                    branch,
-                    x + PAD,
-                    row_y,
-                    rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
-                );
-            }
         }
         if let Some(conflict) = &self.conflict_view {
             renderer.draw_rect(
@@ -2247,7 +2153,7 @@ impl App {
             }
         }
         if self.screencast_mode {
-            let (x, y) = (self.mouse.x as f32, self.mouse.y as f32);
+            let (x, y) = (self.mouse.x, self.mouse.y);
             let phase = (self
                 .screencast_shortcut
                 .as_ref()

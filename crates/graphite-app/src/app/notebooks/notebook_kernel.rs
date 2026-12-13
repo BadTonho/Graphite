@@ -144,19 +144,12 @@ impl App {
     /// Collects what every running kernel has sent since the last call.
     pub(crate) fn poll_kernels(&mut self) {
         let ids: Vec<DocumentId> = self.documents.ids().collect();
-        let mut changed = false;
         for id in ids {
             let Some(session) = self.documents[id].notebook.as_deref_mut() else {
                 continue;
             };
             if session.poll_kernel() {
                 self.sync_notebook_buffer(id);
-                changed = true;
-            }
-        }
-        if changed {
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
             }
         }
     }

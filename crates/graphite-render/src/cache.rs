@@ -6,7 +6,7 @@ use std::hash::Hash;
 
 /// Glyph positions in the atlas. A glyph that does not fit is not remembered as missing:
 /// the atlas is marked full, the glyph is skipped for the current frame, and
-/// [`Self::reset_if_full`] empties the atlas once that frame is presented, so every glyph the
+/// [`Self::reset_if_full`] empties the atlas once that frame is drawn, so every glyph the
 /// next frame needs is placed again. Entries handed out during a frame stay valid until then.
 pub struct GlyphCache<K, V> {
     packer: ShelfPacker,

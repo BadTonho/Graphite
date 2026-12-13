@@ -1,9 +1,57 @@
 use super::*;
 
 pub(crate) struct Theme;
-pub(crate) static DARK_THEME: AtomicBool = AtomicBool::new(true);
+/// Whether the dark palette is active.
+pub(crate) static DARK_THEME: ThemeFlag = theme_flag!(DARK_LOCAL, true);
 /// High contrast uses the dark palette with near-black and near-white surfaces.
-pub(crate) static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
+pub(crate) static HIGH_CONTRAST: ThemeFlag = theme_flag!(HIGH_CONTRAST_LOCAL, false);
+
+/// A switch of the active theme, shared by the whole process. Tests run in parallel threads,
+/// so there each thread keeps its own value and one test's theme never leaks into another.
+pub(crate) struct ThemeFlag {
+    #[cfg(not(test))]
+    value: AtomicBool,
+    #[cfg(test)]
+    value: &'static std::thread::LocalKey<std::cell::Cell<bool>>,
+}
+
+macro_rules! theme_flag {
+    ($local:ident, $initial:expr) => {{
+        #[cfg(test)]
+        thread_local! {
+            static $local: std::cell::Cell<bool> = const { std::cell::Cell::new($initial) };
+        }
+        ThemeFlag {
+            #[cfg(not(test))]
+            value: AtomicBool::new($initial),
+            #[cfg(test)]
+            value: &$local,
+        }
+    }};
+}
+use theme_flag;
+
+impl ThemeFlag {
+    pub(crate) fn load(&self, ordering: Ordering) -> bool {
+        #[cfg(not(test))]
+        return self.value.load(ordering);
+        #[cfg(test)]
+        {
+            let _ = ordering;
+            self.value.get()
+        }
+    }
+
+    pub(crate) fn store(&self, value: bool, ordering: Ordering) {
+        #[cfg(not(test))]
+        self.value.store(value, ordering);
+        #[cfg(test)]
+        {
+            let _ = ordering;
+            self.value.set(value);
+        }
+    }
+}
 
 /// Maps one palette color to its high-contrast value. Dark surfaces become pure black and light
 /// text becomes pure white; mid-tones (syntax colors, dim text) are kept. The active row gets a
@@ -22,7 +70,65 @@ pub(crate) fn high_contrast_color(color: u32) -> u32 {
         color
     }
 }
-static THEME_OVERRIDES: OnceLock<RwLock<HashMap<u32, u32>>> = OnceLock::new();
+/// Colors a theme replaces, kept apart for the dark and the light palette: a value of one
+/// palette can be a different role in the other (the light text, `0x1e1e1e`, is the dark editor
+/// background), so one shared map would recolor the wrong element.
+#[derive(Debug, Default)]
+struct Overrides {
+    dark: HashMap<u32, u32>,
+    light: HashMap<u32, u32>,
+}
+
+impl Overrides {
+    fn from_colors(colors: &HashMap<String, String>) -> Self {
+        let mut overrides = Self::default();
+        for (key, dark, light) in COLOR_MAPPINGS {
+            if let Some(value) = colors.get(*key).and_then(|v| parse_hex_color(v)) {
+                overrides.dark.insert(*dark, value);
+                overrides.light.insert(*light, value);
+            }
+        }
+        overrides
+    }
+
+    fn resolve(&self, dark_palette: bool, dark: u32, light: u32) -> u32 {
+        let (map, base) = if dark_palette {
+            (&self.dark, dark)
+        } else {
+            (&self.light, light)
+        };
+        map.get(&base).copied().unwrap_or(base)
+    }
+}
+
+#[cfg(not(test))]
+static THEME_OVERRIDES: OnceLock<RwLock<Overrides>> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// Tests run in parallel threads; each keeps its own colors (see [`ThemeFlag`]).
+    static THEME_OVERRIDES: std::cell::RefCell<Overrides> = std::cell::RefCell::default();
+}
+
+fn with_overrides<T>(read: impl FnOnce(&Overrides) -> T) -> Option<T> {
+    #[cfg(not(test))]
+    return THEME_OVERRIDES
+        .get_or_init(Default::default)
+        .read()
+        .ok()
+        .map(|overrides| read(&overrides));
+    #[cfg(test)]
+    THEME_OVERRIDES.with(|overrides| Some(read(&overrides.borrow())))
+}
+
+fn replace_overrides(overrides: Overrides) {
+    #[cfg(not(test))]
+    if let Ok(mut current) = THEME_OVERRIDES.get_or_init(Default::default).write() {
+        *current = overrides;
+    }
+    #[cfg(test)]
+    THEME_OVERRIDES.with(|current| *current.borrow_mut() = overrides);
+}
 impl Theme {
     pub(crate) const BG: u32 = 0x1e1e1e;
     pub(crate) const ACTIVITY_BAR: u32 = 0x333333;
@@ -37,17 +143,9 @@ impl Theme {
         if HIGH_CONTRAST.load(Ordering::Relaxed) {
             return high_contrast_color(dark);
         }
-        let base = if DARK_THEME.load(Ordering::Relaxed) {
-            dark
-        } else {
-            light
-        };
-        THEME_OVERRIDES
-            .get_or_init(Default::default)
-            .read()
-            .ok()
-            .and_then(|m| m.get(&base).copied())
-            .unwrap_or(base)
+        let dark_palette = DARK_THEME.load(Ordering::Relaxed);
+        with_overrides(|overrides| overrides.resolve(dark_palette, dark, light))
+            .unwrap_or(if dark_palette { dark } else { light })
     }
 
     pub(crate) fn class_color(class: Class) -> u32 {
@@ -62,42 +160,56 @@ impl Theme {
             Class::Number | Class::Constant => Self::color(0xb5cea8, 0x098658),
             Class::Comment => Self::color(0x6a9955, 0x008000),
             Class::Property | Class::Variable => Self::color(0x9cdcfe, 0x001080),
-            Class::BracketLevel1 => Self::color(0xffd700, 0xb8860b),
+            Class::BracketLevel1 => Self::color(0xffd700, 0x946c00),
             Class::BracketLevel2 => Self::color(0xda70d6, 0x9932cc),
             Class::BracketLevel3 => Self::color(0x179fff, 0x1f6fd0),
         }
     }
 
     pub(crate) fn set_imported_colors(colors: HashMap<String, String>) {
-        let mappings = [
-            ("editor.background", Self::BG, 0xffffff),
-            ("activityBar.background", Self::ACTIVITY_BAR, 0xe8e8e8),
-            ("sideBar.background", Self::SIDEBAR, 0xf3f3f3),
-            ("editor.foreground", Self::TEXT, 0x1e1e1e),
-            ("editorLineNumber.foreground", Self::DIM, 0x616161),
-            ("editorCursor.foreground", Self::CURSOR, 0x202020),
-            ("editor.lineHighlightBackground", Self::ACTIVE_ROW, 0xd6ebff),
-            ("statusBar.background", Self::STATUS, 0x005a9e),
-            ("syntax.keyword", 0x569cd6, 0x0000ff),
-            ("syntax.function", 0xdcdcaa, 0x795e26),
-            ("syntax.type", 0x4ec9b0, 0x267f99),
-            ("syntax.string", 0xce9178, 0xa31515),
-            ("syntax.number", 0xb5cea8, 0x098658),
-            ("syntax.comment", 0x6a9955, 0x008000),
-            ("syntax.variable", 0x9cdcfe, 0x001080),
-        ];
-        let mut overrides = HashMap::new();
-        for (key, dark, light) in mappings {
-            if let Some(value) = colors.get(key).and_then(|v| parse_hex_color(v)) {
-                overrides.insert(dark, value);
-                overrides.insert(light, value);
-            }
+        replace_overrides(Overrides::from_colors(&colors));
+    }
+
+    /// Applies a resolved theme: its colors, its visual theme and, when the visual theme fixes
+    /// the palette, its brightness. High contrast, an accessibility setting, still applies.
+    pub(crate) fn apply_active(theme: crate::config::ActiveTheme) {
+        if theme.fixed {
+            DARK_THEME.store(theme.visual.is_dark(), Ordering::Relaxed);
         }
-        if let Ok(mut current) = THEME_OVERRIDES.get_or_init(Default::default).write() {
-            *current = overrides;
-        }
+        Self::set_imported_colors(theme.colors);
+        crate::visual_themes::set_active(theme.visual);
     }
 }
+
+/// The colors a theme can set, by key, with the dark and light palette values they replace.
+const COLOR_MAPPINGS: &[(&str, u32, u32)] = &[
+    ("editor.background", Theme::BG, 0xffffff),
+    ("activityBar.background", Theme::ACTIVITY_BAR, 0xe8e8e8),
+    ("sideBar.background", Theme::SIDEBAR, 0xf3f3f3),
+    ("editor.foreground", Theme::TEXT, 0x1e1e1e),
+    ("editorLineNumber.foreground", Theme::DIM, 0x616161),
+    ("editorCursor.foreground", Theme::CURSOR, 0x202020),
+    (
+        "editor.lineHighlightBackground",
+        Theme::ACTIVE_ROW,
+        0xd6ebff,
+    ),
+    ("statusBar.background", Theme::STATUS, 0x005a9e),
+    ("syntax.keyword", 0x569cd6, 0x0000ff),
+    ("syntax.function", 0xdcdcaa, 0x795e26),
+    ("syntax.type", 0x4ec9b0, 0x267f99),
+    ("syntax.string", 0xce9178, 0xa31515),
+    ("syntax.number", 0xb5cea8, 0x098658),
+    ("syntax.comment", 0x6a9955, 0x008000),
+    ("syntax.variable", 0x9cdcfe, 0x001080),
+];
+
+/// The keys of every color a theme can set.
+#[cfg(test)]
+pub(crate) fn themable_color_keys() -> impl Iterator<Item = &'static str> {
+    COLOR_MAPPINGS.iter().map(|(key, _, _)| *key)
+}
+
 /// `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` as `0xRRGGBB`; the alpha part is ignored. Anything
 /// else, including text with non-ASCII characters, is not a color.
 fn parse_hex_color(s: &str) -> Option<u32> {
@@ -116,6 +228,28 @@ fn parse_hex_color(s: &str) -> Option<u32> {
 #[cfg(test)]
 mod high_contrast_tests {
     use super::*;
+
+    #[test]
+    fn a_theme_recolors_each_role_only_in_its_own_palette() {
+        let colors: HashMap<String, String> = crate::visual_themes::graphite_simple::theme()
+            .colors
+            .into_iter()
+            .collect();
+        let overrides = Overrides::from_colors(&colors);
+        // Graphite Simple's light text color is the dark editor background; the editor
+        // background must stay dark.
+        assert_eq!(overrides.resolve(true, Theme::BG, 0xffffff), 0x1e1e1e);
+        assert_eq!(overrides.resolve(true, Theme::TEXT, 0x1e1e1e), 0xd4d4d4);
+        assert_eq!(overrides.resolve(true, Theme::SIDEBAR, 0xf3f3f3), 0x252526);
+        // In the light palette the same keys recolor the light values.
+        let light: HashMap<String, String> =
+            [("editor.background".to_owned(), "#fafafa".to_owned())].into();
+        let overrides = Overrides::from_colors(&light);
+        assert_eq!(overrides.resolve(false, Theme::BG, 0xffffff), 0xfafafa);
+        assert_eq!(overrides.resolve(false, Theme::TEXT, 0x1e1e1e), 0x1e1e1e);
+        // Colors no theme sets are the palette's own.
+        assert_eq!(overrides.resolve(true, 0x123456, 0x654321), 0x123456);
+    }
 
     #[test]
     fn surfaces_and_text_snap_to_black_and_white_while_accents_are_kept() {

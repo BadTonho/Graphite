@@ -64,12 +64,9 @@ impl App {
     }
 
     pub(super) fn plugin_visible_rows(&self) -> usize {
-        self.gpu
-            .as_ref()
-            .map(|gpu| {
-                let (_, height) = gpu.renderer.size();
-                self.plugin_layout(height, gpu.renderer.line_height())
-                    .visible_rows()
+        self.viewport_geometry()
+            .map(|(_, height, line_height, _)| {
+                self.plugin_layout(height, line_height).visible_rows()
             })
             .unwrap_or(6)
     }
@@ -117,13 +114,13 @@ impl App {
             (self.plugins.scroll as i64 + lines as i64).clamp(0, max as i64) as usize;
     }
 
-    pub(crate) fn plugin_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn plugin_key(&mut self, event: &AppKeyEvent) -> bool {
         if !self.plugin_owns_keyboard() {
             return false;
         }
-        if !self.modifiers.control_key()
-            && !self.modifiers.alt_key()
-            && self.plugin_toolbar_key(&event.logical_key, self.modifiers.shift_key())
+        if !self.modifiers.control
+            && !self.modifiers.alt
+            && self.plugin_toolbar_key(&event.logical_key, self.modifiers.shift)
         {
             return true;
         }
@@ -142,14 +139,11 @@ impl App {
             }
             return true;
         }
-        let ctrl = self.modifiers.control_key();
-        let alt = self.modifiers.alt_key();
+        let ctrl = self.modifiers.control;
+        let alt = self.modifiers.alt;
         if self.plugins.editing
             && ctrl
-            && event
-                .logical_key
-                .to_text()
-                .is_some_and(|s| s.eq_ignore_ascii_case("v"))
+            && matches!(&event.logical_key, Key::Character(s) if s.eq_ignore_ascii_case("v"))
         {
             use super::super::clipboard::ClipboardAccess;
             if let Ok(text) = super::super::clipboard::SystemClipboard.get_text() {
@@ -166,21 +160,14 @@ impl App {
             return true;
         }
         if self.plugins.trust.is_some() {
-            if event
-                .logical_key
-                .to_text()
-                .is_some_and(|s| s.eq_ignore_ascii_case("y"))
-            {
+            if matches!(&event.logical_key, Key::Character(s) if s.eq_ignore_ascii_case("y")) {
                 self.confirm_plugin_trust();
             }
             return true;
         }
         if self.plugins.preview.is_some() {
             if matches!(event.logical_key, Key::Named(NamedKey::Enter))
-                || event
-                    .logical_key
-                    .to_text()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("y"))
+                || matches!(&event.logical_key, Key::Character(s) if s.eq_ignore_ascii_case("y"))
             {
                 self.confirm_plugin_install();
             }
@@ -227,7 +214,7 @@ impl App {
             }
             Key::Named(NamedKey::Enter) => self.plugin_action('\n'),
             _ => {
-                if let Some(text) = event.logical_key.to_text() {
+                if let Key::Character(text) = &event.logical_key {
                     if let Some(c) = text.to_lowercase().chars().next() {
                         self.plugin_action(c);
                     }
@@ -258,16 +245,13 @@ impl App {
     }
 
     pub(crate) fn plugin_click(&mut self) {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, height, lh, _)) = self.viewport_geometry() else {
             return;
         };
-        let lh = gpu.renderer.line_height();
-        let (_, height) = gpu.renderer.size();
         let layout = self.plugin_layout(height, lh);
-        let window_width = gpu.renderer.size().0;
-        let x = self.sidebar_local_x(self.mouse.x as f32, window_width);
-        let y = self.sidebar_local_y(self.mouse.y as f32);
-        if x < layout.sidebar_x || x >= layout.sidebar_x + layout.width || y >= height - lh {
+        let x = self.sidebar_local_x(self.mouse.x, window_width);
+        let y = self.sidebar_local_y(self.mouse.y);
+        if x < layout.sidebar_x || x >= layout.sidebar_x + layout.width || y >= height {
             return;
         }
         self.focus_plugins();

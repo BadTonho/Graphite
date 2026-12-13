@@ -195,7 +195,7 @@ impl App {
 
     /// Asks where to put the clone, then clones on a worker thread.
     pub(crate) fn choose_clone_folder_and_start(&mut self, url: String) {
-        let Some(parent) = rfd::FileDialog::new()
+        let Some(parent) = crate::app::file_dialog::FileDialog::new()
             .set_title(self.t("scm.clone.choose_folder"))
             .set_directory(self.tree.root())
             .pick_folder()

@@ -193,9 +193,6 @@ impl App {
     fn show_icon_selection(&mut self, selection: Selection) {
         crate::icon_theme::set_selection(selection);
         self.tree.refresh_icons();
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     /// Opens the list of file icon themes; the current one is preselected.

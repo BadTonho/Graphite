@@ -336,7 +336,7 @@ fn document_store_identity_survives_data_replacement_and_retention_release() {
         language: None,
         highlights: None,
         sticky_headers_cache: None,
-        highlighter: IncrementalHighlighter::new(),
+        syntax: DocumentSyntax::new(),
         bracket_depths: Default::default(),
         diagnostics: Vec::new(),
         inlay_hints: Vec::new(),

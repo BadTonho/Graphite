@@ -5,7 +5,7 @@ use super::*;
 pub(crate) struct ImportedSettings {
     pub report: config::ImportReport,
     pub prefs: config::EditorPrefs,
-    pub colors: HashMap<String, String>,
+    pub theme: config::ActiveTheme,
     pub dark: bool,
     pub snippets: Vec<config::Snippet>,
     pub warnings: Vec<String>,
@@ -23,7 +23,7 @@ fn load_settings(
     cancellation.check()?;
     let prefs = config::editor_prefs_for_workspace_in(profile_root, root, &translator)
         .map_err(CommandError::Failed)?;
-    let colors = config::imported_theme_colors_in(profile_root, root, &translator)
+    let theme = config::resolve_active_theme(profile_root, root, &translator)
         .map_err(CommandError::Failed)?;
     let dark = config::load_dark_theme_from(profile_root);
     let (snippets, warnings) =
@@ -46,7 +46,7 @@ fn load_settings(
     Ok(ImportedSettings {
         report,
         prefs,
-        colors,
+        theme,
         dark,
         snippets,
         warnings,

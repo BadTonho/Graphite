@@ -8,13 +8,13 @@ use graphite_plugins::{
     Result,
 };
 use std::{collections::BTreeMap, sync::mpsc, time::Instant};
-mod accessibility;
 mod actions;
 mod bisect;
-mod context_menu;
+pub(crate) mod context_menu;
 mod detail_tab;
 pub(crate) mod drawing;
 mod layout;
+pub(crate) mod native_view;
 mod panel;
 mod picker;
 mod runtime;

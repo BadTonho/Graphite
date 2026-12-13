@@ -255,9 +255,6 @@ impl App {
         for child_id in pending_children {
             self.request_native_tree_children(view_id, Some(child_id));
         }
-        if let Some(gpu) = &self.gpu {
-            gpu.window.request_redraw();
-        }
     }
 
     pub(crate) fn plugin_tree_items(&self, view_id: &str) -> Vec<FlattenedTreeRow> {
@@ -410,7 +407,7 @@ impl App {
             return Err(ServiceError::HostStopped);
         };
         let namespaced_handle = format!("{owner}:{handle}");
-        if self.gpu.is_some() {
+        if self.webview_parent().is_some() {
             self.webview_handle = Some(namespaced_handle);
             let _ = self.show_webview_html(&html);
         }
@@ -436,7 +433,7 @@ impl App {
             return Err(ServiceError::NotFound);
         }
         panel.html = html.clone();
-        if self.gpu.is_some() {
+        if self.webview_parent().is_some() {
             self.webview_handle = Some(format!("{owner}:{handle}"));
             let _ = self.show_webview_html(&html);
         }

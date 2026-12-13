@@ -1,12 +1,5 @@
 use super::*;
 
-pub(crate) fn accessibility_position_to_char(buffer: &Buffer, row: usize, index: usize) -> usize {
-    let row = row.min(buffer.len_lines().saturating_sub(1));
-    let text = buffer.line(row);
-    buffer.line_start_char(row)
-        + index.min(super::accessibility::line_content(&text).chars().count())
-}
-
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn terminal_panel_height(height: f32) -> f32 {
     terminal_panel_height_with_delta(height, 0)
@@ -128,11 +121,7 @@ pub(crate) fn draw_line_diagnostic_squiggles(
 }
 
 pub(crate) fn spans_for(cache: &Option<HighlightCache>, line: usize) -> &[Span] {
-    cache
-        .as_ref()
-        .and_then(|c| c.lines.get(line))
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
+    cache.as_ref().map(|c| c.spans(line)).unwrap_or(&[])
 }
 
 /// Draws one line, coloring runs of characters by their highlight class.

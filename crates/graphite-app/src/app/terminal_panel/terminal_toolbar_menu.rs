@@ -45,7 +45,7 @@ impl TerminalToolbarMenuRow {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TerminalToolbarMenu {
     pub kind: TerminalToolbarMenuKind,
     pub x: f32,
@@ -78,10 +78,6 @@ fn row_height(row: &TerminalToolbarMenuRow) -> f32 {
 
 fn menu_height(rows: &[TerminalToolbarMenuRow]) -> f32 {
     PADDING * 2.0 + rows.iter().map(row_height).sum::<f32>()
-}
-
-fn menu_rect(menu: &TerminalToolbarMenu) -> (f32, f32, f32, f32) {
-    (menu.x, menu.y, menu.width, menu_height(&menu.rows))
 }
 
 /// Places a dropdown anchored to `button` (`x, y, width, height`), opening upward when there is
@@ -301,15 +297,7 @@ impl App {
         window_width: f32,
         window_height: f32,
     ) {
-        self.profile_menu = None;
-        self.settings_menu = None;
-        self.activity_bar_menu = None;
-        self.workbench_menu = None;
-
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
+        let char_width = self.viewport_char_width().unwrap_or(self.font_size * 0.6);
         let width = rows
             .iter()
             .map(|row| match row {
@@ -338,10 +326,7 @@ impl App {
             .min((window_width - 8.0).max(min_width));
 
         let height = menu_height(&rows);
-        let status_height = self
-            .gpu
-            .as_ref()
-            .map_or(20.0, |gpu| gpu.renderer.line_height());
+        let status_height = self.viewport_line_height().unwrap_or(20.0);
         let (x, y) = place_dropdown(
             button,
             (width, height),
@@ -358,99 +343,51 @@ impl App {
         });
     }
 
-    pub(crate) fn terminal_toolbar_menu_contains(&self, x: f32, y: f32) -> bool {
-        self.terminal_toolbar_menu.as_ref().is_some_and(|menu| {
-            let (mx, my, mw, mh) = menu_rect(menu);
-            x >= mx && x < mx + mw && y >= my && y < my + mh
-        })
-    }
-
-    pub(crate) fn terminal_toolbar_menu_pointer_moved(&mut self, x: f32, y: f32) {
-        let Some(menu) = self.terminal_toolbar_menu.as_mut() else {
-            return;
-        };
-        let (mx, my, mw, _) = menu_rect(menu);
-        if x < mx || x >= mx + mw {
-            return;
-        }
-        let mut top = my + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let row_h = row_height(row);
-            if y >= top && y < top + row_h {
-                if row.is_selectable() {
-                    menu.selected = index;
-                }
-                return;
-            }
-            top += row_h;
+    /// Runs the menu's row at `index` and closes the menu, if that row can be chosen.
+    pub(crate) fn terminal_toolbar_menu_activate(&mut self, index: usize) {
+        let row = self
+            .terminal_toolbar_menu
+            .as_ref()
+            .and_then(|menu| menu.rows.get(index))
+            .filter(|row| row.is_selectable())
+            .cloned();
+        match row {
+            Some(row) => self.execute_terminal_toolbar_menu_row(row),
+            None => self.terminal_toolbar_menu = None,
         }
     }
 
-    pub(crate) fn terminal_toolbar_menu_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(menu) = self.terminal_toolbar_menu.clone() else {
-            return false;
-        };
-        if !self.terminal_toolbar_menu_contains(x, y) {
-            self.terminal_toolbar_menu = None;
-            return false;
-        }
-        let mut top = menu.y + PADDING;
-        for row in &menu.rows {
-            let row_h = row_height(row);
-            if y >= top && y < top + row_h {
-                if row.is_selectable() {
-                    self.execute_terminal_toolbar_menu_row(row.clone());
+    /// The rows of `menu` for the native menu.
+    pub(crate) fn terminal_toolbar_menu_entries(
+        &self,
+        menu: &TerminalToolbarMenu,
+    ) -> Vec<crate::app::menus::context_menu_view::ContextEntry> {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        menu.rows
+            .iter()
+            .map(|row| match row {
+                TerminalToolbarMenuRow::Separator => ContextEntry::Separator,
+                TerminalToolbarMenuRow::Profile { name, active, .. } => ContextEntry::Item {
+                    label: name.clone(),
+                    shortcut: String::new(),
+                    enabled: true,
+                    checked: *active,
+                    children: Vec::new(),
+                },
+                TerminalToolbarMenuRow::Action {
+                    label_key,
+                    shortcut,
+                    enabled,
+                    ..
+                } => ContextEntry::item(self.t(label_key), shortcut, *enabled),
+                TerminalToolbarMenuRow::Tab { tab } => {
+                    ContextEntry::item(self.t(panel_tab_label_key(*tab)), "", true)
                 }
-                return true;
-            }
-            top += row_h;
-        }
-        true
-    }
-
-    pub(crate) fn terminal_toolbar_menu_key(&mut self, key: &winit::keyboard::Key) -> bool {
-        use winit::keyboard::{Key, NamedKey};
-        let Some(snapshot) = self.terminal_toolbar_menu.clone() else {
-            return false;
-        };
-        let step = |from: usize, delta: isize| -> usize {
-            let len = snapshot.rows.len();
-            if len == 0 {
-                return 0;
-            }
-            let mut idx = from as isize;
-            for _ in 0..len {
-                idx = (idx + delta).rem_euclid(len as isize);
-                if snapshot.rows[idx as usize].is_selectable() {
-                    return idx as usize;
+                TerminalToolbarMenuRow::Unavailable => {
+                    ContextEntry::item(self.t("terminal.no_profiles"), "", false)
                 }
-            }
-            from
-        };
-        match key {
-            Key::Named(NamedKey::Escape) => {
-                self.terminal_toolbar_menu = None;
-            }
-            Key::Named(NamedKey::ArrowDown) => {
-                if let Some(menu) = self.terminal_toolbar_menu.as_mut() {
-                    menu.selected = step(menu.selected, 1);
-                }
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                if let Some(menu) = self.terminal_toolbar_menu.as_mut() {
-                    menu.selected = step(menu.selected, -1);
-                }
-            }
-            Key::Named(NamedKey::Enter) => {
-                if let Some(row) = snapshot.rows.get(snapshot.selected) {
-                    if row.is_selectable() {
-                        self.execute_terminal_toolbar_menu_row(row.clone());
-                    }
-                }
-            }
-            _ => {}
-        }
-        true
+            })
+            .collect()
     }
 
     fn execute_terminal_toolbar_menu_row(&mut self, row: TerminalToolbarMenuRow) {
@@ -475,89 +412,6 @@ impl App {
             TerminalToolbarMenuRow::Action { enabled: false, .. }
             | TerminalToolbarMenuRow::Unavailable
             | TerminalToolbarMenuRow::Separator => {}
-        }
-    }
-
-    pub(crate) fn draw_terminal_toolbar_menu(&self, renderer: &mut Renderer) {
-        let Some(menu) = &self.terminal_toolbar_menu else {
-            return;
-        };
-        let (x, y, width, height) = menu_rect(menu);
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        let char_width = renderer.char_width().max(4.0);
-
-        renderer.draw_rect(x, y, width, height, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, width - 2.0, height - 2.0, bg);
-
-        let mut top = y + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let row_h = row_height(row);
-            match row {
-                TerminalToolbarMenuRow::Separator => {
-                    renderer.draw_rect(x + 1.0, top + 4.0, width - 2.0, 1.0, border);
-                }
-                TerminalToolbarMenuRow::Profile { name, active, .. } => {
-                    if menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    if *active {
-                        renderer.draw_text("✓", x + 10.0, top + 4.0, text);
-                    }
-                    renderer.draw_text(name, x + 30.0, top + 4.0, text);
-                }
-                TerminalToolbarMenuRow::Action {
-                    label_key,
-                    shortcut,
-                    enabled,
-                    ..
-                } => {
-                    if *enabled && menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    let fg = if *enabled { text } else { dim };
-                    renderer.draw_text(self.t(label_key), x + 14.0, top + 4.0, fg);
-                    if !shortcut.is_empty() {
-                        let sx = x + width - 14.0 - shortcut.chars().count() as f32 * char_width;
-                        renderer.draw_text(shortcut, sx, top + 4.0, dim);
-                    }
-                }
-                TerminalToolbarMenuRow::Tab { tab } => {
-                    if menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    renderer.draw_text(
-                        self.t(panel_tab_label_key(*tab)),
-                        x + 14.0,
-                        top + 4.0,
-                        text,
-                    );
-                }
-                TerminalToolbarMenuRow::Unavailable => {
-                    renderer.draw_text(self.t("terminal.no_profiles"), x + 14.0, top + 4.0, dim);
-                }
-            }
-            top += row_h;
         }
     }
 }
@@ -691,16 +545,5 @@ mod tests {
                 "graphite.terminal.close",
             ]
         );
-    }
-
-    #[test]
-    fn keyboard_escape_closes_terminal_toolbar_menu() {
-        let (_temp, mut app) = temp_app();
-        app.toggle_terminal_more_actions_menu((920.0, 620.0, 22.0, 22.0), 1000.0, 700.0);
-        assert!(app.terminal_toolbar_menu.is_some());
-        assert!(app.terminal_toolbar_menu_key(&winit::keyboard::Key::Named(
-            winit::keyboard::NamedKey::Escape
-        )));
-        assert!(app.terminal_toolbar_menu.is_none());
     }
 }

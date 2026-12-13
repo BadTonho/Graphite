@@ -242,10 +242,10 @@ impl App {
         if !self.terminal_visible || self.terminal_problems || self.terminals.is_empty() {
             return;
         }
-        let Some(gpu) = &self.gpu else { return };
-        let lh = gpu.renderer.line_height().max(1.0);
-        let cw = gpu.renderer.char_width().max(1.0);
-        let (w, h) = gpu.renderer.size();
+        let Some((w, h, lh, cw)) = self.viewport_geometry() else {
+            return;
+        };
+        let (lh, cw) = (lh.max(1.0), cw.max(1.0));
         let bounds = self.panel_bounds(w, h, lh);
         let panel_width = bounds.width;
         let panel_h = if self.ai_mode.is_some() {
@@ -294,9 +294,8 @@ impl App {
         {
             return None;
         }
-        let gpu = self.gpu.as_ref()?;
-        let (width, height) = gpu.renderer.size();
-        let bounds = self.panel_bounds(width, height, gpu.renderer.line_height());
+        let (width, height, line_height, _) = self.viewport_geometry()?;
+        let bounds = self.panel_bounds(width, height, line_height);
         Some((bounds.x, bounds.y, bounds.width))
     }
 
@@ -308,22 +307,15 @@ impl App {
     }
 
     pub(crate) fn resize_terminal_panel_from_pointer(&mut self, pointer_y: f32) {
-        let Some(gpu) = &self.gpu else {
+        let Some((_, height, ..)) = self.viewport_geometry() else {
             return;
         };
-        let (_, height) = gpu.renderer.size();
-        let line_height = gpu.renderer.line_height();
-        self.resize_terminal_panel_for_window(pointer_y, height, line_height);
+        self.resize_terminal_panel_for_window(pointer_y, height);
     }
 
-    pub(crate) fn resize_terminal_panel_for_window(
-        &mut self,
-        pointer_y: f32,
-        window_height: f32,
-        line_height: f32,
-    ) {
+    pub(crate) fn resize_terminal_panel_for_window(&mut self, pointer_y: f32, window_height: f32) {
         let max_height = (window_height * 0.85).max(300.0);
-        let desired_height = (window_height - line_height - pointer_y).clamp(120.0, max_height);
+        let desired_height = (window_height - pointer_y).clamp(120.0, max_height);
         let base = (window_height * 0.32).clamp(150.0, 300.0);
         self.view_preferences.panel_height_delta =
             ((desired_height - base).round() as i16).clamp(-180, 800);
@@ -343,7 +335,7 @@ mod tests {
         app.terminal_visible = true;
 
         // Drag upward to y = 200 on a 900px tall window -> ~680px tall terminal.
-        app.resize_terminal_panel_for_window(200.0, 900.0, 20.0);
+        app.resize_terminal_panel_for_window(200.0, 900.0);
         let grown = drawing_helpers::terminal_panel_height_with_delta(
             900.0,
             app.view_preferences.panel_height_delta,
@@ -351,7 +343,7 @@ mod tests {
         assert!(grown > 600.0);
 
         // Dragging near the bottom clamps to at least 120px.
-        app.resize_terminal_panel_for_window(880.0, 900.0, 20.0);
+        app.resize_terminal_panel_for_window(880.0, 900.0);
         let shrunk = drawing_helpers::terminal_panel_height_with_delta(
             900.0,
             app.view_preferences.panel_height_delta,

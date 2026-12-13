@@ -752,9 +752,6 @@ impl App {
                 ) {
                     self.updates.latest_release = Some(release.clone());
                     self.updates.status = UpdateStatus::Available(release);
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
                 }
             }
             UpdateUiEvent::BackgroundCheckCompleted(Ok(None)) => {
@@ -777,9 +774,6 @@ impl App {
                 if matches!(self.updates.status, UpdateStatus::Downloading { .. }) {
                     self.status = format!("Downloading update {tag}... {progress_pct}%");
                     self.updates.status = UpdateStatus::Downloading { tag, progress_pct };
-                    if let Some(gpu) = &self.gpu {
-                        gpu.window.request_redraw();
-                    }
                 }
             }
             UpdateUiEvent::DownloadCompleted {

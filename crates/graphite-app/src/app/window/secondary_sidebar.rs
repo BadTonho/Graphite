@@ -291,10 +291,7 @@ impl App {
         mx: f32,
         my: f32,
     ) -> Option<(String, bool, String, Option<char>)> {
-        let gpu = self.gpu.as_ref()?;
-        let (w, _h) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width();
+        let (w, _h, lh, cw) = self.viewport_geometry()?;
         let left = self.secondary_sidebar_x(w);
         let width = self.secondary_sidebar_width();
         let top = self.activity_bar_vertical_offset();
@@ -311,10 +308,7 @@ impl App {
     }
 
     pub(crate) fn secondary_tab_drop_index(&self, mx: f32, my: f32) -> Option<usize> {
-        let gpu = self.gpu.as_ref()?;
-        let (w, _h) = gpu.renderer.size();
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width();
+        let (w, _h, lh, cw) = self.viewport_geometry()?;
         let left = self.secondary_sidebar_x(w);
         let width = self.secondary_sidebar_width();
         let top = self.activity_bar_vertical_offset();
@@ -419,7 +413,8 @@ impl App {
             })
             .map(|d| d.source_key.as_str());
 
-        r.draw_rect(x, top, width, (h - lh - top).max(0.0), bg);
+        let bottom = h;
+        r.draw_rect(x, top, width, (bottom - top).max(0.0), bg);
         // A thin border on the edge that faces the editor, like the other blocks have.
         let edge = if self.activity_bar_preferences.primary_sidebar_right {
             x + width - 1.0
@@ -430,7 +425,7 @@ impl App {
             edge,
             top,
             1.0,
-            (h - lh - top).max(0.0),
+            (bottom - top).max(0.0),
             rgb(Theme::color(0x2b2b2b, 0xe5e5e5)),
         );
         r.draw_rect(
@@ -460,10 +455,10 @@ impl App {
                     rgb(Theme::color(Theme::BG, 0xffffff)),
                 );
             }
-            let tab_hovered = self.mouse.x as f32 >= tab_x
-                && (self.mouse.x as f32) < tab_x + slot.width
-                && self.mouse.y as f32 >= top
-                && (self.mouse.y as f32) < body;
+            let tab_hovered = self.mouse.x >= tab_x
+                && (self.mouse.x) < tab_x + slot.width
+                && self.mouse.y >= top
+                && (self.mouse.y) < body;
             let color = if active { fg } else { dim };
             let icon_size = (lh * 0.85).clamp(14.0, 18.0);
             let resolved_plugin_icon = match view {
@@ -641,7 +636,8 @@ impl App {
         let width = self.secondary_sidebar_width();
         let top = self.activity_bar_vertical_offset();
         let body = self.secondary_sidebar_top(lh);
-        if width <= 0.0 || x < left || x >= left + width || y < top || y >= h - lh {
+        let bottom = h;
+        if width <= 0.0 || x < left || x >= left + width || y < top || y >= bottom {
             return false;
         }
         if y < body {

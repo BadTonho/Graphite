@@ -157,10 +157,10 @@ impl App {
                 y + line_height * 0.25,
                 rgb(Theme::color(Theme::TEXT, 0x1e1e1e)),
             );
-            let hovered = self.mouse.x as f32 >= close_left
-                && (self.mouse.x as f32) < close_right
-                && self.mouse.y as f32 >= y
-                && (self.mouse.y as f32) < y + line_height * 1.5;
+            let hovered = self.mouse.x >= close_left
+                && (self.mouse.x) < close_right
+                && self.mouse.y >= y
+                && (self.mouse.y) < y + line_height * 1.5;
             if hovered {
                 renderer.draw_rect(
                     close_left + cell_width * 0.2,
@@ -339,11 +339,9 @@ impl App {
     }
 
     pub(crate) fn installed_detail_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, _)) = self.viewport_geometry() else {
             return false;
         };
-        let line_height = gpu.renderer.line_height();
-        let (window_width, window_height) = gpu.renderer.size();
         let Some((group, id)) = self.plugins.active_installed_detail.clone() else {
             return false;
         };
@@ -379,12 +377,10 @@ impl App {
     }
 
     pub(crate) fn installed_detail_tab_click(&mut self, group: u64, x: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, line_height, cell_width)) = self.viewport_geometry()
+        else {
             return false;
         };
-        let cell_width = gpu.renderer.char_width();
-        let line_height = gpu.renderer.line_height();
-        let (window_width, window_height) = gpu.renderer.size();
         let mut tab_x = self
             .editor_groups
             .views(group)
@@ -436,14 +432,14 @@ impl App {
         false
     }
 
-    pub(crate) fn installed_detail_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(crate) fn installed_detail_key(&mut self, event: &AppKeyEvent) -> bool {
         let Some((group, id)) = self.plugins.active_installed_detail.clone() else {
             return false;
         };
         if self.editor_groups.focused() != group {
             return false;
         }
-        if self.modifiers.control_key() || self.modifiers.alt_key() {
+        if self.modifiers.control || self.modifiers.alt {
             return false;
         }
         let Some(tab) = self

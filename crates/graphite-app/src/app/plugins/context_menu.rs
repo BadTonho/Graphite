@@ -3,7 +3,6 @@
 use super::layout::PluginsTab;
 use super::*;
 use crate::app::explorer_context_menu::place_context_menu;
-use winit::keyboard::{Key, NamedKey};
 
 const ROW_HEIGHT: f32 = 26.0;
 const SEPARATOR_HEIGHT: f32 = 9.0;
@@ -46,9 +45,11 @@ impl PluginContextMenuRow {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PluginContextMenu {
     pub target: PluginContextTarget,
+    /// The point the menu was asked for, before it was moved to fit the window.
+    pub anchor: (f32, f32),
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -68,46 +69,15 @@ fn menu_height(rows: &[PluginContextMenuRow]) -> f32 {
     PADDING * 2.0 + rows.iter().map(row_height).sum::<f32>()
 }
 
-fn menu_rect(menu: &PluginContextMenu) -> (f32, f32, f32, f32) {
-    (menu.x, menu.y, menu.width, menu_height(&menu.rows))
-}
-
 fn first_selectable(rows: &[PluginContextMenuRow]) -> usize {
     rows.iter()
         .position(PluginContextMenuRow::is_selectable)
         .unwrap_or(0)
 }
 
-fn move_selection(rows: &[PluginContextMenuRow], current: usize, delta: isize) -> usize {
-    if rows.is_empty() {
-        return 0;
-    }
-    let len = rows.len() as isize;
-    let mut index = current as isize;
-    for _ in 0..rows.len() {
-        index = (index + delta).rem_euclid(len);
-        if rows[index as usize].is_selectable() {
-            return index as usize;
-        }
-    }
-    current
-}
-
-fn row_at_y(menu: &PluginContextMenu, my: f32) -> Option<usize> {
-    let mut top = menu.y + PADDING;
-    for (index, row) in menu.rows.iter().enumerate() {
-        let height = row_height(row);
-        if my >= top && my < top + height {
-            return row.is_selectable().then_some(index);
-        }
-        top += height;
-    }
-    None
-}
-
 impl App {
     pub(crate) fn plugin_right_click(&mut self, mx: f32, my: f32) -> bool {
-        let Some(gpu) = &self.gpu else {
+        let Some((window_width, window_height, lh, cw)) = self.viewport_geometry() else {
             return false;
         };
         if !self.plugins.visible
@@ -119,9 +89,7 @@ impl App {
         {
             return false;
         }
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width().max(6.0);
-        let (window_width, window_height) = gpu.renderer.size();
+        let cw = cw.max(6.0);
         if !self.primary_sidebar_contains(mx, my, window_width, window_height, lh) {
             return false;
         }
@@ -140,7 +108,7 @@ impl App {
         self.focus_plugins();
         self.plugins.editing = false;
         self.dismiss_plugin_menu();
-        self.open_plugin_context_menu(index, (mx, my), (window_width, window_height), lh, cw)
+        self.open_plugin_context_menu(index, (mx, my), (window_width, window_height), cw)
     }
 
     pub(super) fn open_plugin_context_menu(
@@ -148,7 +116,6 @@ impl App {
         index: usize,
         anchor: (f32, f32),
         window: (f32, f32),
-        lh: f32,
         cw: f32,
     ) -> bool {
         let (target, rows) = match self.plugins.tab {
@@ -272,15 +239,13 @@ impl App {
             })
             .fold(MIN_MENU_WIDTH, f32::max);
         let height = menu_height(&rows);
-        let bottom_inset = if self.view_preferences.status_bar_visible && !self.zen_mode {
-            lh
-        } else {
-            0.0
-        };
+        // The status bar is native chrome below the surface: menus may reach its edge.
+        let bottom_inset = 0.0;
         let (x, y) = place_context_menu(anchor, (width, height), window, bottom_inset);
         let selected = first_selectable(&rows);
         self.plugins.context_menu = Some(PluginContextMenu {
             target,
+            anchor,
             x,
             y,
             width,
@@ -290,81 +255,39 @@ impl App {
         true
     }
 
-    pub(crate) fn plugin_context_menu_contains(&self, mx: f32, my: f32) -> bool {
-        self.plugins.context_menu.as_ref().is_some_and(|menu| {
-            let (x, y, width, height) = menu_rect(menu);
-            mx >= x && mx < x + width && my >= y && my < y + height
-        })
-    }
-
-    pub(crate) fn plugin_context_menu_pointer_moved(&mut self, mx: f32, my: f32) {
-        let Some(menu) = self.plugins.context_menu.as_mut() else {
+    /// Closes the menu and runs its row at `index`, if that is an enabled action.
+    pub(crate) fn plugin_context_menu_activate(&mut self, index: usize) {
+        let Some(menu) = self.plugins.context_menu.take() else {
             return;
         };
-        let (x, y, width, height) = menu_rect(menu);
-        if mx >= x && mx < x + width && my >= y && my < y + height {
-            if let Some(row) = row_at_y(menu, my) {
-                menu.selected = row;
-            }
-        }
-    }
-
-    pub(crate) fn plugin_context_menu_click(&mut self, mx: f32, my: f32) {
-        let Some(menu) = self.plugins.context_menu.clone() else {
-            return;
-        };
-        let (x, y, width, height) = menu_rect(&menu);
-        if mx < x || mx >= x + width || my < y || my >= y + height {
-            self.plugins.context_menu = None;
-            return;
-        }
-        let Some(row_index) = row_at_y(&menu, my) else {
-            return;
-        };
-        let Some(PluginContextMenuRow::Action {
+        if let Some(PluginContextMenuRow::Action {
             action,
             enabled: true,
             ..
-        }) = menu.rows.get(row_index)
-        else {
-            return;
-        };
-        self.plugins.context_menu = None;
-        self.execute_plugin_context_action(&menu.target, *action);
+        }) = menu.rows.get(index)
+        {
+            self.execute_plugin_context_action(&menu.target, *action);
+        }
     }
 
-    pub(crate) fn plugin_context_menu_key(&mut self, key: &Key) -> bool {
-        let Some(menu) = self.plugins.context_menu.as_mut() else {
-            return false;
-        };
-        match key {
-            Key::Named(NamedKey::Escape) => {
-                self.plugins.context_menu = None;
-            }
-            Key::Named(NamedKey::ArrowDown) => {
-                menu.selected = move_selection(&menu.rows, menu.selected, 1);
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                menu.selected = move_selection(&menu.rows, menu.selected, -1);
-            }
-            Key::Named(NamedKey::Enter) => {
-                let target = menu.target.clone();
-                let action = menu.rows.get(menu.selected).and_then(|row| match row {
-                    PluginContextMenuRow::Action {
-                        action,
-                        enabled: true,
-                        ..
-                    } => Some(*action),
-                    _ => None,
-                });
-                self.plugins.context_menu = None;
-                if let Some(action) = action {
-                    self.execute_plugin_context_action(&target, action);
-                }
-            }
-            _ => {}
-        }
-        true
+    /// The rows of `menu` for the native menu.
+    pub(crate) fn plugin_context_entries(
+        &self,
+        menu: &PluginContextMenu,
+    ) -> Vec<crate::app::menus::context_menu_view::ContextEntry> {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        menu.rows
+            .iter()
+            .map(|row| match row {
+                PluginContextMenuRow::Separator => ContextEntry::Separator,
+                PluginContextMenuRow::Action {
+                    label_key,
+                    shortcut,
+                    enabled,
+                    ..
+                } => ContextEntry::item(self.t(label_key), shortcut, *enabled),
+            })
+            .collect()
     }
 
     fn execute_plugin_context_action(
@@ -390,54 +313,6 @@ impl App {
                 self.plugins.index = *index;
                 self.plugin_action('\n');
             }
-        }
-    }
-
-    pub(crate) fn draw_plugin_context_menu(&self, renderer: &mut Renderer) {
-        let Some(menu) = &self.plugins.context_menu else {
-            return;
-        };
-        let (x, y, width, height) = menu_rect(menu);
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        let char_width = renderer.char_width().max(4.0);
-
-        renderer.draw_rect(x, y, width, height, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, width - 2.0, height - 2.0, bg);
-
-        let mut top = y + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let row_h = row_height(row);
-            match row {
-                PluginContextMenuRow::Separator => {
-                    renderer.draw_rect(x + 1.0, top + 4.0, width - 2.0, 1.0, border);
-                }
-                PluginContextMenuRow::Action {
-                    label_key,
-                    shortcut,
-                    enabled,
-                    ..
-                } => {
-                    if *enabled && menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    let fg = if *enabled { text } else { dim };
-                    renderer.draw_text(self.t(label_key), x + 14.0, top + 4.0, fg);
-                    if !shortcut.is_empty() {
-                        let sx = x + width - 14.0 - shortcut.chars().count() as f32 * char_width;
-                        renderer.draw_text(shortcut, sx, top + 4.0, dim);
-                    }
-                }
-            }
-            top += row_h;
         }
     }
 }
@@ -472,7 +347,7 @@ mod tests {
         app.plugins.tab = PluginsTab::Installed;
         app.plugins.installed = vec![sample_vsix("google.google-antigravity", false, None)];
 
-        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 18.0, 8.0));
+        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 8.0));
         let menu = app.plugins.context_menu.as_ref().expect("menu opened");
         let actions: Vec<PluginContextAction> = menu
             .rows
@@ -507,7 +382,7 @@ mod tests {
             Some("1.0.0"),
         )];
 
-        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 18.0, 8.0));
+        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 8.0));
         let menu = app.plugins.context_menu.as_ref().expect("menu opened");
         let actions: Vec<PluginContextAction> = menu
             .rows
@@ -539,8 +414,9 @@ mod tests {
         app.plugins.tab = PluginsTab::Installed;
         app.plugins.installed = vec![sample_vsix("google.google-antigravity", false, None)];
 
-        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 18.0, 8.0));
-        assert!(app.plugin_context_menu_key(&Key::Named(NamedKey::Enter)));
+        assert!(app.open_plugin_context_menu(0, (40.0, 120.0), (1200.0, 760.0), 8.0));
+        // Enable is the first row.
+        app.plugin_context_menu_activate(0);
         assert!(app.plugins.context_menu.is_none());
         assert!(app.plugins.trust.is_none());
         assert!(app.plugins.worker.is_some());

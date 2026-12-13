@@ -4,7 +4,6 @@ use super::*;
 use crate::app::activity_bar::Activity;
 use crate::app::clipboard::{ClipboardAccess, SystemClipboard};
 use crate::app::navigation::project_search_filters::SearchFocus;
-use winit::keyboard::{Key, NamedKey};
 
 const ROW_HEIGHT: f32 = 26.0;
 const SEPARATOR_HEIGHT: f32 = 9.0;
@@ -49,13 +48,15 @@ impl ExplorerContextMenuRow {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ExplorerContextMenu {
     pub target: PathBuf,
     pub is_dir: bool,
     /// Read by the tests; the menu itself branches on the local value.
     #[cfg_attr(not(test), allow(dead_code))]
     pub is_root: bool,
+    /// The point the menu was asked for, before it was moved to fit the window.
+    pub anchor: (f32, f32),
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -73,10 +74,6 @@ fn row_height(row: &ExplorerContextMenuRow) -> f32 {
 
 fn menu_height(rows: &[ExplorerContextMenuRow]) -> f32 {
     PADDING * 2.0 + rows.iter().map(row_height).sum::<f32>()
-}
-
-fn menu_rect(menu: &ExplorerContextMenu) -> (f32, f32, f32, f32) {
-    (menu.x, menu.y, menu.width, menu_height(&menu.rows))
 }
 
 pub(crate) fn place_context_menu(
@@ -133,12 +130,7 @@ fn reveal_in_os_file_manager(target: &Path) -> Result<(), String> {
 impl App {
     pub(crate) fn explorer_right_click(&mut self, x: f32, y: f32) -> bool {
         let (window_width, window_height, lh, cw) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (w, h) = gpu.renderer.size();
-                (w, h, gpu.renderer.line_height(), gpu.renderer.char_width())
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 18.0, 8.0));
 
         if self.zen_mode
@@ -153,13 +145,9 @@ impl App {
 
         let target = self.explorer_target_at(y, lh);
         self.explorer_select(target.clone());
-        self.workbench_menu = None;
-        self.settings_menu = None;
-        self.profile_menu = None;
         self.terminal_toolbar_menu = None;
-        self.activity_bar_menu = None;
 
-        self.open_explorer_context_menu(target, (x, y), (window_width, window_height), lh, cw);
+        self.open_explorer_context_menu(target, (x, y), (window_width, window_height), cw);
         true
     }
 
@@ -180,7 +168,6 @@ impl App {
         target: PathBuf,
         anchor: (f32, f32),
         window: (f32, f32),
-        lh: f32,
         cw: f32,
     ) {
         let is_dir = target.is_dir();
@@ -345,11 +332,8 @@ impl App {
             .unwrap_or(24);
         let width = (max_row_chars as f32 * char_w + 28.0).max(MIN_MENU_WIDTH);
         let height = menu_height(&rows);
-        let bottom_inset = if self.view_preferences.status_bar_visible && !self.zen_mode {
-            lh
-        } else {
-            0.0
-        };
+        // The status bar is native chrome below the surface: menus may reach its edge.
+        let bottom_inset = 0.0;
         let (x, y) = place_context_menu(anchor, (width, height), window, bottom_inset);
         let selected = rows
             .iter()
@@ -359,6 +343,7 @@ impl App {
             target,
             is_dir,
             is_root,
+            anchor,
             x,
             y,
             width,
@@ -367,116 +352,39 @@ impl App {
         });
     }
 
-    pub(crate) fn explorer_context_menu_contains(&self, x: f32, y: f32) -> bool {
-        let Some(menu) = &self.explorer_context_menu else {
-            return false;
-        };
-        let (mx, my, mw, mh) = menu_rect(menu);
-        x >= mx && x < mx + mw && y >= my && y < my + mh
-    }
-
-    pub(crate) fn explorer_context_menu_pointer_moved(&mut self, x: f32, y: f32) {
-        let Some(menu) = &mut self.explorer_context_menu else {
+    /// Closes the menu and runs its row at `index`, if that is an enabled action.
+    pub(crate) fn explorer_context_menu_activate(&mut self, index: usize) {
+        let Some(menu) = self.explorer_context_menu.take() else {
             return;
         };
-        let (mx, my, mw, _) = menu_rect(menu);
-        if x < mx || x >= mx + mw {
-            return;
-        }
-        let mut top = my + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let h = row_height(row);
-            if y >= top && y < top + h && row.is_selectable() {
-                menu.selected = index;
-                break;
-            }
-            top += h;
+        if let Some(ExplorerContextMenuRow::Action {
+            action,
+            enabled: true,
+            ..
+        }) = menu.rows.get(index)
+        {
+            self.run_explorer_context_action(&menu.target, menu.is_dir, *action);
         }
     }
 
-    pub(crate) fn explorer_context_menu_click(&mut self, x: f32, y: f32) -> bool {
-        let Some(menu) = self.explorer_context_menu.clone() else {
-            return false;
-        };
-        let (mx, my, mw, mh) = menu_rect(&menu);
-        if x < mx || x >= mx + mw || y < my || y >= my + mh {
-            self.explorer_context_menu = None;
-            return false;
-        }
-        let mut top = my + PADDING;
-        let mut clicked = None;
-        for row in &menu.rows {
-            let h = row_height(row);
-            if y >= top && y < top + h {
-                if let ExplorerContextMenuRow::Action {
-                    action,
-                    enabled: true,
+    /// The rows of `menu` for the native menu.
+    pub(crate) fn explorer_context_entries(
+        &self,
+        menu: &ExplorerContextMenu,
+    ) -> Vec<crate::app::menus::context_menu_view::ContextEntry> {
+        use crate::app::menus::context_menu_view::ContextEntry;
+        menu.rows
+            .iter()
+            .map(|row| match row {
+                ExplorerContextMenuRow::Separator => ContextEntry::Separator,
+                ExplorerContextMenuRow::Action {
+                    label_key,
+                    shortcut,
+                    enabled,
                     ..
-                } = row
-                {
-                    clicked = Some(*action);
-                }
-                break;
-            }
-            top += h;
-        }
-        self.explorer_context_menu = None;
-        if let Some(action) = clicked {
-            self.run_explorer_context_action(&menu.target, menu.is_dir, action);
-        }
-        true
-    }
-
-    pub(crate) fn explorer_context_menu_key(&mut self, key: &Key) -> bool {
-        let Some(menu) = self.explorer_context_menu.as_mut() else {
-            return false;
-        };
-        match key {
-            Key::Named(NamedKey::Escape) => {
-                self.explorer_context_menu = None;
-                true
-            }
-            Key::Named(NamedKey::ArrowDown) => {
-                let len = menu.rows.len();
-                for offset in 1..=len {
-                    let candidate = (menu.selected + offset) % len;
-                    if menu.rows[candidate].is_selectable() {
-                        menu.selected = candidate;
-                        break;
-                    }
-                }
-                true
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                let len = menu.rows.len();
-                for offset in 1..=len {
-                    let candidate = (menu.selected + len - offset) % len;
-                    if menu.rows[candidate].is_selectable() {
-                        menu.selected = candidate;
-                        break;
-                    }
-                }
-                true
-            }
-            Key::Named(NamedKey::Enter) => {
-                let selected_action = match menu.rows.get(menu.selected) {
-                    Some(ExplorerContextMenuRow::Action {
-                        action,
-                        enabled: true,
-                        ..
-                    }) => Some(*action),
-                    _ => None,
-                };
-                let target = menu.target.clone();
-                let is_dir = menu.is_dir;
-                self.explorer_context_menu = None;
-                if let Some(action) = selected_action {
-                    self.run_explorer_context_action(&target, is_dir, action);
-                }
-                true
-            }
-            _ => false,
-        }
+                } => ContextEntry::item(self.t(label_key), shortcut, *enabled),
+            })
+            .collect()
     }
 
     fn run_explorer_context_action(
@@ -528,7 +436,7 @@ impl App {
                 }
             }
             ExplorerContextAction::AddFolderToWorkspace => {
-                if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                if let Some(folder) = crate::app::file_dialog::FileDialog::new().pick_folder() {
                     if let Err(error) = self.tree.add_workspace_root(folder) {
                         self.status = error.to_string();
                     }
@@ -637,54 +545,6 @@ impl App {
             self.status = self.t("misc.path_copied").into();
         }
     }
-
-    pub(crate) fn draw_explorer_context_menu(&self, renderer: &mut Renderer) {
-        let Some(menu) = &self.explorer_context_menu else {
-            return;
-        };
-        let (x, y, width, height) = menu_rect(menu);
-        let bg = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        let char_width = renderer.char_width().max(4.0);
-
-        renderer.draw_rect(x, y, width, height, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, width - 2.0, height - 2.0, bg);
-
-        let mut top = y + PADDING;
-        for (index, row) in menu.rows.iter().enumerate() {
-            let row_h = row_height(row);
-            match row {
-                ExplorerContextMenuRow::Separator => {
-                    renderer.draw_rect(x + 1.0, top + 4.0, width - 2.0, 1.0, border);
-                }
-                ExplorerContextMenuRow::Action {
-                    label_key,
-                    shortcut,
-                    enabled,
-                    ..
-                } => {
-                    if *enabled && menu.selected == index {
-                        renderer.draw_rect(
-                            x + 2.0,
-                            top,
-                            width - 4.0,
-                            row_h,
-                            rgb(Theme::color(Theme::ACTIVE_ROW, 0x37373d)),
-                        );
-                    }
-                    let fg = if *enabled { text } else { dim };
-                    renderer.draw_text(self.t(label_key), x + 14.0, top + 4.0, fg);
-                    if !shortcut.is_empty() {
-                        let sx = x + width - 14.0 - shortcut.chars().count() as f32 * char_width;
-                        renderer.draw_text(shortcut, sx, top + 4.0, dim);
-                    }
-                }
-            }
-            top += row_h;
-        }
-    }
 }
 
 #[cfg(test)]
@@ -702,11 +562,10 @@ mod tests {
     }
 
     #[test]
-    fn the_row_under_the_pointer_accounts_for_the_menu_bar_offset() {
+    fn the_row_under_the_pointer_accounts_for_the_header_offset() {
         let (dir, app) = temp_app();
         let lh = 18.0;
         let offset = app.activity_bar_vertical_offset();
-        assert!(offset > 0.0, "the explorer is drawn below the menu bar");
         // Window y of the middle of the first row, as drawn: offset + 1.5 lines + half a line.
         let first_row_middle = offset + lh * 1.5 + lh * 0.5;
         let expected = app.tree.rows[0].entry.path.clone();
@@ -720,13 +579,29 @@ mod tests {
     }
 
     #[test]
+    fn right_clicking_a_row_without_the_legacy_window_uses_the_real_line_height() {
+        let (dir, mut app) = temp_app();
+        std::fs::write(dir.path().join("a.txt"), "").unwrap();
+        std::fs::write(dir.path().join("b.txt"), "").unwrap();
+        app.tree.refresh();
+        // Embedded in the Vitral window: no legacy window, the surface's own metrics.
+        app.viewport_metrics = Some((1000.0, 700.0, 21.0, 9.0));
+        let lh = 21.0;
+        let third_row_middle = app.activity_bar_vertical_offset() + lh * 1.5 + lh * 2.5;
+        let x = app.sidebar_layout_width_px() * 0.5;
+        assert!(app.explorer_right_click(x, third_row_middle));
+        let menu = app.explorer_context_menu.as_ref().expect("menu opened");
+        assert_eq!(menu.target, app.tree.rows[2].entry.path);
+        assert_eq!(menu.anchor, (x, third_row_middle));
+    }
+
+    #[test]
     fn root_context_menu_includes_folder_and_workspace_actions() {
         let (dir, mut app) = temp_app();
         app.open_explorer_context_menu(
             dir.path().to_path_buf(),
             (40.0, 40.0),
             (1200.0, 760.0),
-            18.0,
             8.0,
         );
         let menu = app.explorer_context_menu.as_ref().expect("menu opened");
@@ -761,7 +636,7 @@ mod tests {
     fn file_context_menu_includes_edit_and_file_actions() {
         let (dir, mut app) = temp_app();
         let file = dir.path().join("src/main.rs");
-        app.open_explorer_context_menu(file, (40.0, 80.0), (1200.0, 760.0), 18.0, 8.0);
+        app.open_explorer_context_menu(file, (40.0, 80.0), (1200.0, 760.0), 8.0);
         let menu = app.explorer_context_menu.as_ref().expect("menu opened");
         assert!(!menu.is_root);
         assert!(!menu.is_dir);
@@ -794,19 +669,5 @@ mod tests {
 
         app.run_explorer_context_action(&src, true, ExplorerContextAction::OpenFolderSettings);
         assert!(src.join(".vscode/settings.json").is_file());
-    }
-
-    #[test]
-    fn escape_dismisses_explorer_context_menu() {
-        let (dir, mut app) = temp_app();
-        app.open_explorer_context_menu(
-            dir.path().to_path_buf(),
-            (40.0, 40.0),
-            (1200.0, 760.0),
-            18.0,
-            8.0,
-        );
-        assert!(app.explorer_context_menu_key(&Key::Named(NamedKey::Escape)));
-        assert!(app.explorer_context_menu.is_none());
     }
 }

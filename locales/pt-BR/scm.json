@@ -1,9 +1,11 @@
 {
   "scm.branch.prompt": "Fazer checkout de branch (Enter / Esc)",
-  "scm.branch.select_hint": "Selecione um branch (os remotos viram branches de rastreamento); o checkout exige uma árvore de trabalho limpa",
+  "scm.branch.select_hint": "Selecione a branch para a qual deseja mudar. Branches remotas se tornam branches locais de rastreamento.",
   "scm.checkout.failed": "Falha no checkout: {error}",
   "scm.checkout.success": "Checkout realizado: {branch}",
   "scm.checkout.unsaved": "Checkout recusado porque há um documento aberto com alterações não salvas",
+  "scm.checkout.would_overwrite": "A troca de branch sobrescreveria arquivos locais. Faça commit ou stash das alterações relevantes antes de tentar de novo.",
+  "scm.checkout.error_summary": "O Git não conseguiu trocar de branch. Veja o erro do Git na barra de status.",
   "scm.conflict.base": "BASE",
   "scm.conflict.edit_hint": "Edite a resolução do conflito e salve para atualizar o índice do Git",
   "scm.conflict.no_base": "Nenhuma versão base",
@@ -27,7 +29,6 @@
   "scm.error.bare_revert": "Repositórios bare não podem reverter arquivos da árvore de trabalho",
   "scm.error.bare_stage": "Repositórios bare não podem preparar arquivos da árvore de trabalho",
   "scm.error.cannot_read": "Não foi possível ler {path}: {error}",
-  "scm.error.checkout_dirty": "Checkout recusado porque a árvore de trabalho ou o índice tem alterações; prepare ou salve-as primeiro",
   "scm.error.checkout_failed": "Falha no checkout do Git: {status}",
   "scm.error.checkout_start": "Não foi possível iniciar o checkout do Git: {error}",
   "scm.error.compare_head": "Não foi possível comparar com HEAD: {error}",
@@ -181,6 +182,7 @@
   "scm.tip.pull_request": "Criar Pull Request",
   "scm.tip.more": "Mais Ações...",
   "scm.tip.refresh": "Atualizar",
+  "scm.tip.branch_picker": "Trocar de branch",
   "scm.tip.commit_options": "Mais Ações de Commit...",
   "scm.tip.history": "Ver Histórico",
   "scm.tip.stash": "Guardar Todas as Alterações (Stash)",
@@ -250,5 +252,7 @@
   "scm.sidebar.publishing": "Publicando...",
   "scm.sidebar.committing": "Commitando...",
   "scm.sidebar.working": "Trabalhando...",
-  "scm.diff.folded": "... {count} linhas sem alterações"
+  "scm.diff.folded": "... {count} linhas sem alterações",
+  "scm.diff.close": "Fechar comparação",
+  "scm.diff.summary": "{added} linhas adicionadas, {removed} removidas"
 }

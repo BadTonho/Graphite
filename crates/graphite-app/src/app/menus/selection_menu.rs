@@ -1,9 +1,5 @@
 use super::*;
 
-const ROW_HEIGHT: f32 = 28.0;
-const SEPARATOR_HEIGHT: f32 = 9.0;
-const MIN_MENU_WIDTH: f32 = 336.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SelectionMenuCommand {
     SelectAll,
@@ -140,7 +136,7 @@ impl App {
             row(
                 C::AddPreviousOccurrence,
                 "selection.add_previous_occurrence",
-                "Ctrl+Shift+D",
+                "",
                 available,
                 false,
             ),
@@ -170,109 +166,6 @@ impl App {
                 self.view_preferences.column_selection_mode,
             ),
         ]
-    }
-
-    pub(crate) fn selection_menu_width(&self, char_width: f32, available_width: f32) -> f32 {
-        let content_width = self
-            .selection_menu_rows()
-            .iter()
-            .filter_map(|row| match row {
-                SelectionMenuRow::Item {
-                    label, shortcut, ..
-                } => Some(
-                    34.0 + self.t(label).chars().count() as f32 * char_width
-                        + if shortcut.is_empty() {
-                            20.0
-                        } else {
-                            shortcut.chars().count() as f32 * char_width + 24.0
-                        },
-                ),
-                SelectionMenuRow::Separator => None,
-            })
-            .fold(MIN_MENU_WIDTH, f32::max);
-        content_width.min(available_width.max(0.0))
-    }
-
-    pub(crate) fn selection_menu_command_at(
-        &self,
-        x: f32,
-        y: f32,
-        popup_x: f32,
-        popup_y: f32,
-        width: f32,
-    ) -> Option<(SelectionMenuCommand, bool)> {
-        if x < popup_x || x >= popup_x + width || y < popup_y + 4.0 {
-            return None;
-        }
-        let mut top = popup_y + 4.0;
-        for row in self.selection_menu_rows() {
-            let height = selection_menu_row_height(row);
-            if y >= top && y < top + height {
-                return match row {
-                    SelectionMenuRow::Separator => None,
-                    SelectionMenuRow::Item {
-                        command, enabled, ..
-                    } => Some((command, enabled)),
-                };
-            }
-            top += height;
-        }
-        None
-    }
-
-    pub(crate) fn selection_menu_pointer_selection(&mut self, y: f32, popup_y: f32) {
-        let mut top = popup_y + 4.0;
-        let mut index = 0;
-        for row in self.selection_menu_rows() {
-            let height = selection_menu_row_height(row);
-            if y >= top && y < top + height {
-                if matches!(row, SelectionMenuRow::Item { .. }) {
-                    self.selection_menu_selection = index;
-                }
-                return;
-            }
-            top += height;
-            if matches!(row, SelectionMenuRow::Item { .. }) {
-                index += 1;
-            }
-        }
-    }
-
-    pub(crate) fn selection_menu_move_selection(&mut self, delta: isize) {
-        let count = self
-            .selection_menu_rows()
-            .iter()
-            .filter(|row| matches!(row, SelectionMenuRow::Item { .. }))
-            .count();
-        self.selection_menu_selection = if count == 0 {
-            0
-        } else {
-            self.selection_menu_selection
-                .saturating_add_signed(delta)
-                .min(count - 1)
-        };
-    }
-
-    pub(crate) fn selection_menu_items(&self) -> Vec<(SelectionMenuCommand, bool, bool)> {
-        self.selection_menu_rows()
-            .into_iter()
-            .filter_map(|row| match row {
-                SelectionMenuRow::Item {
-                    command,
-                    enabled,
-                    checked,
-                    ..
-                } => Some((command, enabled, checked)),
-                SelectionMenuRow::Separator => None,
-            })
-            .collect()
-    }
-
-    pub(crate) fn activate_selection_menu_accessibility_item(&mut self, index: usize) {
-        if let Some((command, true, _)) = self.selection_menu_items().get(index).copied() {
-            self.execute_selection_menu_command(command);
-            self.close_workbench_menu();
-        }
     }
 
     pub(crate) fn execute_selection_menu_command(&mut self, command: SelectionMenuCommand) {
@@ -314,8 +207,8 @@ impl App {
 
     pub(crate) fn multi_cursor_modifier_pressed(&self) -> bool {
         match self.view_preferences.multi_cursor_modifier {
-            config::MultiCursorModifier::Control => self.modifiers.control_key(),
-            config::MultiCursorModifier::Alt => self.modifiers.alt_key(),
+            config::MultiCursorModifier::Control => self.modifiers.control,
+            config::MultiCursorModifier::Alt => self.modifiers.alt,
         }
     }
 
@@ -326,14 +219,7 @@ impl App {
     }
 
     pub(crate) fn add_cursors_vertical(&mut self, down: bool) {
-        let Some((width, height, line_height, char_width)) = self.gpu.as_ref().map(|gpu| {
-            (
-                gpu.renderer.size().0,
-                gpu.renderer.size().1,
-                gpu.renderer.line_height(),
-                gpu.renderer.char_width(),
-            )
-        }) else {
+        let Some((width, height, line_height, char_width)) = self.viewport_geometry() else {
             return;
         };
         let word_wrap = self.word_wrap();
@@ -379,21 +265,6 @@ impl App {
         }
         editor.set_selections(cursors);
     }
-}
-
-pub(crate) fn selection_menu_row_height(row: SelectionMenuRow) -> f32 {
-    match row {
-        SelectionMenuRow::Separator => SEPARATOR_HEIGHT,
-        SelectionMenuRow::Item { .. } => ROW_HEIGHT,
-    }
-}
-
-pub(crate) fn selection_menu_height(rows: &[SelectionMenuRow]) -> f32 {
-    rows.iter()
-        .copied()
-        .map(selection_menu_row_height)
-        .sum::<f32>()
-        + 8.0
 }
 
 pub(crate) fn vertical_cursor_selections(
@@ -574,30 +445,6 @@ mod tests {
                 .filter(|row| matches!(row, SelectionMenuRow::Separator))
                 .count(),
             3
-        );
-        assert!(app.selection_menu_width(8.0, 1000.0) >= MIN_MENU_WIDTH);
-        assert_eq!(app.selection_menu_width(8.0, 190.0), 190.0);
-    }
-
-    #[test]
-    fn menu_hit_testing_and_keyboard_selection_share_the_same_items() {
-        let (_temp, mut app) = app();
-        assert_eq!(
-            app.selection_menu_command_at(140.0, 48.0, 100.0, 30.0, 400.0),
-            Some((SelectionMenuCommand::SelectAll, true))
-        );
-        assert_eq!(
-            app.selection_menu_command_at(99.0, 48.0, 100.0, 30.0, 400.0),
-            None
-        );
-        assert_eq!(
-            app.selection_menu_command_at(140.0, 124.5, 100.0, 30.0, 400.0),
-            None
-        );
-        app.selection_menu_move_selection(1);
-        assert_eq!(
-            app.selection_menu_items()[app.selection_menu_selection].0,
-            SelectionMenuCommand::ExpandSelection
         );
     }
 

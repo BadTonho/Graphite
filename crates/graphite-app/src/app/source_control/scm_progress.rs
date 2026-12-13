@@ -1,6 +1,7 @@
 //! Visible feedback for source control work: an animated spinner on the primary button while
 //! an operation runs, and the count of changed files on the activity bar icon.
 use super::*;
+use crate::app::window::paint::Paint;
 use std::time::{Duration, Instant};
 
 /// How long a busy mark is trusted; a lost completion event must not spin forever.
@@ -54,7 +55,7 @@ fn blend(from: u32, to: u32, t: f32) -> u32 {
 
 /// Draws a ring of dots whose brightness trails behind the head dot.
 pub(crate) fn draw_spinner(
-    renderer: &mut Renderer,
+    renderer: &mut impl Paint,
     x: f32,
     y: f32,
     size: f32,
@@ -107,39 +108,6 @@ impl App {
         } else {
             self.scm.snapshot.files.len()
         }
-    }
-
-    /// Draws the count over the bottom-right corner of the activity bar item.
-    pub(crate) fn draw_scm_activity_badge(
-        &self,
-        renderer: &mut Renderer,
-        item: (f32, f32, f32, f32),
-    ) {
-        let count = self.scm_badge_count();
-        if count == 0 {
-            return;
-        }
-        let text = badge_text(count);
-        let cw = renderer.char_width();
-        let lh = renderer.line_height();
-        let height = (lh * 0.78).round().max(12.0);
-        let width = (text.chars().count() as f32 * cw + 6.0).max(height);
-        let right = item.0 + item.2 - 3.0;
-        let x = (right - width).max(item.0);
-        let y = item.1 + item.3 - height - 5.0;
-        renderer.draw_rect(
-            x,
-            y,
-            width,
-            height,
-            rgb(Theme::color(Theme::STATUS, 0x007acc)),
-        );
-        renderer.draw_text(
-            &text,
-            x + (width - text.chars().count() as f32 * cw) * 0.5,
-            y + (height - lh) * 0.5,
-            rgb(0xffffff),
-        );
     }
 }
 

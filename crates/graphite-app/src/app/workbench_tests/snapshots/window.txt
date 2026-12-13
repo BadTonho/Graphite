@@ -1,0 +1,80 @@
+# surface
+  337     5 #d4d4d4ff " Untitled "
+  499     5 #d4d4d4ff "×"
+  316    32 #d4d4d4ff "  1"
+# chrome
+   46     5    25    21 "File"
+   98     5    27    21 "Edit"
+  150     5    66    21 "Selection"
+  247     5    37    21 "More"
+  335     5    15    21 "←"
+  367     5    15    21 "→"
+  398     5   251    21 "Search files, commands, symbols..."
+ 1016     5    15    21 "AI"
+ 1172     5    10    21 "×"
+   56    37   248    21 "<WORKSPACE>"
+   57    66    15    15 "\u{eab6}"
+   74    65    18    18 "\u{e5ff}"
+   97    63    22    21 "src"
+   74    86    18    18 "\u{ec5e}"
+   97    84    62    21 "notes.txt"
+   74   107    18    18 "\u{eda4}"
+   97   105    90    21 "README.md"
+   16    52    16    24 "\u{eaf0}"
+   16   100    16    24 "\u{ea6d}"
+   16   148    16    24 "\u{ea68}"
+   16   196    16    24 "\u{eae6}"
+    0   739    87    21 "    Ln 1, Col 1"
+   87   739    13    21 "   "
+  100   739    44    21 "Git: —"
+  144   739    13    21 "   "
+  157   739    46    21 "UTF-8"
+  203   739    13    21 "   "
+  216   739    18    21 "LF"
+  234   739    13    21 "   "
+  247   739    53    21 "Tabs: 4"
+  300   739    13    21 "   "
+  313   739   111    21 "Screencast: Off"
+# accessibility
+Window ""
+Button "File" focusable
+Button "Edit" focusable
+Button "Selection" focusable
+Button "More" focusable
+Button "Go back" focusable
+Button "Go forward" focusable
+Button "Quick access search" focusable
+Button "Customize Layout..." focusable
+Button "Toggle Primary Side Bar (Ctrl+B)" focusable
+Button "Toggle Panel (Ctrl+J)" focusable
+Button "Toggle Secondary Side Bar (Ctrl+Alt+B)" focusable
+Button "AI" focusable
+Button "Minimize" focusable
+Button "Maximize" focusable
+Button "Close" focusable
+MultilineTextInput "Editor, Untitled" focusable
+Tab "Untitled" focusable
+Button "Close Untitled" focusable
+Tree "Explorer" focusable
+Label "<WORKSPACE>"
+TreeItem "src"
+TreeItem "notes.txt"
+TreeItem "README.md"
+TabList "Activity bar"
+Tab "Explorer" focusable
+Tab "Search" focusable
+Tab "Source Control" focusable
+Tab "Plugins" focusable
+Button "Profile: Default" focusable
+Button "Manage" focusable
+Label "    Ln 1, Col 1"
+Label "   "
+Button "Git: —" focusable
+Label "   "
+Button "UTF-8" focusable
+Label "   "
+Button "LF" focusable
+Label "   "
+Button "Tabs: 4" focusable
+Label "   "
+Button "Screencast: Off" focusable

@@ -4,7 +4,7 @@ use super::layout::{ComposerMenu, PanelLayout, Rect};
 use super::state::{ChatSurface, ProviderDialogState};
 use super::*;
 use graphite_chat::{AgentMode, ApprovalDecision, ChatSession};
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 impl App {
     /// The width the secondary side bar would have for the selected view when the user has not
@@ -364,16 +364,15 @@ impl App {
         if self.chat.provider_dialog.is_some() {
             return true;
         }
-        let Some(gpu) = &self.gpu else {
+        let Some((w, h, lh, _)) = self.viewport_geometry() else {
             return false;
         };
-        let (w, h) = gpu.renderer.size();
-        let layout = self.chat_panel_layout(w, h, gpu.renderer.line_height());
+        let layout = self.chat_panel_layout(w, h, lh);
         if !self.chat.visible || !layout.bounds.contains(x, y) {
             return false;
         }
         if layout.body.contains(x, y) {
-            let capacity = Self::review_rows(layout.body, gpu.renderer.line_height());
+            let capacity = Self::review_rows(layout.body, lh);
             let count =
                 self.chat.active_session().proposals.len() + self.chat.reviewed_in_batch.len();
             if let Some(offset) = &mut self.chat.review_list {
@@ -388,18 +387,18 @@ impl App {
     }
 
     fn scroll_chat_transcript(&mut self, older: isize) {
-        let limit = self.gpu.as_ref().map_or(usize::MAX, |gpu| {
-            let (w, h) = gpu.renderer.size();
-            let lh = gpu.renderer.line_height();
-            let body = self.chat_panel_layout(w, h, lh).body;
-            let (_, body) = self.chat_task_layout(body, lh);
-            let capacity = super::drawing::text_capacity(body, gpu.renderer.char_width());
-            let read_only = self.chat.active_connection().is_none()
-                && !self.chat.active_session().turns.is_empty();
-            self.chat_message_lines(capacity, read_only)
-                .len()
-                .saturating_sub((body.h / lh).floor() as usize)
-        });
+        let limit = self
+            .viewport_geometry()
+            .map_or(usize::MAX, |(w, h, lh, cw)| {
+                let body = self.chat_panel_layout(w, h, lh).body;
+                let (_, body) = self.chat_task_layout(body, lh);
+                let capacity = super::drawing::text_capacity(body, cw);
+                let read_only = self.chat.active_connection().is_none()
+                    && !self.chat.active_session().turns.is_empty();
+                self.chat_message_lines(capacity, read_only)
+                    .len()
+                    .saturating_sub((body.h / lh).floor() as usize)
+            });
         self.chat.transcript_offset = self
             .chat
             .transcript_offset
@@ -437,17 +436,17 @@ impl App {
                     self.choose_composer_option(self.chat.composer_choice)
                 }
                 Key::Named(NamedKey::Escape) => self.chat.composer_menu = None,
-                Key::Named(NamedKey::F4) => self.open_chat_provider_dialog(),
+                Key::Named(NamedKey::F(4)) => self.open_chat_provider_dialog(),
                 _ => {}
             }
             return true;
         }
         match key {
-            Key::Named(NamedKey::F4) => {
+            Key::Named(NamedKey::F(4)) => {
                 self.open_chat_provider_dialog();
                 true
             }
-            Key::Named(NamedKey::F6) if !ctrl && !alt => {
+            Key::Named(NamedKey::F(6)) if !ctrl && !alt => {
                 self.toggle_composer_menu(ComposerMenu::Context);
                 true
             }
@@ -538,7 +537,7 @@ impl App {
             let index = picker.index();
             match key {
                 Key::Named(NamedKey::Escape) => self.close_connection_picker(),
-                Key::Named(NamedKey::F4) => self.open_chat_provider_dialog(),
+                Key::Named(NamedKey::F(4)) => self.open_chat_provider_dialog(),
                 Key::Named(NamedKey::Enter | NamedKey::Space) => {
                     self.pick_connection_option(picker, index)
                 }
@@ -575,8 +574,8 @@ impl App {
                     .provider
                     .cycle(matches!(key, Key::Named(NamedKey::ArrowLeft)));
             }
-            Key::Named(NamedKey::F2) => self.add_chat_connection(),
-            Key::Named(NamedKey::F3) => self.use_chat_connection(),
+            Key::Named(NamedKey::F(2)) => self.add_chat_connection(),
+            Key::Named(NamedKey::F(3)) => self.use_chat_connection(),
             Key::Named(NamedKey::Delete) if field == 0 => self.remove_chat_connection(),
             Key::Named(NamedKey::Enter) if ctrl && dialog.offer_session_key => {
                 self.save_chat_provider_from_dialog(true)
@@ -602,7 +601,9 @@ impl App {
                     input.pop();
                 } else if ctrl && matches!(key, Key::Character(ch) if ch.eq_ignore_ascii_case("v"))
                 {
-                    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+                    match crate::app::clipboard::ClipboardAccess::get_text(
+                        &mut crate::app::clipboard::SystemClipboard,
+                    ) {
                         Ok(value) => input.extend(
                             value
                                 .chars()
@@ -690,21 +691,14 @@ impl App {
             .as_ref()
             .filter(|_| self.ai_mode.is_none())
         {
-            let rect = self.focused_group_rect(width, height, lh);
-            let ix = rect.x + PAD * 2.0;
-            let iy = rect.y + lh * 2.0;
-            let iw = (rect.width - PAD * 4.0).max(260.0);
-            let ih = lh
-                * if inline.proposed_replacement.is_some() {
-                    6.5
-                } else {
-                    3.5
-                };
-            if x >= ix && x < ix + iw && y >= iy && y < iy + ih {
-                if y >= iy + ih - lh * 1.3 && inline.proposed_replacement.is_some() {
-                    if x < ix + iw * 0.34 {
+            let layout = self.inline_chat_layout(width, height, lh, inline);
+            if layout.contains(x, y) {
+                if y >= layout.y + layout.height - lh * 1.3 && inline.proposed_replacement.is_some()
+                {
+                    let third = layout.width / 3.0;
+                    if x < layout.x + third {
                         self.keep_inline_chat();
-                    } else if x < ix + iw * 0.68 {
+                    } else if x < layout.x + third * 2.0 {
                         self.continue_inline_in_chat();
                     } else {
                         self.close_inline_chat();

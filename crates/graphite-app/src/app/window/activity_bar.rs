@@ -9,28 +9,7 @@ use crate::config::{ActivityBarPosition, ActivityBarSize};
 
 pub(crate) const ACTIVITY_BAR_ITEM_HEIGHT: f32 = 48.0;
 const ACTIVITY_BAR_TOP: f32 = 8.0;
-const ACTIVITY_BAR_ICON_SIZE: f32 = 24.0;
-const MENU_ROW: f32 = 26.0;
-const MENU_WIDTH: f32 = 286.0;
-const MENU_PADDING: f32 = 7.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ActivityBarSubmenu {
-    Position,
-    Size,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct ActivityBarMenu {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub selected: usize,
-    pub submenu: Option<ActivityBarSubmenu>,
-    pub submenu_selected: usize,
-    pub extension_items: Vec<PluginActivityEntry>,
-    pub show_restore: bool,
-}
+pub(super) const ACTIVITY_BAR_ICON_SIZE: f32 = 24.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PluginActivityEntry {
@@ -52,13 +31,13 @@ impl PluginActivityEntry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum VisibleActivityItem {
+pub(super) enum VisibleActivityItem {
     Builtin(Activity),
     Plugin(PluginActivityEntry),
 }
 
 impl VisibleActivityItem {
-    fn key(&self) -> &str {
+    pub(super) fn key(&self) -> &str {
         match self {
             Self::Builtin(activity) => activity.preference_id(),
             Self::Plugin(entry) => &entry.key,
@@ -67,11 +46,11 @@ impl VisibleActivityItem {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct MenuRect {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
+pub(super) struct MenuRect {
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) width: f32,
+    pub(super) height: f32,
 }
 
 impl MenuRect {
@@ -81,18 +60,18 @@ impl MenuRect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct ActivityBarLayout {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    item_size: f32,
-    compact: bool,
-    position: ActivityBarPosition,
+pub(super) struct ActivityBarLayout {
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) width: f32,
+    pub(super) height: f32,
+    pub(super) item_size: f32,
+    pub(super) compact: bool,
+    pub(super) position: ActivityBarPosition,
 }
 
 impl ActivityBarLayout {
-    fn new(
+    pub(super) fn new(
         preferences: &config::ActivityBarPreferences,
         width: f32,
         height: f32,
@@ -136,7 +115,7 @@ impl ActivityBarLayout {
         })
     }
 
-    fn item_rect(self, index: usize) -> MenuRect {
+    pub(super) fn item_rect(self, index: usize) -> MenuRect {
         match self.position {
             ActivityBarPosition::Top | ActivityBarPosition::Bottom => MenuRect {
                 x: 4.0 + index as f32 * self.item_size,
@@ -155,55 +134,6 @@ impl ActivityBarLayout {
 
     fn contains(self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
-    }
-}
-
-pub(crate) fn menu_rows(extension_count: usize, show_restore: bool) -> Vec<f32> {
-    let top = MENU_PADDING;
-    let setting_start = 4 + extension_count;
-    let mut rows = (0..setting_start)
-        .map(|index| top + MENU_ROW * index as f32)
-        .collect::<Vec<_>>();
-    rows.extend((0..3).map(|index| top + MENU_ROW * (setting_start + index) as f32 + 10.0));
-    if show_restore {
-        rows.push(top + MENU_ROW * (setting_start + 3) as f32 + 10.0);
-    }
-    rows
-}
-
-fn menu_items_height(extension_count: usize, show_restore: bool) -> f32 {
-    MENU_PADDING * 2.0 + MENU_ROW * (7 + extension_count + usize::from(show_restore)) as f32 + 10.0
-}
-
-fn main_menu_rect(menu: &ActivityBarMenu) -> MenuRect {
-    MenuRect {
-        x: menu.x,
-        y: menu.y,
-        width: menu.width,
-        height: menu_items_height(menu.extension_items.len(), menu.show_restore),
-    }
-}
-
-fn submenu_rect(
-    menu: &ActivityBarMenu,
-    window_width: f32,
-    window_height: f32,
-    row_top: f32,
-    rows: usize,
-) -> MenuRect {
-    let x = if menu.x + menu.width + 170.0 <= window_width {
-        menu.x + menu.width - 1.0
-    } else {
-        menu.x - 170.0 + 1.0
-    };
-    MenuRect {
-        x: x.max(0.0),
-        y: (menu.y + row_top).clamp(
-            0.0,
-            (window_height - (rows as f32 * MENU_ROW + MENU_PADDING * 2.0)).max(0.0),
-        ),
-        width: 170.0,
-        height: rows as f32 * MENU_ROW + MENU_PADDING * 2.0,
     }
 }
 
@@ -241,7 +171,7 @@ impl Activity {
         }
     }
 
-    fn preference_id(self) -> &'static str {
+    pub(crate) fn preference_id(self) -> &'static str {
         match self {
             Activity::Explorer => "explorer",
             Activity::Search => "search",
@@ -371,310 +301,6 @@ impl App {
             .collect()
     }
 
-    pub(crate) fn open_activity_bar_menu(
-        &mut self,
-        x: f32,
-        y: f32,
-        window_width: f32,
-        window_height: f32,
-    ) {
-        self.open_activity_bar_menu_at(x, y, window_width, window_height);
-    }
-
-    pub(crate) fn open_activity_bar_menu_at(
-        &mut self,
-        x: f32,
-        y: f32,
-        window_width: f32,
-        window_height: f32,
-    ) {
-        let extension_items = self.plugin_activity_entries();
-        let show_restore = self.activity_bar_preferences.position == ActivityBarPosition::Hidden;
-        let menu_height = menu_items_height(extension_items.len(), show_restore);
-        let char_width = self
-            .gpu
-            .as_ref()
-            .map_or(self.font_size * 0.6, |gpu| gpu.renderer.char_width());
-        let longest_label = [
-            self.t("activity.position"),
-            self.t("activity.size"),
-            self.t("activity.move_sidebar_right"),
-            self.t("activity.position.default"),
-            self.t("activity.position.bottom"),
-            self.t("activity.position.hidden"),
-            self.t("activity.position.top"),
-            self.t("activity.size.compact"),
-            self.t("activity.size.default"),
-            self.t("activity.show"),
-        ]
-        .into_iter()
-        .chain(extension_items.iter().map(|entry| entry.title.as_str()))
-        .map(|label| label.chars().count())
-        .max()
-        .unwrap_or(0);
-        let menu_width = MENU_WIDTH.max(longest_label as f32 * char_width + 58.0);
-        let x = x.clamp(0.0, (window_width - menu_width).max(0.0));
-        let y = y.clamp(0.0, (window_height - menu_height).max(0.0));
-        self.activity_bar_menu = Some(ActivityBarMenu {
-            x,
-            y,
-            width: menu_width,
-            selected: 0,
-            submenu: None,
-            submenu_selected: 0,
-            extension_items,
-            show_restore,
-        });
-    }
-
-    pub(crate) fn handle_activity_bar_menu_click(
-        &mut self,
-        x: f32,
-        y: f32,
-        window_width: f32,
-    ) -> bool {
-        let Some(menu) = self.activity_bar_menu.clone() else {
-            return false;
-        };
-        if let Some(submenu) = menu.submenu {
-            let submenu_row_count = match submenu {
-                ActivityBarSubmenu::Position => 4,
-                ActivityBarSubmenu::Size => 2,
-            };
-            let row_tops = menu_rows(menu.extension_items.len(), menu.show_restore);
-            let base = 4 + menu.extension_items.len();
-            let row_top = row_tops[base
-                + match submenu {
-                    ActivityBarSubmenu::Position => 0,
-                    ActivityBarSubmenu::Size => 1,
-                }];
-            let window_height = self
-                .gpu
-                .as_ref()
-                .map_or(f32::MAX, |gpu| gpu.renderer.size().1);
-            let rect = submenu_rect(
-                &menu,
-                window_width,
-                window_height,
-                row_top,
-                submenu_row_count,
-            );
-            if rect.contains(x, y)
-                && y >= rect.y + MENU_PADDING
-                && y < rect.y + MENU_PADDING + submenu_row_count as f32 * MENU_ROW
-            {
-                let index = ((y - rect.y - MENU_PADDING) / MENU_ROW) as usize;
-                match submenu {
-                    ActivityBarSubmenu::Position => self.set_activity_bar_position(match index {
-                        0 => ActivityBarPosition::Default,
-                        1 => ActivityBarPosition::Top,
-                        2 => ActivityBarPosition::Bottom,
-                        _ => ActivityBarPosition::Hidden,
-                    }),
-                    ActivityBarSubmenu::Size => self.set_activity_bar_size(if index == 0 {
-                        ActivityBarSize::Default
-                    } else {
-                        ActivityBarSize::Compact
-                    }),
-                }
-                self.activity_bar_menu = None;
-                return true;
-            }
-        }
-        if !main_menu_rect(&menu).contains(x, y) {
-            self.activity_bar_menu = None;
-            return true;
-        }
-        let local_y = y - menu.y;
-        let rows = menu_rows(menu.extension_items.len(), menu.show_restore);
-        let selected = rows.iter().enumerate().find_map(|(index, top)| {
-            (local_y >= *top && local_y < *top + MENU_ROW).then_some(index)
-        });
-        let Some(selected) = selected else {
-            return true;
-        };
-        if let Some(menu) = &mut self.activity_bar_menu {
-            menu.selected = selected;
-        }
-        let extension_count = menu.extension_items.len();
-        match selected {
-            0..=3 => {
-                self.toggle_activity_visibility(Activity::ALL[selected]);
-                self.activity_bar_menu = None;
-            }
-            index if index < 4 + extension_count => {
-                let entry = menu.extension_items[index - 4].clone();
-                self.toggle_extension_activity_visibility(&entry);
-                self.activity_bar_menu = None;
-            }
-            index if index == 4 + extension_count => {
-                if let Some(menu) = &mut self.activity_bar_menu {
-                    menu.submenu = Some(ActivityBarSubmenu::Position);
-                }
-            }
-            index if index == 5 + extension_count => {
-                if let Some(menu) = &mut self.activity_bar_menu {
-                    menu.submenu = Some(ActivityBarSubmenu::Size);
-                }
-            }
-            index if index == 6 + extension_count => {
-                self.toggle_primary_sidebar_side();
-                self.activity_bar_menu = None;
-            }
-            index if menu.show_restore && index == 7 + extension_count => {
-                self.set_activity_bar_position(ActivityBarPosition::Default);
-                self.activity_bar_menu = None;
-                self.workbench_menu = None;
-            }
-            _ => {}
-        }
-        true
-    }
-
-    pub(crate) fn activity_bar_menu_pointer_moved(&mut self, x: f32, y: f32, window_width: f32) {
-        let Some(menu) = self.activity_bar_menu.as_mut() else {
-            return;
-        };
-        if !main_menu_rect(menu).contains(x, y) {
-            return;
-        }
-        let local_y = y - menu.y;
-        let selected = menu_rows(menu.extension_items.len(), menu.show_restore)
-            .iter()
-            .enumerate()
-            .find_map(|(index, top)| {
-                (local_y >= *top && local_y < *top + MENU_ROW).then_some(index)
-            });
-        let Some(selected) = selected else {
-            return;
-        };
-        menu.selected = selected;
-        let extension_count = menu.extension_items.len();
-        menu.submenu = match selected {
-            index if index == 4 + extension_count => Some(ActivityBarSubmenu::Position),
-            index if index == 5 + extension_count => Some(ActivityBarSubmenu::Size),
-            _ => None,
-        };
-        menu.submenu_selected = 0;
-        let _ = window_width;
-    }
-
-    pub(crate) fn activity_bar_menu_key(&mut self, key: &winit::keyboard::Key) -> bool {
-        let Some(menu_snapshot) = self.activity_bar_menu.as_ref() else {
-            return false;
-        };
-        use winit::keyboard::{Key, NamedKey};
-        if let Some(submenu) = menu_snapshot.submenu {
-            let count = match submenu {
-                ActivityBarSubmenu::Position => 4,
-                ActivityBarSubmenu::Size => 2,
-            };
-            match key {
-                Key::Named(NamedKey::Escape) => self.activity_bar_menu = None,
-                Key::Named(NamedKey::ArrowLeft) => {
-                    if let Some(menu) = &mut self.activity_bar_menu {
-                        menu.submenu = None;
-                    }
-                }
-                Key::Named(NamedKey::ArrowDown) => {
-                    if let Some(menu) = &mut self.activity_bar_menu {
-                        menu.submenu_selected = (menu.submenu_selected + 1) % count;
-                    }
-                }
-                Key::Named(NamedKey::ArrowUp) => {
-                    if let Some(menu) = &mut self.activity_bar_menu {
-                        menu.submenu_selected = (menu.submenu_selected + count - 1) % count;
-                    }
-                }
-                Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => {
-                    let selected = menu_snapshot.submenu_selected;
-                    match submenu {
-                        ActivityBarSubmenu::Position => {
-                            self.set_activity_bar_position(match selected {
-                                0 => ActivityBarPosition::Default,
-                                1 => ActivityBarPosition::Top,
-                                2 => ActivityBarPosition::Bottom,
-                                _ => ActivityBarPosition::Hidden,
-                            })
-                        }
-                        ActivityBarSubmenu::Size => self.set_activity_bar_size(if selected == 0 {
-                            ActivityBarSize::Default
-                        } else {
-                            ActivityBarSize::Compact
-                        }),
-                    }
-                    self.activity_bar_menu = None;
-                }
-                _ => return false,
-            }
-            return true;
-        }
-        match key {
-            Key::Named(NamedKey::Escape) => self.activity_bar_menu = None,
-            Key::Named(NamedKey::ArrowDown) => {
-                if let Some(menu) = &mut self.activity_bar_menu {
-                    menu.selected = (menu.selected + 1)
-                        % (7 + menu.extension_items.len() + usize::from(menu.show_restore));
-                }
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                if let Some(menu) = &mut self.activity_bar_menu {
-                    let count = 7 + menu.extension_items.len() + usize::from(menu.show_restore);
-                    menu.selected = (menu.selected + count - 1) % count;
-                }
-            }
-            Key::Named(NamedKey::ArrowRight) => {
-                if let Some(menu) = &mut self.activity_bar_menu {
-                    let extension_count = menu.extension_items.len();
-                    menu.submenu = match menu.selected {
-                        index if index == 4 + extension_count => Some(ActivityBarSubmenu::Position),
-                        index if index == 5 + extension_count => Some(ActivityBarSubmenu::Size),
-                        _ => None,
-                    };
-                    menu.submenu_selected = 0;
-                }
-            }
-            Key::Named(NamedKey::ArrowLeft) => self.activity_bar_menu = None,
-            Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => {
-                let selected = menu_snapshot.selected;
-                let extension_count = menu_snapshot.extension_items.len();
-                match selected {
-                    0..=3 => {
-                        self.toggle_activity_visibility(Activity::ALL[selected]);
-                        self.activity_bar_menu = None;
-                    }
-                    index if index < 4 + extension_count => {
-                        let entry = menu_snapshot.extension_items[index - 4].clone();
-                        self.toggle_extension_activity_visibility(&entry);
-                        self.activity_bar_menu = None;
-                    }
-                    index if index == 4 + extension_count || index == 5 + extension_count => {
-                        if let Some(menu) = &mut self.activity_bar_menu {
-                            menu.submenu = Some(if selected == 4 + extension_count {
-                                ActivityBarSubmenu::Position
-                            } else {
-                                ActivityBarSubmenu::Size
-                            });
-                            menu.submenu_selected = 0;
-                        }
-                    }
-                    index if index == 6 + extension_count => {
-                        self.toggle_primary_sidebar_side();
-                        self.activity_bar_menu = None;
-                    }
-                    index if menu_snapshot.show_restore && index == 7 + extension_count => {
-                        self.set_activity_bar_position(ActivityBarPosition::Default);
-                        self.activity_bar_menu = None;
-                        self.workbench_menu = None;
-                    }
-                    _ => {}
-                }
-            }
-            _ => return false,
-        }
-        true
-    }
-
     pub(crate) fn save_activity_bar_preferences(&mut self) {
         if self.profiles.is_some() {
             if let Err(error) = config::save_activity_bar_preferences(
@@ -702,7 +328,7 @@ impl App {
         self.save_activity_bar_preferences();
     }
 
-    fn toggle_activity_visibility(&mut self, activity: Activity) {
+    pub(crate) fn toggle_activity_visibility(&mut self, activity: Activity) {
         let id = activity.preference_id();
         if self.activity_bar_preferences.hidden_items.remove(id) {
             // Revealed.
@@ -730,7 +356,7 @@ impl App {
         self.save_activity_bar_preferences();
     }
 
-    fn toggle_extension_activity_visibility(&mut self, entry: &PluginActivityEntry) {
+    pub(crate) fn toggle_extension_activity_visibility(&mut self, entry: &PluginActivityEntry) {
         if self
             .activity_bar_preferences
             .hidden_items
@@ -927,12 +553,7 @@ impl App {
                 row += 1;
             }
         }
-        if let Some(lh) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| gpu.renderer.line_height())
-            .filter(|_| !compact)
-        {
+        if let Some(lh) = self.viewport_line_height().filter(|_| !compact) {
             for slot in self.webview_slots_for(entry, slot_window_height, lh, false) {
                 let fallback = entry
                     .views
@@ -1068,11 +689,7 @@ impl App {
     }
 
     pub(crate) fn activity_bar_click_at(&mut self, x: f32, y: f32) -> bool {
-        let Some((width, height)) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))
-        else {
+        let Some((width, height)) = self.viewport_size() else {
             return false;
         };
         let entries = self.visible_activity_items();
@@ -1084,36 +701,7 @@ impl App {
         ) else {
             return false;
         };
-        let gear = settings_gear_rect(
-            layout,
-            width,
-            height,
-            self.gpu
-                .as_ref()
-                .map_or(20.0, |gpu| gpu.renderer.line_height()),
-        );
-        let profile = profile_button_rect(layout, gear);
-        if profile.contains(x, y) {
-            if self.profile_menu.is_some() {
-                self.profile_menu = None;
-            } else {
-                self.open_profile_menu(
-                    (profile.x, profile.y, profile.width, profile.height),
-                    width,
-                    height,
-                );
-            }
-            return true;
-        }
-        if gear.contains(x, y) {
-            self.profile_menu = None;
-            if self.settings_menu.is_some() {
-                self.settings_menu = None;
-            } else {
-                self.open_settings_menu((gear.x, gear.y, gear.width, gear.height), width, height);
-            }
-            return true;
-        }
+        let gear = settings_gear_rect(layout, width, height, 0.0);
         let Some((_, selected)) = entries.iter().enumerate().find(|(index, _)| {
             let rect = layout.item_rect(*index);
             rect.contains(x, y)
@@ -1133,10 +721,7 @@ impl App {
         x: f32,
         y: f32,
     ) -> Option<(String, bool, String, Option<char>)> {
-        let (width, height) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))?;
+        let (width, height) = self.viewport_size()?;
         let layout = ActivityBarLayout::new(
             &self.activity_bar_preferences,
             width,
@@ -1146,14 +731,7 @@ impl App {
         if !layout.contains(x, y) {
             return None;
         }
-        let gear = settings_gear_rect(
-            layout,
-            width,
-            height,
-            self.gpu
-                .as_ref()
-                .map_or(20.0, |gpu| gpu.renderer.line_height()),
-        );
+        let gear = settings_gear_rect(layout, width, height, 0.0);
         let profile = profile_button_rect(layout, gear);
         if gear.contains(x, y) || profile.contains(x, y) {
             return None;
@@ -1177,7 +755,7 @@ impl App {
         })
     }
 
-    fn previewed_activity_items(&self) -> Vec<VisibleActivityItem> {
+    pub(super) fn previewed_activity_items(&self) -> Vec<VisibleActivityItem> {
         crate::app::bar_drag::apply_bar_preview(
             self.visible_activity_items(),
             crate::app::bar_drag::BarKind::Primary,
@@ -1194,10 +772,7 @@ impl App {
     }
 
     pub(crate) fn activity_bar_drop_index(&self, x: f32, y: f32) -> Option<usize> {
-        let (width, height) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))?;
+        let (width, height) = self.viewport_size()?;
         let layout = ActivityBarLayout::new(
             &self.activity_bar_preferences,
             width,
@@ -1228,462 +803,9 @@ impl App {
         }
         Some(count)
     }
-
-    pub(crate) fn activity_bar_contains(&self, x: f32, y: f32) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| {
-            ActivityBarLayout::new(
-                &self.activity_bar_preferences,
-                gpu.renderer.size().0,
-                gpu.renderer.size().1,
-                self.top_menu_height(),
-            )
-            .is_some_and(|layout| layout.contains(x, y))
-        })
-    }
-
-    pub(crate) fn activity_bar_right_click(&mut self, x: f32, y: f32) -> bool {
-        let (width, height) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| (gpu.renderer.size().0, gpu.renderer.size().1))
-            .unwrap_or((1200.0, 760.0));
-        if !self.zen_mode
-            && ActivityBarLayout::new(
-                &self.activity_bar_preferences,
-                width,
-                height,
-                self.top_menu_height(),
-            )
-            .is_some_and(|layout| layout.contains(x, y))
-        {
-            self.workbench_menu = None;
-            self.settings_menu = None;
-            self.profile_menu = None;
-            self.open_activity_bar_menu(x, y, width, height);
-            return true;
-        }
-        self.activity_bar_menu = None;
-        false
-    }
-
-    pub(crate) fn draw_activity_bar(&self, renderer: &mut Renderer, height: f32) {
-        let (window_width, _) = renderer.size();
-        let Some(layout) = ActivityBarLayout::new(
-            &self.activity_bar_preferences,
-            window_width,
-            height,
-            self.top_menu_height(),
-        ) else {
-            self.draw_activity_bar_menu(renderer, height);
-            return;
-        };
-        renderer.draw_rect(
-            layout.x,
-            layout.y,
-            layout.width,
-            layout.height,
-            rgb(Theme::color(Theme::ACTIVITY_BAR, 0xe8e8e8)),
-        );
-        let active = self.active_activity();
-        let entries = self.previewed_activity_items();
-        let dragged_key = self
-            .bar_drag
-            .as_ref()
-            .filter(|d| {
-                d.active
-                    && d.target
-                        .is_some_and(|t| t.bar == crate::app::bar_drag::BarKind::Primary)
-            })
-            .map(|d| d.source_key.as_str());
-        let gear = settings_gear_rect(layout, window_width, height, renderer.line_height());
-        let profile = profile_button_rect(layout, gear);
-        for (index, entry) in entries.iter().enumerate() {
-            let item = layout.item_rect(index);
-            if item.y + item.height > height
-                || item_overlaps(item, gear)
-                || item_overlaps(item, profile)
-            {
-                break;
-            }
-            let is_preview_target = dragged_key == Some(entry.key());
-            let is_active = match entry {
-                VisibleActivityItem::Builtin(activity) => {
-                    *activity == active && self.active_plugin_activity.is_none()
-                }
-                VisibleActivityItem::Plugin(plugin) => {
-                    self.active_plugin_activity.as_deref() == Some(plugin.key.as_str())
-                }
-            };
-            let hovered = item.contains(self.mouse.x as f32, self.mouse.y as f32);
-            if is_preview_target {
-                renderer.draw_rect(
-                    item.x + 2.0,
-                    item.y + 2.0,
-                    item.width - 4.0,
-                    item.height - 4.0,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                );
-            } else if hovered && !is_active {
-                renderer.draw_rect(
-                    item.x,
-                    item.y,
-                    item.width,
-                    item.height,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-                );
-            }
-            if is_active {
-                let (x, y, width, height) =
-                    if layout.position == ActivityBarPosition::Default || layout.compact {
-                        (item.x, item.y, 2.0, item.height)
-                    } else if layout.position == ActivityBarPosition::Top {
-                        (item.x, item.y + item.height - 2.0, item.width, 2.0)
-                    } else {
-                        (item.x, item.y, item.width, 2.0)
-                    };
-                renderer.draw_rect(
-                    x,
-                    y,
-                    width,
-                    height,
-                    rgb(Theme::color(Theme::STATUS, 0x005a9e)),
-                );
-            }
-            let color = if is_active {
-                Theme::color(Theme::TEXT, 0x1e1e1e)
-            } else {
-                Theme::color(Theme::DIM, 0x616161)
-            };
-            match entry {
-                VisibleActivityItem::Builtin(activity) => renderer.draw_icon(
-                    activity.glyph(),
-                    item.x
-                        + (item.width
-                            - if layout.compact {
-                                20.0
-                            } else {
-                                ACTIVITY_BAR_ICON_SIZE
-                            })
-                            * 0.5,
-                    item.y
-                        + (item.height
-                            - if layout.compact {
-                                20.0
-                            } else {
-                                ACTIVITY_BAR_ICON_SIZE
-                            })
-                            * 0.5,
-                    if layout.compact {
-                        20.0
-                    } else {
-                        ACTIVITY_BAR_ICON_SIZE
-                    },
-                    rgb(color),
-                ),
-                VisibleActivityItem::Plugin(plugin) => {
-                    let icon_size = if layout.compact {
-                        20.0
-                    } else {
-                        ACTIVITY_BAR_ICON_SIZE
-                    };
-                    let icon = self.plugins.activity_bar_icons.get_or_load(
-                        &plugin.plugin_id,
-                        plugin.plugin_root.as_deref(),
-                        plugin.icon.as_deref(),
-                    );
-                    super::activity_bar_icons::draw_plugin_activity_icon(
-                        renderer,
-                        icon.as_ref(),
-                        &plugin.title,
-                        item.x,
-                        item.y,
-                        item.width,
-                        item.height,
-                        icon_size,
-                        rgb(color),
-                    );
-                }
-            }
-            if matches!(entry, VisibleActivityItem::Builtin(Activity::SourceControl)) {
-                self.draw_scm_activity_badge(renderer, (item.x, item.y, item.width, item.height));
-            }
-        }
-        if let Some(drag) = &self.bar_drag {
-            if drag.active {
-                if let Some(target) = drag.target {
-                    if target.bar == crate::app::bar_drag::BarKind::Primary {
-                        let horizontal = matches!(
-                            layout.position,
-                            ActivityBarPosition::Top | ActivityBarPosition::Bottom
-                        );
-                        let indicator_pos = if target.index < entries.len() {
-                            let rect = layout.item_rect(target.index);
-                            if horizontal {
-                                rect.x
-                            } else {
-                                rect.y
-                            }
-                        } else if let Some(last) = entries.len().checked_sub(1) {
-                            let rect = layout.item_rect(last);
-                            if horizontal {
-                                rect.x + rect.width
-                            } else {
-                                rect.y + rect.height
-                            }
-                        } else {
-                            let rect = layout.item_rect(0);
-                            if horizontal {
-                                rect.x
-                            } else {
-                                rect.y
-                            }
-                        };
-                        let accent = rgb(Theme::color(Theme::STATUS, 0x007acc));
-                        if horizontal {
-                            renderer.draw_rect(
-                                (indicator_pos - 1.0).max(layout.x),
-                                layout.y + 4.0,
-                                2.0,
-                                layout.item_size - 8.0,
-                                accent,
-                            );
-                        } else {
-                            renderer.draw_rect(
-                                layout.x + 6.0,
-                                (indicator_pos - 1.0).max(layout.y),
-                                layout.width - 12.0,
-                                2.0,
-                                accent,
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        let gear_hovered = gear.contains(self.mouse.x as f32, self.mouse.y as f32);
-        let gear_color = if gear_hovered {
-            Theme::color(Theme::TEXT, 0xcccccc)
-        } else {
-            Theme::color(Theme::DIM, 0x858585)
-        };
-        let gear_size = 20.0;
-        let gear_x = gear.x + (gear.width - gear_size) * 0.5;
-        let gear_y = gear.y + (gear.height - gear_size) * 0.5;
-        let gear_bg = if gear_hovered {
-            Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)
-        } else {
-            Theme::color(Theme::ACTIVITY_BAR, 0xe8e8e8)
-        };
-        if gear_hovered {
-            renderer.draw_rect(gear.x, gear.y, gear.width, gear.height, rgb(gear_bg));
-        }
-        draw_settings_gear(
-            renderer,
-            gear_x,
-            gear_y,
-            gear_size,
-            rgb(gear_color),
-            rgb(gear_bg),
-        );
-        let profile_hovered = profile.contains(self.mouse.x as f32, self.mouse.y as f32);
-        if profile_hovered {
-            renderer.draw_rect(
-                profile.x,
-                profile.y,
-                profile.width,
-                profile.height,
-                rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff)),
-            );
-        }
-        draw_profile_silhouette(
-            renderer,
-            profile.x + (profile.width - gear_size) * 0.5,
-            profile.y + (profile.height - gear_size) * 0.5,
-            gear_size,
-            rgb(if profile_hovered {
-                Theme::color(Theme::TEXT, 0xcccccc)
-            } else {
-                Theme::color(Theme::DIM, 0x858585)
-            }),
-        );
-        self.draw_activity_bar_menu(renderer, height);
-        self.draw_settings_menu(renderer, window_width, height);
-        self.draw_profile_menu(renderer, window_width, height);
-    }
-
-    pub(crate) fn draw_activity_bar_menu(&self, renderer: &mut Renderer, window_height: f32) {
-        let Some(menu) = &self.activity_bar_menu else {
-            return;
-        };
-        let rect = main_menu_rect(menu);
-        let background = rgb(Theme::color(Theme::SIDEBAR, 0x252526));
-        let border = rgb(Theme::color(Theme::DIM, 0x454545));
-        let text = rgb(Theme::color(Theme::TEXT, 0xcccccc));
-        let dim = rgb(Theme::color(Theme::DIM, 0x858585));
-        renderer.draw_rect(rect.x, rect.y, rect.width, rect.height, border);
-        renderer.draw_rect(
-            rect.x + 1.0,
-            rect.y + 1.0,
-            rect.width - 2.0,
-            rect.height - 2.0,
-            background,
-        );
-        let rows = menu_rows(menu.extension_items.len(), menu.show_restore);
-        for (index, activity) in Activity::ALL.iter().copied().enumerate() {
-            let row_y = rect.y + rows[index];
-            if menu.selected == index {
-                renderer.draw_rect(
-                    rect.x + 2.0,
-                    row_y,
-                    rect.width - 4.0,
-                    MENU_ROW,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0x094771)),
-                );
-            }
-            if !self
-                .activity_bar_preferences
-                .hidden_items
-                .contains(activity.preference_id())
-            {
-                renderer.draw_text("✓", rect.x + 10.0, row_y + 3.0, text);
-            }
-            renderer.draw_text(
-                self.t(activity.label_key()),
-                rect.x + 34.0,
-                row_y + 3.0,
-                text,
-            );
-        }
-        for (offset, entry) in menu.extension_items.iter().enumerate() {
-            let index = 4 + offset;
-            let row_y = rect.y + rows[index];
-            if menu.selected == index {
-                renderer.draw_rect(
-                    rect.x + 2.0,
-                    row_y,
-                    rect.width - 4.0,
-                    MENU_ROW,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0x094771)),
-                );
-            }
-            if !self
-                .activity_bar_preferences
-                .hidden_items
-                .contains(&entry.key)
-            {
-                renderer.draw_text("✓", rect.x + 10.0, row_y + 3.0, text);
-            }
-            renderer.draw_text(&entry.title, rect.x + 34.0, row_y + 3.0, text);
-        }
-        let settings_start = 4 + menu.extension_items.len();
-        renderer.draw_rect(
-            rect.x + 1.0,
-            rect.y + rows[settings_start] - 5.0,
-            rect.width - 2.0,
-            1.0,
-            border,
-        );
-        let labels = [
-            self.t("activity.position"),
-            self.t("activity.size"),
-            self.t("activity.move_sidebar_right"),
-        ];
-        for (offset, label) in labels.iter().enumerate() {
-            let index = settings_start + offset;
-            let row_y = rect.y + rows[index];
-            if menu.selected == index {
-                renderer.draw_rect(
-                    rect.x + 2.0,
-                    row_y,
-                    rect.width - 4.0,
-                    MENU_ROW,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0x094771)),
-                );
-            }
-            renderer.draw_text(label, rect.x + 15.0, row_y + 3.0, text);
-            if offset < 2 {
-                renderer.draw_text("›", rect.x + rect.width - 18.0, row_y + 3.0, dim);
-            } else if self.activity_bar_preferences.primary_sidebar_right {
-                renderer.draw_text("✓", rect.x + 10.0, row_y + 3.0, text);
-            }
-        }
-        if menu.show_restore {
-            let index = settings_start + 3;
-            let row_y = rect.y + rows[index];
-            if menu.selected == index {
-                renderer.draw_rect(
-                    rect.x + 2.0,
-                    row_y,
-                    rect.width - 4.0,
-                    MENU_ROW,
-                    rgb(Theme::color(Theme::ACTIVE_ROW, 0x094771)),
-                );
-            }
-            renderer.draw_text(self.t("activity.show"), rect.x + 15.0, row_y + 3.0, text);
-        }
-        if let Some(submenu) = menu.submenu {
-            let (anchor_index, values, active) = match submenu {
-                ActivityBarSubmenu::Position => (
-                    settings_start,
-                    [
-                        self.t("activity.position.default"),
-                        self.t("activity.position.top"),
-                        self.t("activity.position.bottom"),
-                        self.t("activity.position.hidden"),
-                    ]
-                    .to_vec(),
-                    match self.activity_bar_preferences.position {
-                        ActivityBarPosition::Default => 0,
-                        ActivityBarPosition::Top => 1,
-                        ActivityBarPosition::Bottom => 2,
-                        ActivityBarPosition::Hidden => 3,
-                    },
-                ),
-                ActivityBarSubmenu::Size => (
-                    settings_start + 1,
-                    vec![
-                        self.t("activity.size.default"),
-                        self.t("activity.size.compact"),
-                    ],
-                    usize::from(self.activity_bar_preferences.size == ActivityBarSize::Compact),
-                ),
-            };
-            let sub = submenu_rect(
-                menu,
-                renderer.size().0,
-                window_height,
-                rows[anchor_index],
-                values.len(),
-            );
-            renderer.draw_rect(sub.x, sub.y, sub.width, sub.height, border);
-            renderer.draw_rect(
-                sub.x + 1.0,
-                sub.y + 1.0,
-                sub.width - 2.0,
-                sub.height - 2.0,
-                background,
-            );
-            for (index, label) in values.iter().enumerate() {
-                let row_y = sub.y + MENU_PADDING + index as f32 * MENU_ROW;
-                if index == menu.submenu_selected {
-                    renderer.draw_rect(
-                        sub.x + 2.0,
-                        row_y,
-                        sub.width - 4.0,
-                        MENU_ROW,
-                        rgb(Theme::color(Theme::ACTIVE_ROW, 0x094771)),
-                    );
-                }
-                if index == active {
-                    renderer.draw_text("✓", sub.x + 10.0, row_y + 3.0, text);
-                }
-                renderer.draw_text(label, sub.x + 30.0, row_y + 3.0, text);
-            }
-        }
-    }
 }
 
-fn settings_gear_rect(
+pub(super) fn settings_gear_rect(
     layout: ActivityBarLayout,
     width: f32,
     height: f32,
@@ -1705,7 +827,7 @@ fn settings_gear_rect(
     }
 }
 
-fn profile_button_rect(layout: ActivityBarLayout, gear: MenuRect) -> MenuRect {
+pub(super) fn profile_button_rect(layout: ActivityBarLayout, gear: MenuRect) -> MenuRect {
     match layout.position {
         ActivityBarPosition::Top | ActivityBarPosition::Bottom => MenuRect {
             x: (gear.x - layout.item_size).max(0.0),
@@ -1722,179 +844,13 @@ fn profile_button_rect(layout: ActivityBarLayout, gear: MenuRect) -> MenuRect {
     }
 }
 
-pub(crate) fn activity_bar_profile_button_rect(
-    preferences: &config::ActivityBarPreferences,
-    width: f32,
-    height: f32,
-    menu_bar_height: f32,
-    status_height: f32,
-) -> Option<(f32, f32, f32, f32)> {
-    let layout = ActivityBarLayout::new(preferences, width, height, menu_bar_height)?;
-    let gear = settings_gear_rect(layout, width, height, status_height);
-    let rect = profile_button_rect(layout, gear);
-    Some((rect.x, rect.y, rect.width, rect.height))
-}
-
-pub(crate) fn activity_bar_settings_gear_rect(
-    preferences: &config::ActivityBarPreferences,
-    width: f32,
-    height: f32,
-    menu_bar_height: f32,
-    status_height: f32,
-) -> Option<(f32, f32, f32, f32)> {
-    let layout = ActivityBarLayout::new(preferences, width, height, menu_bar_height)?;
-    let rect = settings_gear_rect(layout, width, height, status_height);
-    Some((rect.x, rect.y, rect.width, rect.height))
-}
-
-fn item_overlaps(a: MenuRect, b: MenuRect) -> bool {
+pub(super) fn item_overlaps(a: MenuRect, b: MenuRect) -> bool {
     a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
-}
-
-fn draw_settings_gear(
-    renderer: &mut Renderer,
-    x: f32,
-    y: f32,
-    size: f32,
-    color: graphite_render::Color,
-    background: graphite_render::Color,
-) {
-    let scale = size / 20.0;
-    let teeth = [
-        (8.0, 0.0, 4.0, 5.0),
-        (8.0, 15.0, 4.0, 5.0),
-        (0.0, 8.0, 5.0, 4.0),
-        (15.0, 8.0, 5.0, 4.0),
-    ];
-    for (dx, dy, width, height) in teeth {
-        renderer.draw_rect(
-            x + dx * scale,
-            y + dy * scale,
-            width * scale,
-            height * scale,
-            color,
-        );
-    }
-    let disk_rows = [
-        (6.0, 4.0, 8.0),
-        (4.0, 6.0, 12.0),
-        (4.0, 8.0, 12.0),
-        (4.0, 10.0, 12.0),
-        (6.0, 12.0, 8.0),
-    ];
-    for (dx, dy, width) in disk_rows {
-        renderer.draw_rect(
-            x + dx * scale,
-            y + dy * scale,
-            width * scale,
-            2.0 * scale,
-            color,
-        );
-    }
-    renderer.draw_rect(
-        x + 7.0 * scale,
-        y + 7.0 * scale,
-        6.0 * scale,
-        6.0 * scale,
-        background,
-    );
-}
-
-fn draw_profile_silhouette(
-    renderer: &mut Renderer,
-    x: f32,
-    y: f32,
-    size: f32,
-    color: graphite_render::Color,
-) {
-    let scale = size / 20.0;
-    for (dx, dy, width, height) in [
-        (8.0, 2.0, 4.0, 2.0),
-        (6.0, 4.0, 8.0, 2.0),
-        (6.0, 6.0, 8.0, 4.0),
-        (8.0, 10.0, 4.0, 2.0),
-        (6.0, 12.0, 8.0, 2.0),
-        (4.0, 14.0, 12.0, 2.0),
-        (2.0, 16.0, 16.0, 2.0),
-        (2.0, 18.0, 16.0, 2.0),
-    ] {
-        renderer.draw_rect(
-            x + dx * scale,
-            y + dy * scale,
-            width * scale,
-            height * scale,
-            color,
-        );
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn settings_gear_is_pinned_to_each_visible_activity_bar_and_hidden_with_it() {
-        let mut preferences = config::ActivityBarPreferences::default();
-        let vertical =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(vertical.0, 0.0);
-        assert_eq!(vertical.1 + vertical.3, 780.0);
-        preferences.position = ActivityBarPosition::Top;
-        let top = activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert!(top.0 + top.2 <= 1000.0);
-        assert_eq!(top.1, 24.0);
-        preferences.position = ActivityBarPosition::Bottom;
-        let bottom =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(bottom.1, 732.0);
-        preferences.position = ActivityBarPosition::Hidden;
-        assert!(activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).is_none());
-    }
-
-    #[test]
-    fn profile_button_sits_before_gear_without_overlap_in_every_bar_position() {
-        let mut preferences = config::ActivityBarPreferences::default();
-        let gear =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        let profile =
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(profile.1 + profile.3, gear.1);
-        assert!(!item_overlaps(
-            MenuRect {
-                x: profile.0,
-                y: profile.1,
-                width: profile.2,
-                height: profile.3
-            },
-            MenuRect {
-                x: gear.0,
-                y: gear.1,
-                width: gear.2,
-                height: gear.3
-            },
-        ));
-
-        preferences.position = ActivityBarPosition::Top;
-        let gear =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        let profile =
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(profile.0 + profile.2, gear.0);
-        assert_eq!(profile.1, gear.1);
-
-        preferences.position = ActivityBarPosition::Bottom;
-        let gear =
-            activity_bar_settings_gear_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        let profile =
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).unwrap();
-        assert_eq!(profile.0 + profile.2, gear.0);
-        assert_eq!(profile.1, gear.1);
-
-        preferences.position = ActivityBarPosition::Hidden;
-        assert!(
-            activity_bar_profile_button_rect(&preferences, 1000.0, 800.0, 24.0, 20.0).is_none()
-        );
-    }
 
     #[test]
     fn hit_testing_maps_each_vertical_slot() {
@@ -2028,73 +984,6 @@ mod tests {
     }
 
     #[test]
-    fn context_menu_toggles_visibility_and_changes_position_and_size() {
-        let temp = crate::test_support::TempDir::new();
-        let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-        app.open_activity_bar_menu(0.0, 0.0, 800.0, 600.0);
-
-        let rows = menu_rows(0, false);
-        assert!(app.handle_activity_bar_menu_click(40.0, rows[1] + 1.0, 800.0));
-        assert!(app.activity_bar_preferences.hidden_items.contains("search"));
-
-        app.open_activity_bar_menu(0.0, 0.0, 800.0, 600.0);
-        app.handle_activity_bar_menu_click(40.0, rows[4] + 1.0, 800.0);
-        let submenu = app.activity_bar_menu.as_ref().unwrap();
-        let rect = submenu_rect(submenu, 800.0, 600.0, rows[4], 4);
-        app.handle_activity_bar_menu_click(
-            rect.x + 40.0,
-            rect.y + MENU_PADDING + MENU_ROW * 2.0 + 1.0,
-            800.0,
-        );
-        assert_eq!(
-            app.activity_bar_preferences.position,
-            ActivityBarPosition::Bottom
-        );
-
-        app.open_activity_bar_menu(0.0, 0.0, 800.0, 600.0);
-        app.handle_activity_bar_menu_click(40.0, rows[5] + 1.0, 800.0);
-        let submenu = app.activity_bar_menu.as_ref().unwrap();
-        let rect = submenu_rect(submenu, 800.0, 600.0, rows[5], 2);
-        app.handle_activity_bar_menu_click(
-            rect.x + 40.0,
-            rect.y + MENU_PADDING + MENU_ROW + 1.0,
-            800.0,
-        );
-        assert_eq!(app.activity_bar_preferences.size, ActivityBarSize::Compact);
-
-        app.open_activity_bar_menu(0.0, 0.0, 800.0, 600.0);
-        app.handle_activity_bar_menu_click(40.0, menu_rows(0, false)[6] + 11.0, 800.0);
-        assert!(app.activity_bar_preferences.primary_sidebar_right);
-    }
-
-    #[test]
-    fn hiding_last_builtin_activity_is_rejected_and_menu_keyboard_moves_selection() {
-        let temp = crate::test_support::TempDir::new();
-        let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
-        for activity in Activity::ALL.into_iter().skip(1) {
-            app.activity_bar_preferences
-                .hidden_items
-                .insert(activity.preference_id().to_owned());
-        }
-        app.toggle_activity_visibility(Activity::Explorer);
-        assert!(!app
-            .activity_bar_preferences
-            .hidden_items
-            .contains("explorer"));
-        assert!(app.activity_bar_menu.is_none());
-
-        app.open_activity_bar_menu(0.0, 0.0, 800.0, 600.0);
-        assert!(app.activity_bar_menu_key(&winit::keyboard::Key::Named(
-            winit::keyboard::NamedKey::ArrowDown
-        )));
-        assert_eq!(app.activity_bar_menu.as_ref().unwrap().selected, 1);
-        assert!(app.activity_bar_menu_key(&winit::keyboard::Key::Named(
-            winit::keyboard::NamedKey::Escape
-        )));
-        assert!(app.activity_bar_menu.is_none());
-    }
-
-    #[test]
     fn enabled_plugin_activity_entries_are_toggled_without_disabling_the_extension() {
         let temp = crate::test_support::TempDir::new();
         let mut app = App::new_with_options(temp.path().to_path_buf(), None, true);
@@ -2140,9 +1029,8 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].title, "Tools");
 
-        app.open_activity_bar_menu(0.0, 0.0, 800.0, 600.0);
-        let y = menu_rows(1, false)[4] + 1.0;
-        app.handle_activity_bar_menu_click(40.0, y, 800.0);
+        // Hiding the entry from the activity bar menu leaves the extension enabled.
+        app.toggle_extension_activity_visibility(&entries[0]);
         assert!(app
             .activity_bar_preferences
             .hidden_items

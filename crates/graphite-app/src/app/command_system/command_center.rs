@@ -1,6 +1,6 @@
 use super::go_menu::GoPickerKind;
 use super::*;
-use winit::keyboard::{Key, NamedKey};
+use vitral::view::{Key, NamedKey};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum CommandCenterMode {
@@ -36,8 +36,6 @@ impl App {
             return;
         }
         self.close_workbench_menu();
-        self.profile_menu = None;
-        self.settings_menu = None;
         self.go_picker = None;
         self.command_palette = None;
         self.quick_open = None;
@@ -143,7 +141,7 @@ impl App {
         if self.command_center.is_none() {
             return false;
         }
-        if self.modifiers.control_key() || self.modifiers.alt_key() {
+        if self.modifiers.control || self.modifiers.alt {
             self.close_command_center();
             return false;
         }
@@ -249,26 +247,6 @@ impl App {
             }
         }
     }
-
-    pub(crate) fn command_center_rows(&self) -> Vec<String> {
-        if self.command_center.is_none() {
-            return Vec::new();
-        }
-        self.quick_input_model()
-            .map(|model| model.rows.into_iter().map(|row| row.accessible).collect())
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn command_center_selected_index(&self) -> Option<usize> {
-        self.command_center.as_ref()?;
-        self.quick_input_model()?.selected
-    }
-
-    pub(crate) fn command_center_activate_index(&mut self, index: usize) {
-        if self.command_center.is_some() {
-            self.quick_input_accept_row(index);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -310,7 +288,6 @@ mod tests {
             CommandCenterMode::Files
         );
         app.quick_open.as_mut().unwrap().paths = vec![dir.path().join("hello.rs")];
-        assert!(app.command_center_rows()[0].ends_with("hello.rs"));
         assert!(app.handle_command_center_key(&Key::Named(NamedKey::Escape), None));
         assert!(app.command_center.is_none());
         assert!(app.quick_open.is_none());

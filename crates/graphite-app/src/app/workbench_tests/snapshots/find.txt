@@ -1,0 +1,112 @@
+# surface
+  337     5 #d4d4d4ff " main.rs "
+  483     5 #d4d4d4ff "×"
+  316    32 #858585ff "  1"
+  359    32 #569cd6ff "fn"
+  377    32 #d4d4d4ff " "
+  386    32 #dcdcaaff "main"
+  422    32 #ffd700ff "()"
+  440    32 #d4d4d4ff " "
+  449    32 #ffd700ff "{"
+  316    53 #858585ff "  2"
+  359    53 #d4d4d4ff "    "
+  395    53 #dcdcaaff "println!"
+  467    53 #da70d6ff "("
+  476    53 #ce9178ff "\"hello\""
+  539    53 #da70d6ff ")"
+  548    53 #d4d4d4ff ";"
+  316    74 #858585ff "  3"
+  359    74 #ffd700ff "}"
+  316    95 #d4d4d4ff "  4"
+# chrome
+   46     5    25    21 "File"
+   98     5    27    21 "Edit"
+  150     5    66    21 "Selection"
+  247     5    37    21 "More"
+  335     5    15    21 "←"
+  367     5    15    21 "→"
+  398     5   251    21 "Search files, commands, symbols..."
+ 1016     5    15    21 "AI"
+ 1172     5    10    21 "×"
+   56    37   248    21 "<WORKSPACE>"
+   57    66    15    15 "\u{eab6}"
+   74    65    18    18 "\u{e5ff}"
+   97    63    22    21 "src"
+   74    86    18    18 "\u{ec5e}"
+   97    84    62    21 "notes.txt"
+   74   107    18    18 "\u{eda4}"
+   97   105    90    21 "README.md"
+  316   690    90    21 "Find"
+  416   690   764    21 "hello"
+ 1192   690     0    21 ""
+  346   716    44    21 "Regex"
+  432   716    83    21 "Match case"
+  557   716    85    21 "Whole word"
+  684   716    82    21 "In selection"
+   16    52    16    24 "\u{eaf0}"
+   16   100    16    24 "\u{ea6d}"
+   16   148    16    24 "\u{ea68}"
+   16   196    16    24 "\u{eae6}"
+    0   739    91    21 "    Ln 4, Col 1"
+   91   739    13    21 "   "
+  104   739    44    21 "Git: —"
+  148   739    13    21 "   "
+  161   739    46    21 "UTF-8"
+  207   739    13    21 "   "
+  220   739    18    21 "LF"
+  238   739    13    21 "   "
+  251   739    71    21 "Spaces: 4"
+  322   739    13    21 "   "
+  335   739   111    21 "Screencast: Off"
+# accessibility
+Window ""
+Button "File" focusable
+Button "Edit" focusable
+Button "Selection" focusable
+Button "More" focusable
+Button "Go back" focusable
+Button "Go forward" focusable
+Button "Quick access search" focusable
+Button "Customize Layout..." focusable
+Button "Toggle Primary Side Bar (Ctrl+B)" focusable
+Button "Toggle Panel (Ctrl+J)" focusable
+Button "Toggle Secondary Side Bar (Ctrl+Alt+B)" focusable
+Button "AI" focusable
+Button "Minimize" focusable
+Button "Maximize" focusable
+Button "Close" focusable
+MultilineTextInput "Editor, main.rs" focusable
+Tab "main.rs" focusable
+Button "Close main.rs" focusable
+Slider "Vertical scroll bar"
+Tree "Explorer" focusable
+Label "<WORKSPACE>"
+TreeItem "src"
+TreeItem "notes.txt"
+TreeItem "README.md"
+Group "Find"
+Label "Find"
+TextInput "Find" focusable
+Label ""
+CheckBox "Regex" focusable
+CheckBox "Match case" focusable
+CheckBox "Whole word" focusable
+CheckBox "In selection" focusable
+TabList "Activity bar"
+Tab "Explorer" focusable
+Tab "Search" focusable
+Tab "Source Control" focusable
+Tab "Plugins" focusable
+Button "Profile: Default" focusable
+Button "Manage" focusable
+Label "    Ln 4, Col 1"
+Label "   "
+Button "Git: —" focusable
+Label "   "
+Button "UTF-8" focusable
+Label "   "
+Button "LF" focusable
+Label "   "
+Button "Spaces: 4" focusable
+Label "   "
+Button "Screencast: Off" focusable

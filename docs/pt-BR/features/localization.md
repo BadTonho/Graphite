@@ -176,7 +176,19 @@ placeholders idênticos.
 ## Verificação
 
 - `cargo test -p graphite-i18n` verifica paridade dos catálogos, fallback,
-  interpolação e análise de etiquetas de idioma.
+  interpolação e análise de etiquetas de idioma. Ele também falha quando um texto
+  em português é igual ao inglês, a menos que a chave esteja em
+  `SAME_IN_PORTUGUESE` em `crates/graphite-i18n/src/lib.rs` (nomes como Git e
+  VSIX, e termos que interfaces em português mantêm em inglês, como Terminal e
+  Commit).
+- `every_translation_key_in_the_code_is_in_the_catalog` lê o código-fonte do
+  aplicativo e falha quando uma chave literal passada a uma chamada de tradução
+  não existe no catálogo em inglês, o que mostraria a própria chave na tela.
+- `workbench_tests::i18n` inicia a janela inteira em português e passa por menus,
+  seletores, visões da barra lateral, painéis e o editor de configurações. Nenhum
+  texto que ela desenha ou entrega a leitores de tela pode ser o inglês de uma
+  chave que o português traduz de outro jeito. Nomes de teclas como Tab e Delete
+  se escrevem igual em todos os idiomas e não contam.
 - `cargo test -p graphite-app` exercita a interface localizada com o inglês
   como padrão e inclui testes que trocam o idioma da interface em casos
   individuais.

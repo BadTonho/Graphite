@@ -82,7 +82,7 @@ impl PluginsLayout {
         let bars_top = search_y + search_height + line_height * 0.5;
         let message_y = bars_top + (active + 1) as f32 * bar_height + line_height * 0.15;
         let list_y = message_y + line_height * 1.15;
-        let content_bottom = (height - line_height).max(0.0);
+        let content_bottom = height.max(0.0);
         let footer_y = (content_bottom - line_height * 5.4).max(list_y + line_height * 2.0);
         let region_bottom = (footer_y - line_height * 0.25).max(list_y);
         let card_height = line_height * 5.2;

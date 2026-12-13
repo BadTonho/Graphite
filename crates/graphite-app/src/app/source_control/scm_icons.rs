@@ -4,7 +4,7 @@
 //! and drawn as rectangles, the same way as the settings gear of the Activity Bar.
 
 use super::scm_ui::ScmRect;
-use super::*;
+use crate::app::window::paint::Paint;
 
 const GRID: usize = 16;
 type Bitmap = [[bool; GRID]; GRID];
@@ -198,7 +198,7 @@ fn bitmap(icon: ScmIcon) -> Bitmap {
 
 /// Draws `icon` centered in `bounds`.
 pub(super) fn draw_scm_icon(
-    renderer: &mut Renderer,
+    renderer: &mut impl Paint,
     icon: ScmIcon,
     bounds: ScmRect,
     color: graphite_render::Color,

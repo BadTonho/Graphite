@@ -249,46 +249,6 @@ impl App {
     pub(crate) fn secondary_tab_style(&self) -> SecondaryTabStyle {
         self.activity_bar_preferences.secondary_tab_style
     }
-
-    pub(crate) fn draw_bar_drag_preview(&self, renderer: &mut Renderer) {
-        let Some(drag) = &self.bar_drag else {
-            return;
-        };
-        if !drag.active {
-            return;
-        }
-        let lh = renderer.line_height();
-        let cw = renderer.char_width();
-        let (mx, my) = drag.current_pos;
-        let icon_size = (lh * 0.9).clamp(14.0, 20.0);
-        let pill_w = (drag.label.chars().count() as f32 * cw + icon_size + PAD * 3.0).max(40.0);
-        let pill_h = (lh * 1.6).max(28.0);
-        let (win_w, win_h) = renderer.size();
-        let x = (mx + 10.0).clamp(4.0, (win_w - pill_w - 4.0).max(4.0));
-        let y = (my - pill_h * 0.5).clamp(4.0, (win_h - pill_h - 4.0).max(4.0));
-
-        let border = rgb(Theme::color(Theme::STATUS, 0x007acc));
-        let bg = rgb(Theme::color(Theme::ACTIVE_ROW, 0xd6ebff));
-        let fg = rgb(Theme::color(Theme::TEXT, 0x1e1e1e));
-
-        renderer.draw_rect(x, y, pill_w, pill_h, border);
-        renderer.draw_rect(x + 1.0, y + 1.0, pill_w - 2.0, pill_h - 2.0, bg);
-
-        let icon_x = x + PAD;
-        let icon_y = y + (pill_h - icon_size) * 0.5;
-        if let Some(glyph) = drag.icon {
-            renderer.draw_icon(glyph, icon_x, icon_y, icon_size, fg);
-        } else {
-            let initial = drag.label.chars().next().unwrap_or('?').to_string();
-            renderer.draw_text(&initial, icon_x, y + (pill_h - lh) * 0.5, fg);
-        }
-        renderer.draw_text(
-            &drag.label,
-            icon_x + icon_size + PAD * 0.6,
-            y + (pill_h - lh) * 0.5,
-            fg,
-        );
-    }
 }
 
 /// Applies the live drag preview to a bar's item list before the user releases the mouse.

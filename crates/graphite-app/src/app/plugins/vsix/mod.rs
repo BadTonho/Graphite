@@ -406,9 +406,6 @@ impl App {
             Err(error) => {
                 self.status = error;
                 self.command_palette = None;
-                if let Some(gpu) = &self.gpu {
-                    gpu.window.request_redraw();
-                }
             }
         }
     }
@@ -501,9 +498,6 @@ impl App {
             }
             if generation != self.plugins.vsix_generation {
                 return Ok(());
-            }
-            if let Some(gpu) = &self.gpu {
-                gpu.window.request_redraw();
             }
         }
         if runtime.prompt.is_none()

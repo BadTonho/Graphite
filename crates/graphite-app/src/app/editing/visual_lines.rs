@@ -270,17 +270,7 @@ impl App {
         }
 
         let (width, height, lh, cw) = self
-            .gpu
-            .as_ref()
-            .map(|gpu| {
-                let (width, height) = gpu.renderer.size();
-                (
-                    width,
-                    height,
-                    gpu.renderer.line_height(),
-                    gpu.renderer.char_width(),
-                )
-            })
+            .viewport_geometry()
             .unwrap_or((1200.0, 760.0, 21.0, 9.0));
         let rects = self.group_rectangles(width, height, lh);
         let old_setting = self.word_wrap_setting;
@@ -356,10 +346,10 @@ impl App {
     }
 
     pub(crate) fn move_visual_selections(&mut self, down: bool, extend: bool) -> bool {
-        let Some(gpu) = &self.gpu else { return false };
-        let (width, height) = gpu.renderer.size();
-        let cw = gpu.renderer.char_width();
-        let rect = self.focused_group_rect(width, height, gpu.renderer.line_height());
+        let Some((width, height, lh, cw)) = self.viewport_geometry() else {
+            return false;
+        };
+        let rect = self.focused_group_rect(width, height, lh);
         let columns = (((rect.width - self.gutter_width(cw)).max(cw)) / cw) as usize;
         self.move_visual_selections_for_columns(columns, down, extend);
         true

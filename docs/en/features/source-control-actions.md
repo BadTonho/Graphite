@@ -37,6 +37,7 @@ Notes:
 - Branch arguments that start with `-` or contain whitespace are rejected before git runs, so a branch name can never be read as a git option.
 - Git runs with `GIT_EDITOR=true`, so no editor opens for merge or rebase messages; the default message is used.
 - The picker shows 12 entries around the selection, so long lists scroll with the arrow keys. Checkout also lists the remote-tracking branches: choosing `origin/feature` runs `git switch --track` and creates a local `feature` that tracks it (git reports it if a local branch with that name already exists).
+- Git carries compatible staged and working tree changes across a branch switch. If switching would overwrite local files, including ignored files, Graphite shows the reason in a notification. The status bar includes the Git details. Save unsaved editor buffers before switching.
 - Still missing: the `merge --squash`/`--no-ff` options.
 
 ## Interactive rebase

@@ -746,15 +746,9 @@ impl App {
                 self.documents[id].custom_dirty = instance.is_dirty();
             }
         }
-        let Some((window, width, height, lh)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (
-                gpu.window.clone(),
-                width,
-                height,
-                gpu.renderer.line_height(),
-            )
-        }) else {
+        let (Some(window), Some((width, height, lh, _))) =
+            (self.webview_parent(), self.viewport_geometry())
+        else {
             return;
         };
         let overlays_open = self.command_palette.is_some();

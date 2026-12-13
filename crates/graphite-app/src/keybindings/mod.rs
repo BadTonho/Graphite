@@ -338,6 +338,12 @@ pub(crate) fn default_keybindings_json() -> String {
     serde_json::to_string_pretty(&entries).unwrap_or_default() + "\n"
 }
 
+/// The default bindings: keys, command and the condition under which they apply.
+#[cfg(test)]
+pub(crate) fn default_bindings() -> &'static [(&'static str, &'static str, &'static str)] {
+    defaults::BINDINGS
+}
+
 #[cfg(test)]
 pub(crate) fn default_command_ids() -> Vec<&'static str> {
     defaults::BINDINGS.iter().map(|(_, id, _)| *id).collect()

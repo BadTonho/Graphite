@@ -7,14 +7,14 @@ impl App {
         let super::command_handlers::configuration::ImportedSettings {
             report,
             prefs,
-            colors,
+            theme,
             dark,
             snippets,
             warnings,
             keymap,
         } = settings;
         DARK_THEME.store(dark, Ordering::Relaxed);
-        Theme::set_imported_colors(colors);
+        Theme::apply_active(theme);
         self.sync_icon_theme();
         self.font_size = prefs.font_size;
         self.tab_size = prefs.tab_size;
@@ -29,14 +29,6 @@ impl App {
         self.auto_save_delay_ms = prefs.auto_save_delay_ms;
         self.rulers = prefs.rulers;
         self.reconfigure_wrapping(prefs.word_wrap, prefs.wrapping_indent);
-        if let Some(gpu) = &mut self.gpu {
-            gpu.renderer.set_font_size(
-                self.font_size
-                    * gpu.window.scale_factor() as f32
-                    * f32::from(self.view_preferences.zoom_percent)
-                    / 100.0,
-            );
-        }
         self.set_user_snippets(snippets);
         self.snippet_load_warnings = warnings;
         self.keymap = keymap;

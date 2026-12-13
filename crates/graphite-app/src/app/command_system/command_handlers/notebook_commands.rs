@@ -198,11 +198,10 @@ fn format_notebook(app: &mut App, _: &CommandInvocation) -> Result<(), CommandEr
 
 fn copy_cell_output(app: &mut App, _: &CommandInvocation) -> Result<(), CommandError> {
     use crate::app::clipboard::{ClipboardAccess, SystemClipboard};
-    use crate::notebook::rich::Block;
     let mut text = String::new();
     app.with_notebook(|session| {
         for block in session.focused().blocks().iter() {
-            if let Block::Lines(lines) = block {
+            if let Some(lines) = block.text_lines() {
                 if !text.is_empty() {
                     text.push('\n');
                 }

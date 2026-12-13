@@ -7,121 +7,27 @@ use super::*;
 
 impl App {
     pub(crate) fn click(&mut self) {
-        let Some((lh, cw, window_width, window_height)) = self.gpu.as_ref().map(|gpu| {
-            let (width, height) = gpu.renderer.size();
-            (
-                gpu.renderer.line_height(),
-                gpu.renderer.char_width(),
-                width,
-                height,
-            )
-        }) else {
+        let Some((window_width, window_height, lh, cw)) = self.viewport_geometry() else {
             return;
         };
-        let (mx, my) = (self.mouse.x as f32, self.mouse.y as f32);
-        if self.click_unsaved_modal(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.handle_github_dialog_click(mx, my, window_width, window_height, cw) {
-            return;
-        }
-        let _sidebar_width = self.sidebar_layout_width_px();
-
-        if self.help_modal.is_some() {
-            self.help_modal_click(mx, my);
-            return;
-        }
-
-        if (self.command_center.is_some() || self.quick_input_open())
-            && self.quick_input_click(mx, my, window_width, lh)
-        {
-            return;
-        }
-
+        let (mx, my) = (self.mouse.x, self.mouse.y);
         if self.chat.provider_dialog.is_some()
             && self.handle_chat_click(mx, my, window_width, window_height, lh)
         {
             return;
         }
 
-        if self.profile_menu.is_some() {
-            if self.profile_menu_contains(mx, my) {
-                self.profile_menu_click(mx, my);
-                return;
-            }
-            if !self.zen_mode && self.activity_bar_contains(mx, my) {
-                self.activity_bar_click_at(mx, my);
-                return;
-            }
-            self.profile_menu = None;
+        // The pickers, dialogs and menus are the native chrome's: a press that reaches the
+        // workbench is outside the open picker or menu, which it closes.
+        if self.command_center.is_some() || self.quick_input_open() {
+            self.quick_input_dismiss();
         }
-
-        let prev_terminal_toolbar_menu = self.terminal_toolbar_menu.as_ref().map(|m| m.kind);
-        if self.terminal_toolbar_menu.is_some() {
-            if self.terminal_toolbar_menu_contains(mx, my) {
-                self.terminal_toolbar_menu_click(mx, my);
-                return;
-            }
-            self.terminal_toolbar_menu = None;
-        }
-
-        if self.settings_menu.is_some() {
-            if self.settings_menu_contains(mx, my, window_width, window_height) {
-                self.settings_menu_click(mx, my, window_width, window_height);
-                return;
-            }
-            if !self.zen_mode && self.activity_bar_contains(mx, my) {
-                self.activity_bar_click_at(mx, my);
-                return;
-            }
-            self.settings_menu = None;
-        }
-
-        if self.workbench_menu_click(mx, my) {
-            return;
-        }
+        let prev_terminal_toolbar_menu = self.terminal_toolbar_menu.take().map(|m| m.kind);
+        self.scm.more_menu = None;
+        self.scm.graph_menu = None;
+        self.explorer_context_menu = None;
+        self.plugins.context_menu = None;
         self.column_selection_anchor = None;
-
-        if self.click_scm_confirm(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.click_scm_publish_modal(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.click_explorer_delete_confirm(mx, my, window_width, window_height) {
-            return;
-        }
-        if self.click_workspace_trust_banner(mx, my) {
-            return;
-        }
-        if self.scm.more_menu.is_some() {
-            self.scm_more_menu_click(mx, my);
-            return;
-        }
-        if self.scm.graph_menu.is_some() {
-            // A click outside only closes the menu; one inside runs its action.
-            self.scm_graph_menu_click(mx, my);
-            return;
-        }
-        if self.explorer_context_menu.is_some() {
-            if self.explorer_context_menu_contains(mx, my) {
-                self.explorer_context_menu_click(mx, my);
-                return;
-            }
-            self.explorer_context_menu = None;
-        }
-        if self.plugins.context_menu.is_some() {
-            if self.plugin_context_menu_contains(mx, my) {
-                self.plugin_context_menu_click(mx, my);
-                return;
-            }
-            self.plugins.context_menu = None;
-        }
-
-        if self.activity_bar_menu.is_some() {
-            self.handle_activity_bar_menu_click(mx, my, window_width);
-            return;
-        }
 
         if self.ai_mode.is_some() {
             let layout = self.ai_layout(window_width, window_height, lh);
@@ -170,10 +76,6 @@ impl App {
             return;
         }
 
-        if self.handle_commit_hover_click(mx, my) {
-            return;
-        }
-
         if self.multi_diff.is_some() {
             self.multi_diff_click(mx, my);
             return;
@@ -185,37 +87,7 @@ impl App {
         if self.click_diff_view(mx, my, window_width, window_height, lh, cw) {
             return;
         }
-        if self.view_preferences.status_bar_visible && !self.zen_mode && my >= window_height - lh {
-            match self.status_segment_at(mx, cw) {
-                Some(super::phase4_tools::StatusSegment::Extension(index)) => {
-                    self.run_extension_status_item(index)
-                }
-                Some(super::phase4_tools::StatusSegment::Screencast) => {
-                    self.run_ui_command("workbench.action.toggleScreencastMode")
-                }
-                Some(super::phase4_tools::StatusSegment::Indentation) => {
-                    self.run_ui_command("editor.action.toggleIndentation");
-                }
-                Some(super::phase4_tools::StatusSegment::LineEnding) => {
-                    self.run_ui_command("graphite.editor.toggleLineEnding")
-                }
-                Some(super::phase4_tools::StatusSegment::Encoding) => {
-                    self.run_ui_command("graphite.editor.nextEncoding")
-                }
-                Some(super::phase4_tools::StatusSegment::Branch) => {
-                    self.run_ui_command("graphite.scm.openBranchPicker")
-                }
-                None => {}
-            }
-            return;
-        }
-
         if self.bar_drag_mouse_down(mx, my) {
-            return;
-        }
-
-        if !self.zen_mode && self.activity_bar_contains(mx, my) {
-            self.activity_bar_click_at(mx, my);
             return;
         }
 
@@ -663,19 +535,18 @@ impl App {
         if !self.selecting {
             return;
         }
-        let Some(gpu) = &self.gpu else { return };
-        let lh = gpu.renderer.line_height();
-        let cw = gpu.renderer.char_width();
-        let (width, height) = gpu.renderer.size();
+        let Some((width, height, lh, cw)) = self.viewport_geometry() else {
+            return;
+        };
         let rect = self.focused_group_rect(width, height, lh);
         let tab_strip = self.editor_tab_strip_height(lh);
         let text_x = self.text_origin_x(rect, cw);
         if self.view_preferences.column_selection_mode {
             if let Some((anchor_row, anchor_column)) = self.column_selection_anchor {
                 let row = self.editor_line_at_row(
-                    ((self.mouse.y as f32 - rect.y - tab_strip).max(0.0) / lh) as usize,
+                    ((self.mouse.y - rect.y - tab_strip).max(0.0) / lh) as usize,
                 );
-                let column = (((self.mouse.x as f32 - text_x) / cw).round().max(0.0)) as usize;
+                let column = (((self.mouse.x - text_x) / cw).round().max(0.0)) as usize;
                 let columns = (((rect.x + rect.width - text_x).max(cw)) / cw) as usize;
                 let document = self.active_document();
                 let tab_size = self.documents[document].indentation.tab_size;
@@ -697,8 +568,8 @@ impl App {
         }
         if self.word_wrap() {
             let row = self.editor_groups.active_view_mut().scroll_line
-                + ((self.mouse.y as f32 - rect.y - tab_strip).max(0.0) / lh) as usize;
-            let col = (((self.mouse.x as f32 - text_x) / cw).round().max(0.0)) as usize;
+                + ((self.mouse.y - rect.y - tab_strip).max(0.0) / lh) as usize;
+            let col = (((self.mouse.x - text_x) / cw).round().max(0.0)) as usize;
             let columns = (((rect.x + rect.width - text_x).max(cw)) / cw) as usize;
             let document = self.active_document();
             let tab = &mut self.documents[document];
@@ -721,10 +592,9 @@ impl App {
             );
             return;
         }
-        let line = self.editor_line_at_row(
-            ((self.mouse.y as f32 - rect.y - tab_strip).max(0.0) / lh) as usize,
-        );
-        let col = (((self.mouse.x as f32 - text_x) / cw).round().max(0.0)) as usize;
+        let line =
+            self.editor_line_at_row(((self.mouse.y - rect.y - tab_strip).max(0.0) / lh) as usize);
+        let col = (((self.mouse.x - text_x) / cw).round().max(0.0)) as usize;
         let head = self.documents[self.active_document()]
             .buffer
             .line_start_char(line)
@@ -786,7 +656,7 @@ impl App {
             super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind,
         >,
     ) {
-        if self.modifiers.control_key()
+        if self.modifiers.control
             && my >= panel_top + TERMINAL_HEADER_HEIGHT + 4.0
             && self.open_terminal_link_at(mx, my, panel_x, panel_top, lh, cw)
         {
@@ -802,12 +672,10 @@ impl App {
                 if prev_terminal_toolbar_menu
                     != Some(super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind::HiddenTabs)
                 {
-                    let (window_width, window_height) = self
-                        .gpu
-                        .as_ref()
-                        .map_or((panel_x + panel_width, panel_top + 200.0), |gpu| {
-                            gpu.renderer.size()
-                        });
+                    let (window_width, window_height) = self.viewport_geometry().map_or(
+                            (panel_x + panel_width, panel_top + 200.0),
+                            |(width, height, _, _)| (width, height),
+                        );
                     self.open_terminal_hidden_tabs_menu(
                         (hit.x, hit.y, hit.w, hit.h),
                         &layout.hidden,
@@ -828,12 +696,10 @@ impl App {
                         if prev_terminal_toolbar_menu
                             != Some(super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind::ProfilePicker)
                         {
-                            let (window_width, window_height) = self
-                                .gpu
-                                .as_ref()
-                                .map_or((panel_x + panel_width, panel_top + 200.0), |gpu| {
-                                    gpu.renderer.size()
-                                });
+                            let (window_width, window_height) = self.viewport_geometry().map_or(
+                            (panel_x + panel_width, panel_top + 200.0),
+                            |(width, height, _, _)| (width, height),
+                        );
                             self.open_terminal_profile_menu(
                                 (hit.x, hit.y, hit.w, hit.h),
                                 window_width,
@@ -853,12 +719,10 @@ impl App {
                         if prev_terminal_toolbar_menu
                             != Some(super::terminal_panel::terminal_toolbar_menu::TerminalToolbarMenuKind::MoreActions)
                         {
-                            let (window_width, window_height) = self
-                                .gpu
-                                .as_ref()
-                                .map_or((panel_x + panel_width, panel_top + 200.0), |gpu| {
-                                    gpu.renderer.size()
-                                });
+                            let (window_width, window_height) = self.viewport_geometry().map_or(
+                            (panel_x + panel_width, panel_top + 200.0),
+                            |(width, height, _, _)| (width, height),
+                        );
                             self.open_terminal_more_actions_menu(
                                 (hit.x, hit.y, hit.w, hit.h),
                                 window_width,

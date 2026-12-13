@@ -2,6 +2,8 @@
 
 A suíte da etapa 5 consolida os contratos de documento/view, comandos, serviços, host e salvamento assíncrono. Suas fixtures usam diretórios temporários, dados simulados próprios e processos Rust locais, sem GPU, rede, arquivos pessoais ou servidor de linguagem instalado. O workspace completo também inclui testes de integração de plugins nativos e Emmet que exigem Node.js 24+, além de testes locais de processos/compilador/Git; instale os pré-requisitos de [compilação](building.md). Os testes de Code OSS/rede e ipykernel real são explicitamente ignorados por padrão.
 
+Os testes da janela inteira do Graphite, com a interface nativa e a superfície juntas, estão descritos em [testes da bancada](workbench-tests.md).
+
 ## Executando a suíte
 
 Execute na raiz do repositório:
@@ -50,6 +52,16 @@ cargo bench -p graphite-workspace  # abrir rápido com e sem o índice de arquiv
 
 Os casos marcados com "(before)" executam a abordagem que o editor usava antes, então cada execução mostra o ganho na mesma máquina. O benchmark do workspace gera 2.000 arquivos na pasta temporária do sistema e os remove ao fim. Os benchmarks de digitação cobrem tanto uma edição que mantém o código válido quanto uma que deixa um erro de sintaxe, já que o realce reverifica tudo depois da edição enquanto o código tem um erro. Os tempos dependem da máquina; compare execuções feitas na mesma.
 
+O trabalho que o Graphite faz em torno de cada evento no runtime do Vitral é medido por uma auditoria guardada com os testes e ignorada por padrão:
+
+```sh
+cargo test -p graphite-app --release -- --ignored perf_audit --nocapture --test-threads=1
+```
+
+Ela mostra a mediana e a execução mais lenta de muitas rodadas para digitar um caractere e girar a roda num arquivo de 100.000 linhas, atualizar o chrome com e sem mudanças, montar os modelos que o chrome e os leitores de tela leem e abrir um workspace de 2.000 arquivos. Ela roda sem janela, então não inclui o desenho na GPU.
+
+Os limites de `workbench_tests::performance` rodam em todo `cargo test`, em builds de depuração, e pegam regressões sem uma execução à parte; veja [testes da bancada](workbench-tests.md).
+
 ## Medindo a cobertura de código
 
 Com `cargo-llvm-cov` e o componente `llvm-tools-preview` da toolchain Rust disponíveis, execute `cargo llvm-cov --workspace --locked --html --output-dir target/graphite-coverage`. Abra `target/graphite-coverage/html/index.html` para ver as linhas executadas e investigar lacunas por arquivo. A cobertura depende do sistema operacional e dos cenários executados, incluindo quais testes opcionais rodaram.
@@ -79,6 +91,24 @@ Os nomes abaixo identificam módulos de testes nativos ou testes individuais de 
 | Falha parcial em Salvar tudo | `save_all_keeps_successful_file_and_dirty_untitled_after_partial_failure` verifica que gravações bem-sucedidas permanecem confirmadas e views untitled continuam alteradas/abertas |
 | Fechamento pendente, decisões de workspace, descarte e CLI --wait | `saving::lifecycle_tests`; testes de decisões de comandos |
 | Queda real do host, limpeza, reinício e continuidade do editor/LSP | `graphite-extension-host/tests/process.rs`; `lsp::command_tests::real_host_crash_cleans_resources_but_editor_and_lsp_continue_then_restart`; testes de queda do host no salvamento |
+
+## Testes de propriedade do buffer de texto
+
+`crates/graphite-text/tests/properties.rs` verifica propriedades sobre entradas geradas com o [proptest](https://docs.rs/proptest): documentos com quebras de linha misturadas, caracteres largos e emoji, e sequências de até 40 edições com um ou vários cursores (digitar, apagar, mover, selecionar, mover, duplicar, ordenar e inverter linhas, indentar, mudar maiúsculas e minúsculas e colar). Para toda entrada:
+
+- as seleções ficam dentro do documento depois de cada edição;
+- desfazer volta por cada texto que as edições produziram, um desfazer por edição, até o original e um buffer sem alterações, e refazer avança de novo;
+- uma transação de substituições aleatórias dá o mesmo texto que aplicá-las a uma string simples, e um desfazer a restaura;
+- `map_position` mantém o texto não alterado sob as posições mapeadas e nunca anda para trás;
+- um colchete correspondente corresponde de volta;
+- salvar e abrir um arquivo devolve o mesmo texto;
+- mudar maiúsculas e minúsculas mantém todas as letras e dígitos.
+
+Cada propriedade roda 256 casos. Uma falha é reduzida a uma entrada pequena e a semente é salva em `properties.proptest-regressions`, que vai para o repositório para que toda execução seguinte a teste primeiro. Defina `PROPTEST_CASES` para execuções mais longas à mão:
+
+```sh
+PROPTEST_CASES=20000 cargo test -p graphite-text --test properties
+```
 
 ## Determinismo e asserções de falha
 

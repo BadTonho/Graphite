@@ -225,4 +225,121 @@ mod tests {
             assert_eq!(keys, english, "locale {}", language.code());
         }
     }
+
+    /// Keys whose Portuguese is the same as the English on purpose: product and protocol names
+    /// (Git, VSIX, Open VSX, README, REPL), terms Portuguese interfaces keep in English
+    /// (Terminal, Chat, Plugins, Commit, Pull, Push, Workspace) and texts made only of
+    /// placeholders and symbols.
+    const SAME_IN_PORTUGUESE: &[&str] = &[
+        "accessibility.editor",
+        "accessibility.editor_file",
+        "activity.plugins",
+        "chat.panel",
+        "chat.review.original",
+        "command.category.chat",
+        "command.category.editor",
+        "command.category.notebook",
+        "command.category.outline",
+        "command.category.plugins",
+        "command.category.widgets",
+        "command.editor.debug.action.addLogPoint",
+        "command.graphite.scm.fetch",
+        "command.graphite.scm.pull",
+        "command.graphite.scm.push",
+        "command.graphite.scm.stash",
+        "focus.region.chat",
+        "focus.region.editor",
+        "focus.region.terminal",
+        "json.schema_diagnostic",
+        "lsp.status.io_error",
+        "menubar.terminal",
+        "merge.compare_title",
+        "merge.pane.base",
+        "multi_diff.header",
+        "notebook.repl.title",
+        "plugins.accessibility.input",
+        "plugins.accessibility.installed",
+        "plugins.accessibility.repository",
+        "plugins.bytes",
+        "plugins.engines",
+        "plugins.sidebar.badge_plugin",
+        "plugins.sidebar.badge_vsix",
+        "plugins.sidebar.details_title",
+        "plugins.sidebar.downloads",
+        "plugins.sidebar.graphite",
+        "plugins.sidebar.open_vsx",
+        "plugins.sidebar.readme",
+        "plugins.sidebar.release",
+        "plugins.sidebar.size_kb",
+        "plugins.sidebar.size_mb",
+        "plugins.sidebar.title",
+        "plugins.sidebar.version",
+        "plugins.window_title",
+        "run.logpoint",
+        "scm.conflict.base",
+        "scm.diff.head_label",
+        "scm.graph.menu.checkout",
+        "scm.graph.menu.cherry_pick",
+        "scm.more.branch",
+        "scm.more.commit",
+        "scm.more.commit_amend",
+        "scm.more.fetch",
+        "scm.more.pull",
+        "scm.more.pull_push",
+        "scm.more.pull_rebase",
+        "scm.more.push",
+        "scm.more.stash",
+        "scm.more.tags",
+        "scm.remote.failed",
+        "scm.sidebar.branch",
+        "scm.sidebar.commit",
+        "scm.sidebar.commit_prompt",
+        "scm.tip.fetch",
+        "scm.tip.pull",
+        "scm.tip.push",
+        "search.option.changed",
+        "secondary_sidebar.chat",
+        "settings_editor.scope_workspace",
+        "settings_menu.snippets",
+        "status.git_none",
+        "terminal.content",
+        "terminal.tab.terminal",
+        "terminal.title",
+        "view.chat",
+        "view.terminal",
+        "workbench.mode.editor",
+        "workbench.review.chat",
+    ];
+
+    /// A Portuguese text that is the same as the English is a translation someone forgot,
+    /// unless it is listed in [`SAME_IN_PORTUGUESE`].
+    #[test]
+    fn portuguese_translates_every_text_but_the_listed_ones() {
+        let english = Translator::english();
+        let portuguese = Translator::new(Language::parse("pt-BR").unwrap());
+        let mut untranslated: Vec<&str> = english
+            .keys()
+            .filter(|key| portuguese.text(key) == english.text(key))
+            .filter(|key| !SAME_IN_PORTUGUESE.contains(key))
+            .collect();
+        untranslated.sort_unstable();
+        assert!(
+            untranslated.is_empty(),
+            "Portuguese keeps the English of these keys; translate them or list them in \
+             SAME_IN_PORTUGUESE:\n  {}",
+            untranslated
+                .iter()
+                .map(|key| format!("{key}: {:?}", english.text(key)))
+                .collect::<Vec<_>>()
+                .join("\n  ")
+        );
+        let stale: Vec<&&str> = SAME_IN_PORTUGUESE
+            .iter()
+            .filter(|key| portuguese.text(key) != english.text(key))
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "these keys are listed as the same in Portuguese but are translated now: {stale:?}"
+        );
+    }
 }
