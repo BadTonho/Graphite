@@ -36,7 +36,7 @@
 
 ## Correções
 
-- A troca de branches agora funciona com alterações locais compatíveis. O Git recusa a troca se ela sobrescrever arquivos locais, inclusive os ignorados.
+- A troca de branches agora funciona com alterações locais compatíveis. O Graphite explica quando o Git bloqueia a troca para proteger arquivos locais, inclusive os ignorados.
 - O divisor da barra lateral primária agora pode ser arrastado nos dois sentidos, inclusive quando o ponteiro entra no Explorer.
 - O chat embutido não mostra mais texto em inglês em outros idiomas: título, status e botões agora são traduzidos.
 - Com a quebra de linha ativa, a roda do mouse volta a rolar o editor na janela nativa; antes ela não se movia.

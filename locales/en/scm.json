@@ -4,6 +4,8 @@
   "scm.checkout.failed": "Checkout failed: {error}",
   "scm.checkout.success": "Checked out {branch}",
   "scm.checkout.unsaved": "Checkout refused because an open document has unsaved changes",
+  "scm.checkout.would_overwrite": "Branch switch blocked because it would overwrite local files. Commit or stash the relevant changes before retrying.",
+  "scm.checkout.error_summary": "Git could not switch branches. See the status bar for the Git error.",
   "scm.conflict.base": "BASE",
   "scm.conflict.edit_hint": "Edit the conflict resolution and save to update the Git index",
   "scm.conflict.no_base": "No base version",

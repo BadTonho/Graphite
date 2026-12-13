@@ -944,17 +944,34 @@ impl App {
                     return;
                 }
                 let result = crate::scm::checkout_branch(&root, &branch, &translator);
-                if result.is_err() {
-                    error_log::record(
-                        error_log::ErrorSeverity::Medium,
-                        "scm.checkout",
-                        "Git could not switch branches.",
-                    );
-                }
-                let outcome = result
-                    .as_ref()
-                    .map(|_| serde_json::Value::Null)
-                    .map_err(|error| CommandError::Failed(error.clone()));
+                let (message, outcome) = match &result {
+                    Ok(()) => (
+                        translator.format("scm.checkout.success", &[("branch", &branch)]),
+                        Ok(serde_json::Value::Null),
+                    ),
+                    Err(error) => {
+                        let would_overwrite = error.lines().any(|line| {
+                            line.trim_end()
+                                .ends_with("would be overwritten by checkout:")
+                        });
+                        let summary = translator.text(if would_overwrite {
+                            "scm.checkout.would_overwrite"
+                        } else {
+                            "scm.checkout.error_summary"
+                        });
+                        error_log::record(
+                            error_log::ErrorSeverity::Medium,
+                            "scm.checkout",
+                            summary,
+                        );
+                        let message = if would_overwrite {
+                            format!("{summary}\n{error}")
+                        } else {
+                            translator.format("scm.checkout.failed", &[("error", error)])
+                        };
+                        (message.clone(), Err(CommandError::Failed(message)))
+                    }
+                };
                 let documents = if result.is_ok() {
                     open_paths
                         .into_iter()
@@ -966,11 +983,6 @@ impl App {
                 } else {
                     Vec::new()
                 };
-                let message = result
-                    .map(|_| translator.format("scm.checkout.success", &[("branch", &branch)]))
-                    .unwrap_or_else(|error| {
-                        translator.format("scm.checkout.failed", &[("error", &error)])
-                    });
                 deliver_command_event(
                     &proxy,
                     job.as_ref(),

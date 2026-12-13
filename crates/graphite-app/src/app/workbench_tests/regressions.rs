@@ -219,6 +219,25 @@ fn the_source_control_branch_selector_preserves_local_changes() {
         "untracked draft\n"
     );
     assert!(root.join("topic.txt").is_file());
+
+    std::fs::write(root.join("topic.txt"), "local edit on the topic branch\n").unwrap();
+    workbench.click(arrow);
+    workbench.click_text("workbench-base");
+    assert!(
+        workbench.frame_until(Duration::from_secs(5), |workbench| {
+            let app = workbench.app.borrow();
+            app.status
+                .starts_with(app.t("scm.checkout.would_overwrite"))
+        }),
+        "{}",
+        workbench.app.borrow().status
+    );
+    assert!(workbench.app.borrow().status.contains("topic.txt"));
+    assert_eq!(git(&["branch", "--show-current"]), "workbench-topic");
+    assert_eq!(
+        std::fs::read_to_string(root.join("topic.txt")).unwrap(),
+        "local edit on the topic branch\n"
+    );
 }
 
 /// "The pointer turns into a resize arrow over the borders of the side bars, the panel and the

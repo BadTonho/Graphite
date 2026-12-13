@@ -4,6 +4,8 @@
   "scm.checkout.failed": "Falha no checkout: {error}",
   "scm.checkout.success": "Checkout realizado: {branch}",
   "scm.checkout.unsaved": "Checkout recusado porque há um documento aberto com alterações não salvas",
+  "scm.checkout.would_overwrite": "A troca de branch sobrescreveria arquivos locais. Faça commit ou stash das alterações relevantes antes de tentar de novo.",
+  "scm.checkout.error_summary": "O Git não conseguiu trocar de branch. Veja o erro do Git na barra de status.",
   "scm.conflict.base": "BASE",
   "scm.conflict.edit_hint": "Edite a resolução do conflito e salve para atualizar o índice do Git",
   "scm.conflict.no_base": "Nenhuma versão base",

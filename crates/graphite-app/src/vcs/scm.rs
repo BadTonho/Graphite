@@ -353,6 +353,8 @@ pub(crate) fn checkout_branch(
     let output = std::process::Command::new("git")
         .hide_console()
         .current_dir(root)
+        // Keep Git's diagnostic headings stable so the workbench can translate refusals.
+        .env("LC_ALL", "C")
         .args(arguments)
         .output()
         .map_err(|error| translator.format("scm.error.checkout_start", &[("error", &error)]))?;
