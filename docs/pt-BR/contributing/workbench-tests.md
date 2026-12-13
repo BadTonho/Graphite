@@ -55,6 +55,8 @@ Os testes da bancada ficam em `app/workbench_tests/`, um módulo por assunto.
 
 Algumas correções são protegidas em outro lugar, no nível em que podem ser alcançadas: a verificação de JSON schema só em arquivos JSON (`schema_tests`), o leitor de erros do servidor de linguagem (`stderr_tests`), o menu Run lendo o `launch.json` (`vitral_chrome::menus`) e a recuperação de rascunhos após uma falha (`draft_recovery`, com processos reais). Redimensionar a janela pelas bordas é feito pela camada de plataforma do Vitral, fora do conteúdo da janela; o seletor de **Install from VSIX** é um diálogo do sistema; e as páginas web precisam do web view do sistema. Esses continuam na [lista de verificação manual](manual-verification.md).
 
+Os testes de redimensionamento da barra lateral primária arrastam o divisor para dentro do Explorer e verificam que soltar o botão do mouse ou cancelar o arraste encerra o redimensionamento.
+
 ## Executando
 
 ```sh

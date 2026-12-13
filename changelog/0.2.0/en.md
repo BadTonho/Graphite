@@ -36,6 +36,7 @@
 
 ## Fixes
 
+- Dragging the primary side bar divider now works in both directions, including when the pointer crosses into the Explorer.
 - The inline chat no longer shows English text in other languages: its title, status and buttons are translated.
 - With word wrap on, the mouse wheel scrolls the editor in the native window again; before, it did not move.
 - In the native window, the multi-file diff now uses the window's real size for its rows and clicks instead of a fixed 1280×720.

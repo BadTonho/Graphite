@@ -20,7 +20,10 @@ use vitral::prelude::{
     gpu_surface, provide_look, signal, system_look, use_theme_choice, use_window, FocusHandle,
     GpuFrameContext, GpuPainter, GpuSurfaceHandle, ScrollDelta, Signal, ThemeChoice, View,
 };
-use vitral::view::{CursorIcon, MouseButton, PointerEvent, Propagation, WheelEvent};
+use vitral::view::{
+    Control, ControlCx, ControlEvent, CursorIcon, MouseButton, PointerEvent, Propagation,
+    WheelEvent,
+};
 use vitral::WindowOptions;
 
 /// Messages delivered from background threads into [`VitralHostExtension::message`].
@@ -383,6 +386,58 @@ fn surface_origin(event: &PointerEvent) -> (f32, f32) {
     )
 }
 
+pub(crate) struct WorkbenchPointer {
+    pub(crate) app: Rc<RefCell<crate::App>>,
+    pub(crate) surface: GpuSurfaceHandle,
+    pub(crate) focus: FocusHandle,
+    pub(crate) cursor: Signal<CursorIcon>,
+}
+
+impl Control for WorkbenchPointer {
+    fn event(&self, cx: &mut ControlCx<'_>, event: &ControlEvent<'_>) -> Propagation {
+        if matches!(event, ControlEvent::PointerDown(_)) {
+            self.focus.focus();
+        }
+        let Ok(mut app) = self.app.try_borrow_mut() else {
+            return Propagation::Continue;
+        };
+        let scale = app.sidebar_scale_factor.max(0.5);
+        let point = |pointer: &PointerEvent| (pointer.local.x * scale, pointer.local.y * scale);
+        match event {
+            ControlEvent::PointerDown(pointer) => {
+                app.vitral_surface_origin = surface_origin(pointer);
+                pointer_pressed(&mut app, point(pointer), pointer.button);
+                if app.sidebar_resize_dragging {
+                    // Keep receiving the drag over native views layered above the surface.
+                    cx.capture_pointer();
+                    update_cursor(self.cursor, CursorIcon::ResizeHorizontal);
+                }
+                self.surface.request_redraw();
+            }
+            ControlEvent::PointerDrag(pointer) => {
+                update_cursor(
+                    self.cursor,
+                    pointer_moved(&mut app, point(pointer), self.surface),
+                );
+            }
+            ControlEvent::PointerUp { event: pointer, .. } => {
+                let (x, y) = point(pointer);
+                app.mouse = vitral::core::Point::new(x, y);
+                app.finish_primary_sidebar_resize();
+                update_cursor(self.cursor, app.workbench_cursor(x, y));
+                self.surface.request_redraw();
+            }
+            ControlEvent::PointerCancel => {
+                app.finish_primary_sidebar_resize();
+                update_cursor(self.cursor, CursorIcon::Default);
+                self.surface.request_redraw();
+            }
+            _ => return Propagation::Continue,
+        }
+        Propagation::Stop
+    }
+}
+
 /// The window's content: Graphite's workbench surface, with every pointer, wheel, key, text
 /// and file drop handler Graphite reacts to, inside the native chrome. The window and tests
 /// build it the same way; only the painter differs.
@@ -439,6 +494,9 @@ pub(crate) fn build_window_content(
             }
         })
         .on_pointer_down(move |event| {
+            if event.button == Some(MouseButton::Left) {
+                return; // WorkbenchPointer handles left presses and can capture their drags.
+            }
             focus_handle.focus();
             if let Ok(mut app) = down_app.try_borrow_mut() {
                 app.vitral_surface_origin = surface_origin(event);
@@ -505,9 +563,13 @@ pub(crate) fn build_window_content(
 
     let surface_el = crate::app::vitral_chrome::editor_text::describe_editor_text(
         surface_el,
-        Rc::clone(&app),
         chrome.clone(),
-        surface,
+        WorkbenchPointer {
+            app: Rc::clone(&app),
+            surface,
+            focus: focus_handle,
+            cursor,
+        },
     );
     build_workbench_shell(
         Rc::clone(&app),

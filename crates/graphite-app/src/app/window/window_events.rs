@@ -333,17 +333,24 @@ impl App {
                 }
             }
         } else if self.sidebar_resize_dragging {
-            self.sidebar_resize_dragging = false;
-            self.sidebar_width = config::clamp_sidebar_width(self.sidebar_width);
-            if self.profiles.is_some() {
-                if let Err(error) =
-                    config::save_sidebar_width(&self.profile_root, self.sidebar_width)
-                {
-                    self.status = format!("Sidebar width could not be saved: {error}");
-                }
-            }
+            self.finish_primary_sidebar_resize();
         } else {
             self.selecting = false;
+        }
+    }
+
+    pub(crate) fn finish_primary_sidebar_resize(&mut self) {
+        self.sidebar_resize_dragging = false;
+        self.sidebar_width = config::clamp_sidebar_width(self.sidebar_width);
+        if self.profiles.is_some() {
+            if let Err(error) = config::save_sidebar_width(&self.profile_root, self.sidebar_width) {
+                self.status = format!("Sidebar width could not be saved: {error}");
+                error_log::record(
+                    error_log::ErrorSeverity::Low,
+                    "layout.primary_sidebar",
+                    "Could not save the primary side bar width.",
+                );
+            }
         }
     }
 

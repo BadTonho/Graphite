@@ -7,20 +7,17 @@
 
 use super::{run_app_action, ChromeState};
 use crate::app::editing::editor_text_view::EditorTextView;
-use std::cell::RefCell;
+use crate::app::vitral_host::WorkbenchPointer;
 use std::rc::Rc;
-use vitral::prelude::{Element, GpuSurfaceHandle};
+use vitral::prelude::Element;
 use vitral::view::{
     Control, ControlCx, ControlEvent, Propagation, Role, SemanticAction, Semantics, TextContent,
 };
 
-type App = Rc<RefCell<crate::App>>;
-
-/// Carries out on the editor what assistive technologies ask of the surface.
+/// Routes pointer input and carries out what assistive technologies ask of the surface.
 struct EditorTextControl {
-    app: App,
     chrome: ChromeState,
-    surface: GpuSurfaceHandle,
+    pointer: WorkbenchPointer,
 }
 
 impl EditorTextControl {
@@ -29,22 +26,24 @@ impl EditorTextControl {
             return false;
         };
         let editable = !view.read_only;
+        let app = &self.pointer.app;
+        let surface = self.pointer.surface;
         match action {
             SemanticAction::SetTextSelection { anchor, focus } => {
                 let (anchor, focus) = (*anchor, *focus);
-                run_app_action(&self.app, &self.chrome, self.surface, |app| {
+                run_app_action(app, &self.chrome, surface, |app| {
                     app.set_described_selection(&view, anchor, focus);
                 });
                 true
             }
             SemanticAction::ReplaceSelectedText(text) if editable => {
-                run_app_action(&self.app, &self.chrome, self.surface, |app| {
+                run_app_action(app, &self.chrome, surface, |app| {
                     app.replace_described_selection(text);
                 });
                 true
             }
             SemanticAction::SetValue(text) if editable => {
-                run_app_action(&self.app, &self.chrome, self.surface, |app| {
+                run_app_action(app, &self.chrome, surface, |app| {
                     app.set_described_value(text);
                 });
                 true
@@ -55,10 +54,10 @@ impl EditorTextControl {
 }
 
 impl Control for EditorTextControl {
-    fn event(&self, _cx: &mut ControlCx<'_>, event: &ControlEvent<'_>) -> Propagation {
+    fn event(&self, cx: &mut ControlCx<'_>, event: &ControlEvent<'_>) -> Propagation {
         match event {
             ControlEvent::Assistive(action) if self.act(action) => Propagation::Stop,
-            _ => Propagation::Continue,
+            _ => self.pointer.event(cx, event),
         }
     }
 }
@@ -76,12 +75,12 @@ fn no_text() -> TextContent {
 /// `surface` described as the focused editor, with its requests carried out on it.
 pub(crate) fn describe_editor_text(
     surface_element: Element,
-    app: App,
     chrome: ChromeState,
-    surface: GpuSurfaceHandle,
+    pointer: WorkbenchPointer,
 ) -> Element {
     let text = chrome.editor_text;
-    let fallback = app
+    let fallback = pointer
+        .app
         .try_borrow()
         .map(|app| app.t("accessibility.editor").to_owned())
         .unwrap_or_default();
@@ -107,25 +106,22 @@ pub(crate) fn describe_editor_text(
         // Input methods compose over the caret, which is drawn by the editor.
         .ime_area(move || text.with_untracked(|view| view.as_ref().and_then(|view| view.caret)))
         .on_ime_preedit({
-            let (app, chrome) = (Rc::clone(&app), chrome.clone());
+            let (app, chrome, surface) = (Rc::clone(&pointer.app), chrome.clone(), pointer.surface);
             move |composing, _| {
                 run_app_action(&app, &chrome, surface, |app| {
                     app.ime_preedit(composing.to_owned());
                 });
             }
         })
-        .control(EditorTextControl {
-            app,
-            chrome,
-            surface,
-        })
+        .control(EditorTextControl { chrome, pointer })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     use vitral::layout::Length;
-    use vitral::prelude::{container, FocusHandle};
+    use vitral::prelude::{container, signal, CursorIcon, FocusHandle, GpuSurfaceHandle};
     use vitral_testing::TestHarness;
 
     #[test]
@@ -149,7 +145,16 @@ mod tests {
                 .focus(focus)
                 .width(Length::Percent(1.0))
                 .height(Length::Percent(1.0));
-            describe_editor_text(surface, view_app, view_chrome, GpuSurfaceHandle::new())
+            describe_editor_text(
+                surface,
+                view_chrome,
+                WorkbenchPointer {
+                    app: view_app,
+                    surface: GpuSurfaceHandle::new(),
+                    focus,
+                    cursor: signal(CursorIcon::Default),
+                },
+            )
         });
         let node = ui.get_by_role(Role::MultilineTextInput, &label);
         let text = node.text.clone().expect("the editor's text is described");

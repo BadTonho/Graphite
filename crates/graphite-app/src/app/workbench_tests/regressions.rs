@@ -96,6 +96,59 @@ fn the_trust_banner_buttons_trust_or_restrict_the_folder() {
     }
 }
 
+#[test]
+fn the_primary_sidebar_can_shrink_when_dragging_into_the_explorer() {
+    let mut workbench = Workbench::new();
+    let original = workbench.app.borrow().sidebar_width_px();
+    let edge = workbench.surface_point(original, 100.0);
+    let narrower = workbench.surface_point(original - 56.0, 100.0);
+    let wider = workbench.surface_point(original + 60.0, 100.0);
+
+    workbench
+        .ui
+        .pointer_down(edge, vitral::view::MouseButton::Left);
+    workbench.frame();
+    workbench.move_pointer(wider);
+    assert_eq!(workbench.app.borrow().sidebar_width_px(), original + 60.0);
+    workbench.move_pointer(narrower);
+    assert_eq!(workbench.app.borrow().sidebar_width_px(), original - 56.0);
+    let minimum = {
+        let app = workbench.app.borrow();
+        app.activity_bar_width_px() + crate::config::MIN_SIDEBAR_WIDTH
+    };
+    let inside_explorer = workbench.surface_point(minimum - 32.0, 100.0);
+    workbench
+        .ui
+        .pointer_up(inside_explorer, vitral::view::MouseButton::Left);
+    workbench.frame();
+
+    assert!(!workbench.app.borrow().sidebar_resize_dragging);
+    assert_eq!(workbench.app.borrow().sidebar_width_px(), minimum);
+    workbench.move_pointer(wider);
+    assert_eq!(workbench.app.borrow().sidebar_width_px(), minimum);
+}
+
+#[test]
+fn cancelling_the_primary_sidebar_drag_releases_the_pointer() {
+    let mut workbench = Workbench::options().scale(2.0).build();
+    let original = workbench.app.borrow().sidebar_width_px();
+    let edge = workbench.surface_point(original, 160.0);
+    let narrower = workbench.surface_point(original - 80.0, 160.0);
+
+    workbench
+        .ui
+        .pointer_down(edge, vitral::view::MouseButton::Left);
+    workbench.frame();
+    workbench.move_pointer(narrower);
+    assert_eq!(workbench.app.borrow().sidebar_width_px(), original - 80.0);
+
+    workbench.ui.tree().pointer_cancel();
+    workbench.frame();
+    assert!(!workbench.app.borrow().sidebar_resize_dragging);
+    workbench.move_pointer(edge);
+    assert_eq!(workbench.app.borrow().sidebar_width_px(), original - 80.0);
+}
+
 /// "The pointer turns into a resize arrow over the borders of the side bars, the panel and the
 /// Source Control Graph, and keeps it while dragging."
 #[test]

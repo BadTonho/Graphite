@@ -55,6 +55,8 @@ Workbench tests live in `app/workbench_tests/`, one module per concern.
 
 Some fixes are guarded elsewhere, at the level where they can be reached: JSON schema checks only for JSON files (`schema_tests`), the language server error reader (`stderr_tests`), the Run menu reading `launch.json` (`vitral_chrome::menus`) and draft recovery after a crash (`draft_recovery`, with real processes). Resizing the window from its edges is done by Vitral's platform layer, outside the window's content; the **Install from VSIX** picker is a system dialog; and web pages need the system's web view. Those stay in the [manual verification checklist](manual-verification.md).
 
+The primary side bar resize tests drag the divider into the Explorer and verify that releasing the mouse or cancelling the drag ends the resize.
+
 ## Running
 
 ```sh

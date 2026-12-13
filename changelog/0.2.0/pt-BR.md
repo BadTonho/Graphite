@@ -36,6 +36,7 @@
 
 ## Correções
 
+- O divisor da barra lateral primária agora pode ser arrastado nos dois sentidos, inclusive quando o ponteiro entra no Explorer.
 - O chat embutido não mostra mais texto em inglês em outros idiomas: título, status e botões agora são traduzidos.
 - Com a quebra de linha ativa, a roda do mouse volta a rolar o editor na janela nativa; antes ela não se movia.
 - Na janela nativa, o diff de vários arquivos agora usa o tamanho real da janela para as linhas e os cliques, em vez de um tamanho fixo de 1280×720.
