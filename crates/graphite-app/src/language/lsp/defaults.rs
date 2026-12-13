@@ -354,20 +354,26 @@ impl PathIndex {
         if Path::new(command).components().count() > 1 {
             return is_executable_file(Path::new(command));
         }
-        let mut names = vec![file_key(command)];
-        #[cfg(windows)]
-        if Path::new(command).extension().is_none() {
-            names.extend(
-                self.extensions
-                    .iter()
-                    .map(|extension| file_key(&format!("{command}{extension}"))),
-            );
-        }
-        names.iter().any(|name| {
+        let contains_name = |name: &str| {
             self.files
-                .get(name)
+                .get(&file_key(name))
                 .is_some_and(|paths| paths.iter().any(|path| is_executable_file(path)))
-        })
+        };
+        if contains_name(command) {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            Path::new(command).extension().is_none()
+                && self
+                    .extensions
+                    .iter()
+                    .any(|extension| contains_name(&format!("{command}{extension}")))
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 }
 
