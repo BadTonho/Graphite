@@ -359,20 +359,18 @@ impl PathIndex {
                 .get(&file_key(name))
                 .is_some_and(|paths| paths.iter().any(|path| is_executable_file(path)))
         };
-        if contains_name(command) {
-            return true;
-        }
         #[cfg(windows)]
         {
-            Path::new(command).extension().is_none()
-                && self
-                    .extensions
-                    .iter()
-                    .any(|extension| contains_name(&format!("{command}{extension}")))
+            contains_name(command)
+                || (Path::new(command).extension().is_none()
+                    && self
+                        .extensions
+                        .iter()
+                        .any(|extension| contains_name(&format!("{command}{extension}"))))
         }
         #[cfg(not(windows))]
         {
-            false
+            contains_name(command)
         }
     }
 }
